@@ -149,7 +149,7 @@ function summary(p, z, alt) {
   <tr class="sum"><td colspan="3">Toplam (${t.units} daire${t.shops ? ', ' + t.shops + ' dükkan' : ''})</td><td>${fmt(t.unitGross)}</td><td>${fmt(t.unitGross + t.common)}</td><td>${fmt(t.unitNet)}</td></tr>
   </tbody></table></div>
   <div class="muted">Daire tipleri: ${Object.entries(t.byType).map(([k, n]) => `${n} × ${esc(k)}`).join(', ')} · Otopark ihtiyacı (parametre): ${Math.ceil(t.units * rulesFor(p).get('parking.perUnit'))} araç${t.shopArea ? ' + ticari ' + Math.ceil(t.shopArea / rulesFor(p).get('parking.perCommercialArea')) + ' araç' : ''} – belediye otopark yönetmeliği ile teyit ediniz.</div>` : ''}
-  <div class="alert alert-info"><b>Metraj ve yaklaşık maliyet</b> (beton, demir, kalıp, duvar, sıva, cephe vb.) <b>Aşama 4</b>'te geliştirilecektir. Bu sürümde metraj gösterilmez; hesaplanmamış değer sunulmaz.</div>
+  <div class="info-band">Yaklaşık metraj, maliyet ve kat karşılığı analizi: <a href="#/metraj">Metraj ve maliyet</a> ekranı.</div>
   <div class="disclaimer">${esc('Bu çıktı ön etüt ve karar destek amaçlıdır; ruhsat veya uygulama projesi yerine geçmez. Mevzuat parametreleri varsayılan değerlerdir ve ilgili idare ile teyit edilmelidir.')}</div>`;
 }
 

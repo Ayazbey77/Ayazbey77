@@ -18,14 +18,16 @@ import * as Results from './views/results.js';
 import * as Rules from './views/rules.js';
 import * as Account from './views/account.js';
 import * as Report from './views/report.js';
+import * as Cost from './views/cost.js';
 
-const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report };
+const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report, metraj: Cost };
 const STEPS = [
   { id: 'belge', n: 1, label: 'Belge aktarımı', sub: 'İmar durumu, çap, koordinat' },
   { id: 'parsel', n: 2, label: 'Parsel geometrisi', sub: 'Köşeler, kenarlar, ön cephe' },
   { id: 'imar', n: 3, label: 'İmar hesabı', sub: 'TAKS, KAKS, çekmeler' },
   { id: 'kurgu', n: 4, label: 'Yapı kurgusu', sub: 'Kat ve daire dağılımı' },
   { id: 'sonuc', n: 5, label: 'Sonuç', sub: 'Planlar, özet, çıktı' },
+  { id: 'metraj', n: 6, label: 'Metraj ve maliyet', sub: 'Miktarlar, maliyet, yatırım' },
 ];
 
 export const store = new Store();
@@ -65,7 +67,7 @@ function stepStatus(id) {
   const z = p.parcel.points.length >= 3 ? computeZoning(p) : null;
   if (id === 'imar') return !z ? 'todo' : z.ok ? (z.notes.some((n) => n.level === 'warn') ? 'warn' : 'done') : 'error';
   if (id === 'kurgu') { if (!z || !z.ok) return 'todo'; const pl = computePlan(p); return pl.ok ? (pl.warnings.length ? 'warn' : 'done') : 'error'; }
-  if (id === 'sonuc') return z && z.ok ? 'ready' : 'todo';
+  if (id === 'sonuc' || id === 'metraj') return z && z.ok ? 'ready' : 'todo';
   return 'todo';
 }
 
@@ -131,7 +133,7 @@ function renderBottom(V) {
   bar.hidden = false; document.body.classList.add('has-bottom');
   const t = ctx.route.params.tab || 'kat';
   bar.innerHTML = `
-    <button class="bb ${t === 'ozet' ? 'active' : ''}" data-bb="ozet"><span>Σ</span>Özet ve metraj</button>
+    <button class="bb ${ctx.route.view === 'metraj' ? 'active' : ''}" data-bb="ozet"><span>Σ</span>Özet ve metraj</button>
     <button class="bb" data-bb="kriter"><span>⚙</span>Kriterleri değiştir</button>
     <button class="bb" data-bb="paylas"><span>⇪</span>Paylaş</button>
     <button class="bb" data-bb="cikti"><span>⎙</span>Çıktı al</button>`;
@@ -240,7 +242,7 @@ function bindGlobal() {
     const b = e.target.closest('[data-bb]');
     if (!b) return;
     const k = b.dataset.bb;
-    if (k === 'ozet') go('sonuc', { ...ctx.route.params, tab: 'ozet' });
+    if (k === 'ozet') go('metraj');
     if (k === 'kriter') go('kurgu');
     if (k === 'paylas') Results.share(ctx);
     if (k === 'cikti') go('rapor');

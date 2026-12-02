@@ -1,5 +1,5 @@
 import { esc, fmt } from '../ui/dom.js';
-import { computeZoning, selectedAlternative, rulesFor } from '../engine.js';
+import { computeZoning, selectedAlternative, rulesFor, projectCost } from '../engine.js';
 import { SvgView } from '../ui/svgview.js';
 import { drawSite, drawFloor } from '../ui/draw.js';
 import { kv, notesHtml } from './common.js';
@@ -65,8 +65,7 @@ export function render(ctx) {
       ['Çekirdek', `${fmt(alt.core.width)} × ${fmt(alt.core.depth)} m · ${alt.core.risers} basamak × ${fmt(alt.core.riserHeight * 100, 1)} cm · ${alt.core.elevator ? 'asansörlü' : 'asansörsüz'}`],
     ])}
     ${alt.warnings.length ? notesHtml(alt.warnings.map((t) => ({ level: 'warn', text: t }))) : ''}` : '<p>Kat planı alternatifi oluşturulmadı.</p>'}
-    <h2>${alt ? 5 : 3}. Kapsam dışı (henüz geliştirilmemiş)</h2>
-    <p>Oda bölümlemesi ve tefrişat (Aşama 2), cephe tasarımı ve 3D (Aşama 3), metraj ve yaklaşık maliyet (Aşama 4) bu raporda yer almaz. Hesaplanmamış değerler gösterilmemiştir.</p>
+    ${metrajHtml(p)}
     <h2>Kullanılan parametreler</h2>
     <p class="muted">Kural seti: ${esc(rulesFor(p).id)} sürüm ${esc(rulesFor(p).version)}${Object.keys(p.ruleOverrides || {}).length ? ' · projeye özel değişiklikler: ' + Object.entries(p.ruleOverrides).map(([k, v]) => `${esc(k)} = ${esc(v)}`).join(', ') : ''}</p>
   </article>`;
@@ -107,4 +106,18 @@ export function mount(ctx, el) {
       v.fit(res.bounds, 0.02);
     }
   });
+}
+
+function metrajHtml(p) {
+  const pc = projectCost(p);
+  if (!pc) return '';
+  const { q, cost } = pc;
+  return `<h2>Yaklaşık metraj</h2>
+  <table class="tbl compact"><thead><tr><th>Kalem</th><th>Miktar</th><th>Birim</th></tr></thead><tbody>${q.items.map((i) => `<tr><td>${esc(i.label)}</td><td>${fmt(i.qty, i.unit === 'adet' ? 0 : 1)}</td><td>${esc(i.unit)}</td></tr>`).join('')}</tbody></table>
+  <p class="muted">${q.assumptions.map(esc).join(' ')}</p>
+  <h2>Yaklaşık maliyet</h2>
+  ${cost.lines.some((l) => l.priced) ? kv([
+    ['Malzeme', fmt(cost.mat, 0) + ' ₺'], ['İşçilik', fmt(cost.lab, 0) + ' ₺'], ['Genel gider', fmt(cost.overhead, 0) + ' ₺'],
+    ['Tahmini toplam', '<b>' + fmt(cost.total, 0) + ' ₺</b>' + (cost.complete ? '' : ' (eksik fiyatlı kalemler hariç)')], ['m² maliyeti', cost.perM2 ? fmt(cost.perM2, 0) + ' ₺/m²' : '—'],
+  ]) : '<p>Birim fiyat girilmediği için maliyet hesaplanmadı.</p>'}`;
 }

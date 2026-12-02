@@ -255,6 +255,132 @@
       "label": "Yaşam odası azami uzun/kısa kenar oranı",
       "source": "Ergonomi kriteri",
       "verify": false
+    },
+    "qty.slabThickness": {
+      "value": 0.15,
+      "unit": "m",
+      "label": "Döşeme plak kalınlığı",
+      "source": "Ön etüt varsayımı – statik projeye göre değişir",
+      "verify": false
+    },
+    "qty.beamFactor": {
+      "value": 0.3,
+      "unit": "oran",
+      "label": "Kiriş betonunun döşeme betonuna oranı",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.columnSpan": {
+      "value": 5.0,
+      "unit": "m",
+      "label": "Kolon aksı aralığı (ızgara)",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.columnA": {
+      "value": 0.3,
+      "unit": "m",
+      "label": "Kolon kesiti kısa kenar",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.columnB": {
+      "value": 0.6,
+      "unit": "m",
+      "label": "Kolon kesiti uzun kenar",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.raftThickness": {
+      "value": 0.8,
+      "unit": "m",
+      "label": "Radye temel kalınlığı",
+      "source": "Ön etüt varsayımı – zemin etüdüne göre değişir",
+      "verify": false
+    },
+    "qty.basementWall": {
+      "value": 0.3,
+      "unit": "m",
+      "label": "Bodrum perde duvar kalınlığı",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.basementHeight": {
+      "value": 3.0,
+      "unit": "m",
+      "label": "Bodrum kat yüksekliği",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.rebarSuper": {
+      "value": 110,
+      "unit": "kg/m³",
+      "label": "Üst yapı donatı oranı",
+      "source": "Ön etüt varsayımı – statik proje olmadan kesin değildir",
+      "verify": false
+    },
+    "qty.rebarFoundation": {
+      "value": 90,
+      "unit": "kg/m³",
+      "label": "Temel donatı oranı",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.beamFormworkFactor": {
+      "value": 0.35,
+      "unit": "oran",
+      "label": "Kiriş kalıbının döşeme kalıbına oranı",
+      "source": "Ön etüt varsayımı",
+      "verify": false
+    },
+    "qty.windowHeight": {
+      "value": 1.5,
+      "unit": "m",
+      "label": "Pencere yüksekliği",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.wetWindowHeight": {
+      "value": 0.6,
+      "unit": "m",
+      "label": "Islak hacim pencere yüksekliği",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.doorHeight": {
+      "value": 2.1,
+      "unit": "m",
+      "label": "İç kapı yüksekliği",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.wetTileHeight": {
+      "value": 2.6,
+      "unit": "m",
+      "label": "Islak hacim duvar seramiği yüksekliği",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.parapetHeight": {
+      "value": 1.0,
+      "unit": "m",
+      "label": "Çatı parapet yüksekliği (düz çatı)",
+      "source": "Proje parametresi",
+      "verify": false
+    },
+    "qty.roofSlope": {
+      "value": 0.33,
+      "unit": "oran",
+      "label": "Eğimli çatı eğimi",
+      "source": "Plan notu / PAİY (teyit edilmeli)",
+      "verify": false
+    },
+    "qty.overheadRatio": {
+      "value": 0.1,
+      "unit": "oran",
+      "label": "Genel gider oranı",
+      "source": "Kullanıcı tanımlı",
+      "verify": false
     }
   },
   "unitTypes": {

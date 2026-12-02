@@ -5,7 +5,7 @@ import { sectionHead } from './common.js';
 const GROUPS = [
   ['floor', 'Kat yükseklikleri'], ['emsal', 'Emsal'], ['parcel', 'Parsel kontrolleri'], ['traverse', 'Ölçü kontrolleri'],
   ['core', 'Çekirdek: merdiven, asansör, hol'], ['fire', 'Yangın güvenliği'], ['unit', 'Daire duvar ve ışık'],
-  ['building', 'Bina oturumu'], ['shop', 'Dükkan'], ['parking', 'Otopark'],
+  ['building', 'Bina oturumu'], ['shop', 'Dükkan'], ['parking', 'Otopark'], ['qty', 'Metraj varsayımları'],
 ];
 
 export function render(ctx) {

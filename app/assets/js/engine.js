@@ -155,3 +155,45 @@ export function pendingVerifications(p) {
   if (p.parcel.docArea && p.parcel.docArea.src === 'doc' && p.parcel.docArea.st !== 'verified') out.push({ path: 'parcel.docArea', field: p.parcel.docArea });
   return out;
 }
+
+import { computeQuantities, computeCost, shareScenario } from './core/quantity.js';
+import { perimeter as polyPerimeter } from './core/geometry.js';
+
+/** Seçili alternatifin yaklaşık metrajı (tüm katlar, oda bölmeleri dahil) */
+export function projectQuantities(p) {
+  const z = computeZoning(p);
+  const alt = selectedAlternative(p);
+  if (!z.ok || !alt) return null;
+  const r = z.results;
+  const rules = rulesFor(p);
+  const floors = alt.floors.map((f, i) => ({
+    W: f.W, D: f.D, height: i === 0 ? r.groundHeight : r.typicalHeight, units: f.units, circulation: f.circulation,
+    coreRect: f.coreRect, core: alt.core, commercial: f.commercial, rooms: f.commercial ? {} : floorRooms(p, alt, i),
+  }));
+  return computeQuantities({
+    floors, basements: r.basementCount, basementArea: r.basementAreaEach,
+    basementPerimeter: r.buildable ? polyPerimeter(r.buildable) : 0,
+    footprintArea: r.footprintArea, footprintPerimeter: 2 * (r.footprint.width + r.footprint.depth),
+    roofType: (p.design.facade && p.design.facade.roof) || 'flat',
+  }, rules);
+}
+
+export function projectCost(p) {
+  const q = projectQuantities(p);
+  if (!q) return null;
+  const z = computeZoning(p).results;
+  const c = p.cost || {};
+  const oh = c.overheadRatio !== undefined && c.overheadRatio !== null && c.overheadRatio !== '' ? Number(c.overheadRatio) : rulesFor(p).get('qty.overheadRatio');
+  return { q, cost: computeCost(q, c.prices || {}, { overheadRatio: oh, grossArea: z.grossConstructionEstimate }) };
+}
+
+export function investmentScenarios(p) {
+  const alt = selectedAlternative(p);
+  const pc = projectCost(p);
+  if (!alt || !pc) return null;
+  const units = alt.floors.flatMap((f) => f.units.map((u) => ({ no: u.no, kind: u.commercial ? 'dukkan' : 'konut', type: u.commercial ? 'Dükkan' : u.type, area: u.grossWithCommon, floor: f.name })));
+  const inv = p.invest || {};
+  const shares = (inv.shares && inv.shares.length ? inv.shares : [0.4, 0.5, 0.6]).map(Number).filter((x) => x > 0 && x < 1);
+  const cost = pc.cost.complete ? pc.cost.total : null;
+  return { units, scenarios: shares.map((s) => shareScenario(units, inv.prices || {}, s, cost)), costComplete: pc.cost.complete, cost: pc.cost.total };
+}
