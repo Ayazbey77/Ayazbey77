@@ -19,7 +19,9 @@ Kullanıcı imar durumu / çap / aplikasyon belgesini veya TKGM parsel dosyasın
 | 4 | Yaklaşık metraj, maliyet (kullanıcı birim fiyatı), kat karşılığı yatırım analizi, rapor (tarayıcıdan PDF), proje kaydı | Tamamlandı |
 | 5 | Kullanıcı hesapları, firma/ekip yönetimi ve proje paylaşımı, plan kotaları, PWA (mobil kurulum/çevrimdışı), DXF, sunucu görev kuyruğu + bildirim/e-posta | Tamamlandı |
 
-**Bilinçli olarak yapılmayanlar:** abonelik ödeme tahsilatı (harici ücretli ödeme servisi gerektirir; plan kotaları `config.php` ve `firms.plan` ile yönetilir), yerel mağaza uygulaması (PWA ile ana ekrana kurulur), fotogerçekçi render, statik hesap. Ağır hesaplar (plan, oda, tefrişat) tarayıcıda yapılır; sunucu kuyruğu yedekleme ve e-posta gibi işler içindir.
+**Fotogerçekçi görsel:** 3D görünümde "Gerçekçi malzeme ve ışık" ve "Fotogerçekçi render" (yol izleme / path tracing, `three-gpu-pathtracer`) tamamen kullanıcının tarayıcısında çalışır; API anahtarı ve ücret gerekmez, görsel planın birebir geometrisidir. Ayrıca "Gemini'de aç / ChatGPT'de aç" düğmeleri render'ı indirir, geometriyi korumaya yönelik ayrıntılı komutu panoya kopyalar ve servisi kullanıcının kendi hesabında açar (uygulama bu servislere veri göndermez). Gemini/ChatGPT'nin arka planda anahtarsız çağrılması teknik ve hukuki olarak mümkün olmadığından uygulanmamıştır.
+
+**Bilinçli olarak yapılmayanlar:** abonelik ödeme tahsilatı (harici ücretli ödeme servisi gerektirir; plan kotaları `config.php` ve `firms.plan` ile yönetilir), yerel mağaza uygulaması (PWA ile ana ekrana kurulur), statik hesap. Ağır hesaplar (plan, oda, tefrişat) tarayıcıda yapılır; sunucu kuyruğu yedekleme ve e-posta gibi işler içindir.
 
 ## Klasör yapısı
 

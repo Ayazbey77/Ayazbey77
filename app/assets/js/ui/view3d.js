@@ -57,7 +57,17 @@ export class View3D {
     this.scene.add(this.root);
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.host);
-    const loop = () => { if (this.disposed) return; this.controls.update(); this.renderer.render(this.scene, this.camera); this.raf = requestAnimationFrame(loop); };
+    this.controls.addEventListener('change', () => { if (this.pt && this.ptOn) this.pt.updateCamera(); });
+    const loop = () => {
+      if (this.disposed) return;
+      this.controls.update();
+      if (this.pt && this.ptOn) {
+        this.pt.renderSample();
+        if (this.onProgress) this.onProgress(Math.floor(this.pt.samples), this.pt.isCompiling);
+        if (this.pt.samples >= (this.maxSamples || 400)) { this.ptOn = false; if (this.onProgress) this.onProgress(Math.floor(this.pt.samples), false, true); }
+      } else if (!this.ptHold) this.renderer.render(this.scene, this.camera);
+      this.raf = requestAnimationFrame(loop);
+    };
     loop();
   }
   resize() {
@@ -74,6 +84,89 @@ export class View3D {
     if (this.ro) this.ro.disconnect();
     if (this.renderer) { this.renderer.dispose(); this.renderer.domElement.remove(); }
   }
+  /* ---------------- Fotogerçekçi mod ---------------- */
+  /** Gökyüzü: eşdikdörtgen (equirectangular) gradyan doku – hem arka plan hem ortam ışığı */
+  skyTexture() {
+    // Eşdikdörtgen gökyüzü (lineer HDR veri dokusu): zenit mavi → ufuk açık → zemin; güneş parlaklığı
+    const T = this.T;
+    if (this._sky) return this._sky;
+    const w = 256, h = 128, data = new Float32Array(w * h * 4);
+    const lerp = (a, b, t) => a.map((v, k) => v + (b[k] - v) * t);
+    const zen = [0.12, 0.26, 0.55], hor = [0.75, 0.82, 0.9], gnd = [0.22, 0.21, 0.18];
+    const sunDir = [Math.cos(0.9) * Math.cos(0.75), Math.sin(0.75), Math.sin(0.9) * Math.cos(0.75)];
+    for (let y = 0; y < h; y++) {
+      const el = (0.5 - (y + 0.5) / h) * Math.PI; // +π/2 üst
+      for (let x = 0; x < w; x++) {
+        const az = ((x + 0.5) / w) * 2 * Math.PI;
+        let c = el >= 0 ? lerp(hor, zen, Math.pow(el / (Math.PI / 2), 0.6)) : lerp(hor, gnd, Math.min(1, -el / 0.3));
+        const d = [Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)];
+        const cosg = d[0] * sunDir[0] + d[1] * sunDir[1] + d[2] * sunDir[2];
+        if (cosg > 0.9995) c = c.map((v) => v + 60); else if (cosg > 0.97) c = c.map((v) => v + Math.pow((cosg - 0.97) / 0.03, 3) * 1.5);
+        const o = (y * w + x) * 4;
+        data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2]; data[o + 3] = 1;
+      }
+    }
+    const t = new T.DataTexture(data, w, h, T.RGBAFormat, T.FloatType);
+    t.mapping = T.EquirectangularReflectionMapping;
+    t.magFilter = T.LinearFilter; t.minFilter = T.LinearFilter;
+    t.colorSpace = T.LinearSRGBColorSpace;
+    t.needsUpdate = true;
+    this._sky = t;
+    return t;
+  }
+  /** Yordamsal doku (çim, asfalt, taş, sıva gürültüsü) */
+  noiseTex(base, amp, scale, kind = 'noise') {
+    const T = this.T;
+    const key = base + amp + kind;
+    this._tex = this._tex || new Map();
+    if (this._tex.has(key)) return this._tex.get(key);
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = base; g.fillRect(0, 0, 256, 256);
+    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // deterministik
+    for (let i = 0; i < 9000; i++) { const v = (rnd() - 0.5) * amp; g.fillStyle = v > 0 ? `rgba(255,255,255,${v})` : `rgba(0,0,0,${-v})`; g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2); }
+    if (kind === 'stone') { g.strokeStyle = 'rgba(0,0,0,.18)'; for (let y = 0; y < 256; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(256, y); g.stroke(); for (let x = (y / 32) % 2 ? 0 : 32; x < 256; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } } }
+    if (kind === 'wood') { g.strokeStyle = 'rgba(60,30,10,.25)'; for (let x = 0; x < 256; x += 16) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 256); g.stroke(); } }
+    const t = new T.CanvasTexture(c);
+    t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(scale, scale); t.colorSpace = T.SRGBColorSpace;
+    this._tex.set(key, t);
+    return t;
+  }
+  async setRealistic(on) {
+    await this.ready;
+    const T = this.T;
+    this.real = on;
+    this.renderer.toneMapping = on ? T.ACESFilmicToneMapping : T.NoToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.type = on ? T.PCFSoftShadowMap : T.PCFShadowMap;
+    this.scene.background = on ? this.skyTexture() : new T.Color('#eef1f5');
+    this.scene.environment = on ? this.skyTexture() : null;
+    this.scene.environmentIntensity = 0.9;
+    this.stopRender();
+    if (this.lastModel) await this.build(this.lastModel);
+  }
+  /** Yol izleme (path tracing) ile ilerlemeli fotogerçekçi render – tamamen tarayıcıda */
+  async startRender(onProgress, maxSamples = 400) {
+    await this.ready;
+    if (!this.real) await this.setRealistic(true);
+    const mod = await import(/* @vite-ignore */ BASE + 'assets/vendor/three/pathtracer.esm.js');
+    if (!this.pt) {
+      this.pt = new mod.WebGLPathTracer(this.renderer);
+      this.pt.bounces = 5;
+      this.pt.filterGlossyFactor = 0.5;
+      this.pt.minSamples = 1;
+      this.pt.renderDelay = 0;
+      this.pt.fadeDuration = 300;
+      this.pt.tiles.set(2, 2);
+    }
+    this.onProgress = onProgress;
+    this.maxSamples = maxSamples;
+    this.pt.setScene(this.scene, this.camera);
+    this.ptOn = true;
+  }
+  stopRender() { this.ptOn = false; }
+  get rendering() { return !!this.ptOn; }
+
   snapshot() { return new Promise((res) => this.renderer.domElement.toBlob(res, 'image/png')); }
 
   mat(color, o = {}) {
@@ -99,6 +192,8 @@ export class View3D {
    */
   async build(model) {
     await this.ready;
+    this.lastModel = model;
+    if (this.pt) this.ptOn = false;
     const T = this.T;
     this.root.clear();
     this.mats = new Map();
@@ -108,7 +203,7 @@ export class View3D {
       const sh = new T.Shape(model.parcel.map((p) => new T.Vector2(p[0], p[1])));
       const g = new T.ShapeGeometry(sh);
       g.rotateX(-Math.PI / 2);
-      const m = new T.Mesh(g, this.mat('#cfdcb8'));
+      const m = new T.Mesh(g, this.real ? new T.MeshStandardMaterial({ color: '#7c9163', roughness: 1, map: this.noiseTex('#ffffff', 0.35, 30) }) : this.mat('#cfdcb8'));
       m.receiveShadow = true; m.position.y = -0.02;
       this.root.add(m);
       const line = (pts, color, dashed) => {
@@ -119,7 +214,8 @@ export class View3D {
       };
       line(model.parcel, '#13233f', false);
       for (const b of model.buildable || []) line(b, '#c0392b', true);
-      const ground = new T.Mesh(new T.PlaneGeometry(2000, 2000).rotateX(-Math.PI / 2), this.mat('#e4e7dc'));
+      const ground = new T.Mesh(new T.PlaneGeometry(this.real ? 400 : 2000, this.real ? 400 : 2000).rotateX(-Math.PI / 2), this.real ? new T.MeshStandardMaterial({ color: '#b9b4a6', roughness: 1, map: this.noiseTex('#b9b4a6', 0.3, 60) }) : this.mat('#e4e7dc'));
+      if (this.real) this.landscape(model);
       ground.position.y = -0.05; ground.receiveShadow = true;
       this.root.add(ground);
     }
@@ -138,8 +234,12 @@ export class View3D {
     bld.rotation.y = model.angle;
     this.root.add(bld);
     const { W, D } = model;
-    const wallM = this.mat(F.wall), accM = this.mat(F.accent), frameM = this.mat(F.frame, { roughness: 0.5 });
-    const glassM = this.mat('#8fb5d3', { transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.3 });
+    const kind = { tas: 'stone', ahsap: 'wood', tugla: 'stone' }[F.cladding] || 'noise';
+    const wallM = this.real ? (this._wallM = this._wallM && this._wallM.userData.c === F.wall ? this._wallM : Object.assign(new T.MeshStandardMaterial({ color: F.wall, roughness: 0.92, map: this.noiseTex('#ffffff', 0.12, 3) }), { userData: { c: F.wall } })) : this.mat(F.wall);
+    const accM = this.real ? new T.MeshStandardMaterial({ color: F.accent, roughness: kind === 'noise' ? 0.6 : 0.85, metalness: F.cladding === 'kompozit' ? 0.25 : 0, map: this.noiseTex('#ffffff', 0.3, 2, kind) }) : this.mat(F.accent), frameM = this.mat(F.frame, { roughness: 0.5 });
+    const glassM = this.real
+      ? (this._glass = this._glass || new this.T.MeshPhysicalMaterial({ color: '#b7cfdf', roughness: 0.04, metalness: 0, transmission: 0.85, ior: 1.5, thickness: 0.02, transparent: true, opacity: 0.6 }))
+      : this.mat('#8fb5d3', { transparent: true, opacity: 0.55, roughness: 0.1, metalness: 0.3 });
     const slabM = this.mat(F.bands ? F.accent : '#d7d4cc');
     const t = 0.25;
     const floorsShown = model.cut !== null && model.cut !== undefined ? model.cut + 1 : model.floors.length;
@@ -237,6 +337,44 @@ export class View3D {
     return z;
   }
 
+  /** Peyzaj: parsel önünde yol + kaldırım, bahçede ağaçlar (deterministik yerleşim) */
+  landscape(model) {
+    const T = this.T;
+    const blds = model.buildings || [model];
+    const ang = blds[0].angle;
+    const ca = Math.cos(-ang), sa = Math.sin(-ang);
+    const toF = (p) => [p[0] * ca - p[1] * sa, p[0] * sa + p[1] * ca];
+    const P = model.parcel.map(toF);
+    const minX = Math.min(...P.map((p) => p[0])), maxX = Math.max(...P.map((p) => p[0])), minY = Math.min(...P.map((p) => p[1]));
+    const g = new T.Group(); g.rotation.y = ang; this.root.add(g);
+    const asphalt = new T.MeshStandardMaterial({ color: '#4b4e52', roughness: 0.95, map: this.noiseTex('#4b4e52', 0.25, 20) });
+    const walk = new T.MeshStandardMaterial({ color: '#c9c4b8', roughness: 0.9, map: this.noiseTex('#c9c4b8', 0.2, 20, 'stone') });
+    this.box(g, minX - 40, minY - 10, maxX + 40, minY - 2.5, -0.04, 0.0, asphalt, false);
+    this.box(g, minX - 40, minY - 2.5, maxX + 40, minY, -0.04, 0.15, walk, false);
+    // bina oturumları (çerçevede)
+    const fps = blds.map((b) => { const o = toF(b.origin); return [o[0] - 2, o[1] - 2, o[0] + b.W + 2, o[1] + b.D + 2]; });
+    const inside = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    const trunk = new T.MeshStandardMaterial({ color: '#5b4632', roughness: 1 });
+    const leaf = new T.MeshStandardMaterial({ color: '#4f7a3a', roughness: 1 });
+    const cen = P.reduce((a, p) => [a[0] + p[0] / P.length, a[1] + p[1] / P.length], [0, 0]);
+    let k = 0;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[i], b = P[(i + 1) % P.length];
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (Math.abs(a[1] - minY) < 0.5 && Math.abs(b[1] - minY) < 0.5) continue; // ön cephe boyunca ağaç yok
+      for (let t = 3; t < L - 2; t += 7) {
+        let p = [a[0] + ((b[0] - a[0]) * t) / L, a[1] + ((b[1] - a[1]) * t) / L];
+        const d = [cen[0] - p[0], cen[1] - p[1]], dl = Math.hypot(...d) || 1;
+        p = [p[0] + (d[0] / dl) * 1.6, p[1] + (d[1] / dl) * 1.6];
+        if (!inside(p, P) || fps.some((f) => p[0] > f[0] && p[0] < f[2] && p[1] > f[1] && p[1] < f[3])) continue;
+        const h = 3.2 + ((k++ * 37) % 10) / 10;
+        this.box(g, p[0] - 0.12, p[1] - 0.12, p[0] + 0.12, p[1] + 0.12, 0, h, trunk);
+        const s = new T.Mesh(new T.IcosahedronGeometry(1.4 + ((k * 13) % 5) / 10, 1), leaf);
+        s.position.set(p[0], h + 0.6, -p[1]); s.castShadow = true; g.add(s);
+      }
+    }
+  }
+
   roof(bld, W, D, z, F, slope) {
     const T = this.T;
     const roofM = this.mat(F.roof === 'flat' ? '#c9c6bd' : F.style === 'akdeniz' || F.style === 'klasik' ? '#b4583a' : '#4a4f57', { side: T.DoubleSide });
@@ -283,6 +421,7 @@ export class View3D {
     const T = this.T;
     const g = new T.BufferGeometry().setFromPoints(pts);
     g.setIndex([0, 1, 2]);
+    g.setAttribute('uv', new T.Float32BufferAttribute([0, 0, 1, 0, 0.5, 1], 2)); // yol izleyici tüm geometrilerde uv bekler
     g.computeVertexNormals();
     const mesh = new T.Mesh(g, m);
     mesh.castShadow = true;
@@ -298,7 +437,7 @@ export class View3D {
     const c = (x, y) => { const ca = Math.cos(m.angle), sa = Math.sin(m.angle); return [m.origin[0] + x * ca - y * sa, m.origin[1] + x * sa + y * ca]; };
     const ctr = c(W / 2, D / 2);
     const target = new T.Vector3(ctr[0], H / 2, -ctr[1]);
-    const R = Math.max(W, D, H) * 1.9 + 10;
+    const R = Math.max(W, D, H) * 2.2 + 12;
     const dirs = { iso: [-0.75, -1, 0.75], S: [0, -1, 0.15], N: [0, 1, 0.15], W: [-1, 0, 0.15], E: [1, 0, 0.15], top: [0.001, -0.001, 1] };
     const d = dirs[name] || dirs.iso;
     const ca = Math.cos(m.angle), sa = Math.sin(m.angle);

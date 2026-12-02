@@ -215,6 +215,7 @@ export function mount(ctx, el) {
     if (t.dataset.furnsel) { ctx.ui.selItem = t.dataset.furnsel; ctx.rerender(); return; }
     if (t.dataset.cv) { params.cv = t.dataset.cv; ctx.go('sonuc', params); return; }
     if (t.dataset.cam) { if (v3) v3.setView(t.dataset.cam); return; }
+    if (t.dataset.act3) { render3dAction(ctx, t.dataset.act3); return; }
     if (t.dataset.style) { ctx.store.update((d) => { d.design.facade = { style: t.dataset.style, balcony: d.design.facade ? d.design.facade.balcony : true }; }, { label: 'cephe stili' }); return; }
     if (t.dataset.act === 'fac-reset') { ctx.store.update((d) => { d.design.facade = { style: (d.design.facade && d.design.facade.style) || 'modern', balcony: d.design.facade ? d.design.facade.balcony : true }; }); return; }
     if (t.dataset.act === 'shot') { if (v3) v3.snapshot().then((b) => download(`${slug(ctx.p.name)}-3d.png`, b, 'image/png')); return; }
@@ -252,6 +253,7 @@ export function mount(ctx, el) {
     if (act === 'del-item') { setOverride(ctx, cu.key, sel.item.id, { removed: true }); ctx.ui.selItem = null; }
   });
   el.addEventListener('change', (e) => {
+    if (e.target.dataset.act3 === 'real') { if (v3) v3.setRealistic(e.target.checked); return; }
     const fk = e.target.dataset.fac;
     if (fk) { const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value; ctx.store.update((d) => { d.design.facade = { ...(d.design.facade || {}), [fk]: val }; }, { label: 'cephe' }); return; }
     if (e.target.dataset.cut !== undefined) { const params = { ...ctx.route.params, cut: e.target.value }; if (e.target.value === '') delete params.cut; ctx.go('sonuc', params); return; }
@@ -383,7 +385,14 @@ function facadePanel(ctx, alt, r) {
   const sel = (k, opts) => `<select class="inp" data-fac="${k}">${Object.entries(opts).map(([v, l]) => `<option value="${v}" ${F[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   return `<div class="tabs sub">${['S', 'N', 'W', 'E'].map((k) => `<button class="tab ${cv === k ? 'active' : ''}" data-cv="${k}">${SIDE_LABEL[k]}</button>`).join('')}<button class="tab ${cv === '3d' ? 'active' : ''}" data-cv="3d">3D görünüm</button></div>
   ${cv === '3d' ? `<div class="row-between"><label class="lbl inline">Kesit (iç mekân) <select class="inp" data-cut><option value="">Kapalı – tüm bina</option>${alt.floors.map((fl, i) => `<option value="${i}" ${String(cut) === String(i) ? 'selected' : ''}>${esc(fl.name)}</option>`).join('')}</select></label>
-    <div>${['iso', 'S', 'N', 'W', 'E', 'top'].map((k) => `<button class="btn btn-xs" data-cam="${k}">${{ iso: 'İzometrik', S: 'Ön', N: 'Arka', W: 'Sol', E: 'Sağ', top: 'Üst' }[k]}</button>`).join(' ')}</div></div>` : ''}
+    <div>${['iso', 'S', 'N', 'W', 'E', 'top'].map((k) => `<button class="btn btn-xs" data-cam="${k}">${{ iso: 'İzometrik', S: 'Ön', N: 'Arka', W: 'Sol', E: 'Sağ', top: 'Üst' }[k]}</button>`).join(' ')}</div></div>
+    <div class="box render-box"><div class="box-head"><h3>Fotogerçekçi görsel</h3><label class="chk"><input type="checkbox" data-act3="real" ${v3 && v3.real ? 'checked' : ''}> Gerçekçi malzeme ve ışık</label></div>
+      <p class="hint">Yol izleme (path tracing) ile gerçek ışık, yansıma ve yumuşak gölge hesaplanır. Tamamen tarayıcınızda çalışır; API anahtarı veya ücret gerekmez. Görsel, plandaki geometrinin birebir karşılığıdır. Örnek sayısı arttıkça görüntü netleşir.</p>
+      <div class="row-between"><div><button class="btn btn-sm btn-primary" data-act3="pt">Fotogerçekçi render başlat</button> <button class="btn btn-sm" data-act3="ptstop">Durdur</button></div><span id="ptStatus" class="muted">${v3 && v3.rendering ? 'Render sürüyor…' : 'Hazır'}</span></div>
+      <h4 class="h4">Yapay zekâ ile sunum görseli (isteğe bağlı)</h4>
+      <p class="hint">Görsel indirilir, ayrıntılı komut panoya kopyalanır ve seçtiğiniz servis kendi hesabınızda açılır; görseli yükleyip komutu yapıştırmanız yeterlidir. Uygulama bu servislere veri göndermez ve anahtar kullanmaz. Yapay zekâ çıktısı temsilidir; ölçü ve oranlar için yukarıdaki render esastır.</p>
+      <div class="row-between"><button class="btn btn-sm" data-act3="ai-gemini">Gemini'de aç</button><button class="btn btn-sm" data-act3="ai-chatgpt">ChatGPT'de aç</button><button class="btn btn-sm" data-act3="ai-copy">Yalnızca komutu kopyala</button></div>
+    </div>` : ''}
   <h3 class="h3">Cephe stili</h3>
   <div class="style-grid">${Object.entries(PRESETS).map(([k, pr]) => `<button class="style-b ${F.style === k ? 'active' : ''}" data-style="${k}"><span class="sw" style="background:${pr.wall}"></span><span class="sw" style="background:${pr.accent}"></span><span class="sw" style="background:${pr.frame}"></span><b>${esc(pr.label)}</b></button>`).join('')}</div>
   <div class="grid3">
@@ -458,6 +467,41 @@ function drawElevation(v, alt, r, side, roomsAll, F) {
 let ctxP = null;
 
 let v3 = null;
+let lastFacade = null, lastStats = null;
+
+/** Yapay zekâ servisi için ayrıntılı komut (geometriyi korumaya yönelik) */
+export function aiPrompt(F, st) {
+  return [
+    'Ekteki görsel, bir binanın ölçülü 3D modelinden alınmış render görüntüsüdür. Bu görüntüyü fotogerçekçi bir mimari görselleştirmeye dönüştür.',
+    'KESİN KURALLAR: Binanın kütlesini, kat sayısını, pencere/kapı/balkon konum ve sayılarını, çatı biçimini ve kamera açısını DEĞİŞTİRME; yeni kat, pencere veya balkon ekleme.',
+    `Bina: ${st.type}, ${st.floors} kat, yaklaşık ${st.w} m cephe × ${st.d} m derinlik, ${st.h} m yükseklik.`,
+    `Cephe stili: ${PRESETS[F.style].label}. Duvar rengi ${F.wall}, vurgu/kaplama ${CLADDING[F.cladding]} (${F.accent}), doğrama rengi ${F.frame}, korkuluk: ${RAILING[F.railing]}, çatı: ${ROOF[F.roof]}.`,
+    'Ortam: gündüz, açık hava, yumuşak gün ışığı, peyzajlı bahçe, önde kaldırım ve yol; gerçekçi cam yansımaları, malzeme dokuları ve gölgeler. Türkiye\'de konut/ticari yapı bağlamı.',
+    'Stil: profesyonel mimari sunum, 35 mm lens, doğal renkler, aşırı doygunluk ve fantastik öğeler yok. Metin, logo veya filigran ekleme.',
+  ].join('\n');
+}
+
+async function render3dAction(ctx, act) {
+  if (!v3) return;
+  const st = document.getElementById('ptStatus');
+  if (act === 'pt') {
+    if (st) st.textContent = 'Sahne hazırlanıyor (ilk seferde biraz sürebilir)…';
+    try {
+      await v3.startRender((n, compiling, done) => { const el = document.getElementById('ptStatus'); if (el) el.textContent = compiling ? 'Gölgelendiriciler derleniyor…' : done ? `Tamamlandı – ${n} örnek. PNG indirebilirsiniz.` : `Render sürüyor – ${n} / ${v3.maxSamples} örnek`; }, 400);
+    } catch (e) { console.warn('render', e); if (st) st.textContent = 'Fotogerçekçi render başlatılamadı (WebGL2 destekli güncel bir tarayıcı gerekir): ' + e.message; }
+    return;
+  }
+  if (act === 'ptstop') { v3.stopRender(); if (st) st.textContent = 'Durduruldu.'; return; }
+  const prompt = aiPrompt(lastFacade, lastStats);
+  // Panoya yazma ve yeni sekme, tarayıcı engellememesi için tıklama anında başlatılır
+  const clip = navigator.clipboard ? navigator.clipboard.writeText(prompt).catch(() => {}) : Promise.resolve();
+  if (act !== 'ai-copy') window.open(act === 'ai-gemini' ? 'https://gemini.google.com/app' : 'https://chatgpt.com/', '_blank', 'noopener');
+  await clip;
+  if (act === 'ai-copy') { modal({ title: 'Yapay zekâ komutu', body: `<p class="hint">Komut panoya kopyalandı (kopyalanamadıysa aşağıdan seçebilirsiniz).</p><pre class="doc-text">${esc(prompt)}</pre>`, wide: true }); return; }
+  const blob = await v3.snapshot();
+  download(`${slug(ctx.p.name)}-3d-referans.png`, blob, 'image/png');
+  toast('Görsel indirildi ve komut panoya kopyalandı. Açılan sayfada görseli yükleyip komutu yapıştırın.', 'ok', 9000);
+}
 function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   const host = document.getElementById('canvas');
   let h3 = document.getElementById('view3d');
@@ -480,7 +524,9 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   }
   const key = JSON.stringify([model.W, model.D, F, model.cut, alt.id, ctx.p.design.furniture, ctx.p.updatedAt]);
   if (v3.key !== key) { const first = !v3.key; v3.key = key; v3.build(model).then(() => { if (first || v3.camKey !== alt.id) { v3.setView('iso'); v3.camKey = alt.id; } }); }
-  ctx.cleanupStage = () => { h3.hidden = true; v.svg.style.display = ''; };
+  lastFacade = F;
+  lastStats = { type: V ? `${V.site.villas.length} adet villa` : ctx.p.buildingType === 'ticari' ? 'ticari bina (ofis)' : 'apartman', floors: model.floors.length, w: fmt(model.W, 1), d: fmt(model.D, 1), h: fmt(model.floors.reduce((a, f) => a + f.h, 0), 1) };
+  ctx.cleanupStage = () => { h3.hidden = true; v.svg.style.display = ''; if (v3) v3.stopRender(); };
   ctx.stagePng = () => v3.snapshot();
   return { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, title: `3D görünüm – ${PRESETS[F.style].label}${model.cut !== null ? ' – kesit: ' + alt.floors[model.cut].name : ''}`, fitKey: 'v3d' };
 }
