@@ -285,7 +285,8 @@ export function drawFloor(v, floor, core, o = {}) {
     const poly = u.polygon || G.rectangle(u.pieces[0][2] - u.pieces[0][0], u.pieces[0][3] - u.pieces[0][1], u.pieces[0][0], u.pieces[0][1]);
     const biggest = u.pieces.slice().sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
     const c = [(biggest[0] + biggest[2]) / 2, (biggest[1] + biggest[3]) / 2];
-    const title = u.commercial ? `DÜKKAN ${u.no}` : `DAİRE ${u.no}`;
+    const office = /^Ofis/.test(u.type);
+    const title = u.commercial ? `DÜKKAN ${u.no}` : office ? `OFİS ${u.no}` : `DAİRE ${u.no}`;
     if (o.rooms && o.rooms[u.no] && o.rooms[u.no].ok) {
       // Odalı görünümde daire etiketi küçük rozet olarak giriş kapısı yakınında
       const ent = o.rooms[u.no].rooms.find((r) => r.entrance);

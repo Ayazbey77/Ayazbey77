@@ -381,6 +381,48 @@
       "label": "Genel gider oranı",
       "source": "Kullanıcı tanımlı",
       "verify": false
+    },
+    "floor.officeHeight": {
+      "value": 3.5,
+      "unit": "m",
+      "label": "Ofis katı yüksekliği (döşeme-döşeme)",
+      "source": "Proje parametresi",
+      "verify": true
+    },
+    "villa.gap": {
+      "value": 6.0,
+      "unit": "m",
+      "label": "Müstakil villalar arası mesafe",
+      "source": "Plan notu / PAİY (teyit edilmeli)",
+      "verify": true
+    },
+    "villa.rowGap": {
+      "value": 10.0,
+      "unit": "m",
+      "label": "Villa sıraları arası (iç yol + bahçe)",
+      "source": "Tasarım kriteri",
+      "verify": false
+    },
+    "villa.width": {
+      "value": 10.0,
+      "unit": "m",
+      "label": "Villa oturumu genişliği",
+      "source": "Tasarım kriteri",
+      "verify": false
+    },
+    "villa.depth": {
+      "value": 12.0,
+      "unit": "m",
+      "label": "Villa oturumu derinliği",
+      "source": "Tasarım kriteri",
+      "verify": false
+    },
+    "villa.maxFloors": {
+      "value": 3,
+      "unit": "kat",
+      "label": "Villa azami kat adedi",
+      "source": "Tasarım kriteri",
+      "verify": false
     }
   },
   "unitTypes": {
@@ -431,6 +473,41 @@
       "minFacade": 14.5,
       "rooms": 6,
       "label": "5+1"
+    },
+    "Ofis-S": {
+      "targetGross": 60,
+      "minGross": 35,
+      "maxGross": 90,
+      "minFacade": 5,
+      "rooms": 1,
+      "label": "Küçük ofis",
+      "commercial": "ofis"
+    },
+    "Ofis-M": {
+      "targetGross": 120,
+      "minGross": 85,
+      "maxGross": 170,
+      "minFacade": 8,
+      "rooms": 3,
+      "label": "Orta ofis",
+      "commercial": "ofis"
+    },
+    "Ofis-L": {
+      "targetGross": 240,
+      "minGross": 170,
+      "maxGross": 400,
+      "minFacade": 12,
+      "rooms": 5,
+      "label": "Büyük ofis",
+      "commercial": "ofis"
+    },
+    "Villa": {
+      "targetGross": 180,
+      "minGross": 90,
+      "maxGross": 600,
+      "minFacade": 10,
+      "rooms": 5,
+      "label": "Villa"
     }
   },
   "rooms": {
@@ -492,6 +569,24 @@
       "label": "Depo / kiler",
       "minArea": 0,
       "minWidth": 0.8,
+      "source": "Tasarım kriteri"
+    },
+    "ofis": {
+      "label": "Açık ofis",
+      "minArea": 9.0,
+      "minWidth": 2.8,
+      "source": "Tasarım kriteri (≥ 5 m²/çalışan önerilir)"
+    },
+    "yonetici": {
+      "label": "Yönetici odası",
+      "minArea": 9.0,
+      "minWidth": 2.6,
+      "source": "Tasarım kriteri"
+    },
+    "toplanti": {
+      "label": "Toplantı odası",
+      "minArea": 10.0,
+      "minWidth": 2.8,
       "source": "Tasarım kriteri"
     }
   },
@@ -697,6 +792,158 @@
         "kind": "wc",
         "label": "WC",
         "target": 2.4
+      }
+    ],
+    "Ofis-S": [
+      {
+        "kind": "ofis",
+        "label": "Açık ofis",
+        "target": 44
+      },
+      {
+        "kind": "mutfak",
+        "label": "Çay ocağı",
+        "target": 4
+      },
+      {
+        "kind": "wc",
+        "label": "WC",
+        "target": 2.2
+      }
+    ],
+    "Ofis-M": [
+      {
+        "kind": "ofis",
+        "label": "Açık ofis",
+        "target": 62
+      },
+      {
+        "kind": "yonetici",
+        "label": "Yönetici odası",
+        "target": 14
+      },
+      {
+        "kind": "toplanti",
+        "label": "Toplantı odası",
+        "target": 14
+      },
+      {
+        "kind": "mutfak",
+        "label": "Çay ocağı",
+        "target": 5
+      },
+      {
+        "kind": "wc",
+        "label": "WC",
+        "target": 2.4
+      },
+      {
+        "kind": "wc",
+        "label": "WC",
+        "target": 2.4
+      }
+    ],
+    "Ofis-L": [
+      {
+        "kind": "ofis",
+        "label": "Açık ofis",
+        "target": 130
+      },
+      {
+        "kind": "yonetici",
+        "label": "Yönetici odası",
+        "target": 18
+      },
+      {
+        "kind": "yonetici",
+        "label": "Müdür odası",
+        "target": 14
+      },
+      {
+        "kind": "toplanti",
+        "label": "Toplantı odası",
+        "target": 22
+      },
+      {
+        "kind": "mutfak",
+        "label": "Çay ocağı",
+        "target": 7
+      },
+      {
+        "kind": "wc",
+        "label": "WC (kadın)",
+        "target": 3.5
+      },
+      {
+        "kind": "wc",
+        "label": "WC (erkek)",
+        "target": 3.5
+      }
+    ],
+    "villa-zemin": [
+      {
+        "kind": "salon",
+        "label": "Salon",
+        "target": 36
+      },
+      {
+        "kind": "mutfak",
+        "label": "Mutfak",
+        "target": 14
+      },
+      {
+        "kind": "yatak2",
+        "label": "Misafir / çalışma odası",
+        "target": 11
+      },
+      {
+        "kind": "wc",
+        "label": "WC",
+        "target": 2.5
+      }
+    ],
+    "villa-ust": [
+      {
+        "kind": "yatak",
+        "label": "Ebeveyn yatak odası",
+        "target": 18
+      },
+      {
+        "kind": "yatak2",
+        "label": "Çocuk odası 1",
+        "target": 12
+      },
+      {
+        "kind": "yatak2",
+        "label": "Çocuk odası 2",
+        "target": 12
+      },
+      {
+        "kind": "banyo",
+        "label": "Banyo",
+        "target": 6
+      },
+      {
+        "kind": "banyo",
+        "label": "Ebeveyn banyosu",
+        "target": 4.5
+      }
+    ],
+    "villa-cati": [
+      {
+        "kind": "yatak2",
+        "label": "Çalışma / hobi odası",
+        "target": 16
+      },
+      {
+        "kind": "salon",
+        "label": "Teras salonu",
+        "target": 20
+      },
+      {
+        "kind": "wc",
+        "label": "WC",
+        "target": 2.5
       }
     ]
   }

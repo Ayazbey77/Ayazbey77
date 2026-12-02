@@ -3,16 +3,35 @@ import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } fro
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
 import { PRESETS, CLADDING, RAILING, ROOF, resolveFacade, facadeOpenings } from '../core/facade.js';
 import { View3D } from '../ui/view3d.js';
+import * as Villa from './villa.js';
+import { computeVillas } from '../engine.js';
 import { sectionHead, kv, notesHtml } from './common.js';
 import { floorTable } from './design.js';
 import { STRATEGY_LABEL } from '../core/floorplan.js';
 import { val } from '../core/fields.js';
 
 export const bottomBar = true;
+const ARR_LABEL_V = { mustakil: 'Müstakil', ikiz: 'İkiz', sira: 'Sıra' };
 const TABS = [['cephe', 'Cephe görünümü'], ['vaziyet', 'Vaziyet'], ['kat', 'Komple kat planı'], ['daire', 'Daire planı'], ['oda', 'Oda detayı'], ['ozet', 'Özet ve liste']];
+
+function villaAltR(V, z) {
+  const H = V.heights.reduce((a, b) => a + b, 0);
+  const alt = { id: 'villa', floors: V.floors, core: V.core };
+  const r = { ...z.results, footprint: { width: V.site.Wv, depth: V.site.Dv, world: V.site.villas[0].world, frameAngle: V.angle }, buildingHeight: H, groundHeight: V.heights[0], typicalHeight: V.heights[1] || V.heights[0] };
+  return { alt, r };
+}
 
 export function render(ctx) {
   const p = ctx.p;
+  if (p.buildingType === 'villa') {
+    const out = Villa.renderResults(ctx, TABS);
+    if (typeof out === 'string') return out;
+    const tab = ctx.route.params.tab || 'kat';
+    let body = out.body;
+    if (body === '__CEPHE__') { const { alt, r } = villaAltR(out.V, computeZoning(p)); body = facadePanel(ctx, alt, r); }
+    return `${sectionHead('Sonuç – villa projesi', `${out.V.site.villas.length} villa · ${ARR_LABEL_V[out.V.site.arrangement] || ''}`)}
+    <div class="tabs">${TABS.filter(([k]) => ['cephe', 'vaziyet', 'kat', 'ozet'].includes(k)).map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-tab="${k}">${k === 'kat' ? 'Villa kat planları' : l}</button>`).join('')}</div>${body}`;
+  }
   const z = computeZoning(p);
   const alt = selectedAlternative(p);
   const tab = ctx.route.params.tab || 'kat';
@@ -33,7 +52,7 @@ export function render(ctx) {
       const res = rooms[u.no];
       const roomId = ctx.route.params.oda || (res && res.ok ? (res.rooms.find((r) => r.kind === 'salon') || res.rooms[0]).id : null);
       body = `${floorTabs(alt, kat, tab)}
-      <div class="tabs sub">${floor.units.map((x) => `<button class="tab ${x.no === u.no ? 'active' : ''}" data-unitsel="${esc(x.no)}">${x.commercial ? 'Dükkan ' : 'Daire '}${esc(x.no)}</button>`).join('')}</div>
+      <div class="tabs sub">${floor.units.map((x) => `<button class="tab ${x.no === u.no ? 'active' : ''}" data-unitsel="${esc(x.no)}">${x.commercial ? 'Dükkan ' : /^Ofis/.test(x.type) ? 'Ofis ' : 'Daire '}${esc(x.no)}</button>`).join('')}</div>
       ${tab === 'daire' ? unitPanel(ctx, alt, kat, u, res) : roomPanel(ctx, alt, kat, u, res, roomId)}`;
     }
   }
@@ -114,7 +133,7 @@ function floorTabs(alt, kat, tab) { return `<div class="tabs sub">${alt.floors.m
 function unitInfo(u) {
   if (!u) return '';
   return kv([
-    ['Bağımsız bölüm', u.commercial ? `Dükkan ${esc(u.no)}` : `Daire ${esc(u.no)} (${esc(u.type)})`],
+    ['Bağımsız bölüm', u.commercial ? `Dükkan ${esc(u.no)}` : `${/^Ofis/.test(u.type) ? 'Ofis' : 'Daire'} ${esc(u.no)} (${esc(u.type)})`],
     ['Brüt alan (duvarlar dahil)', fmt(u.gross) + ' m²'],
     ['Ortak alan payı', fmt(u.commonShare) + ' m²'],
     ['Ortak alanlı brüt', fmt(u.grossWithCommon) + ' m²'],
@@ -294,6 +313,18 @@ export function onClick(ctx, e) {
 export function draw(ctx, v) {
   const p = ctx.p;
   ctxP = p;
+  if (p.buildingType === 'villa') {
+    const tab = ctx.route.params.tab || 'kat';
+    const V = computeVillas(p);
+    if (tab === 'cephe' && V && V.site.ok) {
+      const { alt, r } = villaAltR(V, computeZoning(p));
+      const F = resolveFacade({ roof: 'hip', ...(p.design.facade || {}) });
+      const cv = ctx.route.params.cv || 'S';
+      if (cv === '3d') return show3D(ctx, v, alt, r, V.rooms, F, V);
+      return drawElevation(v, alt, r, cv, V.rooms, F);
+    }
+    return Villa.drawResults(ctx, v);
+  }
   const z = computeZoning(p);
   if (!z.ok) { v.clear(); return { bounds: { minX: 0, minY: 0, maxX: 20, maxY: 20 } }; }
   const r = z.results;
@@ -426,7 +457,7 @@ function drawElevation(v, alt, r, side, roomsAll, F) {
 let ctxP = null;
 
 let v3 = null;
-function show3D(ctx, v, alt, r, roomsAll, F) {
+function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   const host = document.getElementById('canvas');
   let h3 = document.getElementById('view3d');
   if (!h3) { h3 = document.createElement('div'); h3.id = 'view3d'; h3.className = 'view3d'; host.appendChild(h3); }
@@ -440,6 +471,12 @@ function show3D(ctx, v, alt, r, roomsAll, F) {
     floors: alt.floors.map((f, i) => ({ f, h: i === 0 ? r.groundHeight : r.typicalHeight })),
     rooms: roomsAll, facade: F, cut: cut === undefined || cut === '' ? null : Number(cut), roofSlope: rulesFor(ctx.p).get('qty.roofSlope'),
   };
+  if (V) {
+    model.buildings = V.site.villas.map((vi) => ({ ...model, origin: vi.world[0], angle: V.angle }));
+    const xs = V.site.villas.flatMap((vi) => vi.local.map((q) => q[0])), ys = V.site.villas.flatMap((vi) => vi.local.map((q) => q[1]));
+    model.viewOrigin = V.frame.toWorld([[Math.min(...xs), Math.min(...ys)]])[0];
+    model.viewW = Math.max(...xs) - Math.min(...xs); model.viewD = Math.max(...ys) - Math.min(...ys);
+  }
   const key = JSON.stringify([model.W, model.D, F, model.cut, alt.id, ctx.p.design.furniture, ctx.p.updatedAt]);
   if (v3.key !== key) { const first = !v3.key; v3.key = key; v3.build(model).then(() => { if (first || v3.camKey !== alt.id) { v3.setView('iso'); v3.camKey = alt.id; } }); }
   ctx.cleanupStage = () => { h3.hidden = true; v.svg.style.display = ''; };

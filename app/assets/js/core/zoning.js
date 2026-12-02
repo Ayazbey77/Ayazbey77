@@ -110,7 +110,7 @@ export function analyzeZoning(input, rules) {
   const taks = num(input.taks), kaks = num(input.kaks), katAdedi = num(input.maxFloors), hmax = num(input.hmax);
   const groundUse = input.groundFloorUse || 'konut';
   const gH = groundUse === 'ticari' ? rules.get('floor.groundHeightCommercial') : rules.get('floor.groundHeight');
-  const tH = rules.get('floor.typicalHeight');
+  const tH = input.buildingType === 'ticari' ? rules.get('floor.officeHeight') : rules.get('floor.typicalHeight');
 
   if (taks !== null && (taks <= 0 || taks > 1)) add('error', 'TAKS 0 ile 1 arasında olmalıdır.', 'taks-range');
   if (kaks !== null && kaks <= 0) add('error', 'KAKS / Emsal pozitif olmalıdır.', 'kaks-range');

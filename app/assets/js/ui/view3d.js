@@ -123,6 +123,16 @@ export class View3D {
       ground.position.y = -0.05; ground.receiveShadow = true;
       this.root.add(ground);
     }
+    let H = 0;
+    for (const b of model.buildings || [model]) H = Math.max(H, this.buildOne(b, F, model));
+    const b0 = (model.buildings || [model])[0];
+    this.bounds = { W: b0.W, D: b0.D, H };
+    this.model = { ...model, origin: model.viewOrigin || b0.origin, angle: b0.angle, W: model.viewW || b0.W, D: model.viewD || b0.D };
+    if (model.viewW) this.bounds = { W: model.viewW, D: model.viewD, H };
+  }
+
+  buildOne(model, F, top) {
+    const T = this.T;
     const bld = new T.Group();
     bld.position.set(model.origin[0], 0, -model.origin[1]);
     bld.rotation.y = model.angle;
@@ -224,8 +234,7 @@ export class View3D {
     }
     // Çatı
     if (floorsShown === model.floors.length) this.roof(bld, W, D, z, F, model.roofSlope || 0.33);
-    this.bounds = { W, D, H: z };
-    this.model = model;
+    return z;
   }
 
   roof(bld, W, D, z, F, slope) {

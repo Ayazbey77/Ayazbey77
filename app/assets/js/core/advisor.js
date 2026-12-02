@@ -3,8 +3,8 @@
  * Kullanılabilir kat alanına (çekirdek ve hol düşüldükten sonra) hedef alanları en iyi uyan karışımları bulur.
  * Deterministik sayım (enumeration) – rastgelelik yoktur.
  */
-export function suggestMixes(availableArea, rules, { maxUnits = 6, limit = 5, frontage = null } = {}) {
-  const types = Object.keys(rules.unitTypes);
+export function suggestMixes(availableArea, rules, { maxUnits = 6, limit = 5, frontage = null, types: only = null } = {}) {
+  const types = only || Object.keys(rules.unitTypes).filter((t) => !rules.unitType(t).commercial && t !== 'Villa');
   const out = [];
   const rec = (start, cur) => {
     if (cur.length) {

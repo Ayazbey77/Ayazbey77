@@ -4,10 +4,14 @@ import { drawFloor } from '../ui/draw.js';
 import { sectionHead, notesHtml } from './common.js';
 import { suggestMixes, mixLabel } from '../core/advisor.js';
 import { STRATEGY_LABEL } from '../core/floorplan.js';
+import * as Villa from './villa.js';
 
 export const stageTitle = 'Kat planı';
-const TYPES = ['1+0', '1+1', '2+1', '3+1', '4+1', '5+1'];
-const PRESETS = [['2+1', '2+1'], ['1+1', '3+1'], ['1+1', '1+1', '2+1'], ['4+1'], ['2+1', '2+1', '2+1', '2+1'], ['1+1', '2+1', '2+1']];
+const RES_TYPES = ['1+0', '1+1', '2+1', '3+1', '4+1', '5+1'];
+const OFF_TYPES = ['Ofis-S', 'Ofis-M', 'Ofis-L'];
+const RES_PRESETS = [['2+1', '2+1'], ['1+1', '3+1'], ['1+1', '1+1', '2+1'], ['4+1'], ['2+1', '2+1', '2+1', '2+1'], ['1+1', '2+1', '2+1']];
+const OFF_PRESETS = [['Ofis-L'], ['Ofis-M', 'Ofis-M'], ['Ofis-S', 'Ofis-S', 'Ofis-M'], ['Ofis-S', 'Ofis-S', 'Ofis-S', 'Ofis-S']];
+let TYPES = RES_TYPES, PRESETS = RES_PRESETS;
 
 function mixEditor(id, mix) {
   return `<div class="mix" data-mix="${id}">
@@ -18,6 +22,9 @@ function mixEditor(id, mix) {
 
 export function render(ctx) {
   const p = ctx.p;
+  if (p.buildingType === 'villa') return Villa.render(ctx, typeSwitch(p));
+  const off = p.buildingType === 'ticari';
+  TYPES = off ? OFF_TYPES : RES_TYPES; PRESETS = off ? OFF_PRESETS : RES_PRESETS;
   const z = computeZoning(p);
   if (!z.ok || !z.results.footprint) return `${sectionHead('Yapı kurgusu')}<div class="empty">Önce <a href="#/imar">imar hesabını</a> tamamlayın (geçerli bir bina oturumu gereklidir).</div>${notesHtml(z.notes.filter((n) => n.level === 'error'))}`;
   const r = z.results;
@@ -26,15 +33,11 @@ export function render(ctx) {
   const alt = selectedAlternative(p);
   const core = plan.core;
   const avail = core ? r.footprint.width * r.footprint.depth - core.width * core.depth - core.width * core.hallDepth : 0;
-  const sugg = core ? suggestMixes(avail, rules, { frontage: 2 * (r.footprint.width + r.footprint.depth) - core.width }) : [];
+  const sugg = core ? suggestMixes(avail, rules, { types: off ? OFF_TYPES : null, frontage: 2 * (r.footprint.width + r.footprint.depth) - core.width }) : [];
   const floorIdx = Math.min(Number(ctx.route.params.kat || (r.floors > 1 ? 1 : 0)), r.floors - 1);
   return `
   ${sectionHead('Yapı kurgusu', 'Yapı türünü, zemin kat kullanımını ve normal kat daire dağılımını seçin. Sistem kurguyu oluşturmadan önce değerlendirir, sığmayan veya verimsiz seçimlerde gerekçeli uyarı ve öneri sunar.')}
-  <div class="seg">
-    <button class="seg-b active" disabled>Apartman / konut</button>
-    <button class="seg-b" disabled title="Aşama 3'te geliştirilecek">Villa <small>Aşama 3</small></button>
-    <button class="seg-b" disabled title="Aşama 3'te geliştirilecek">Ticari yapı <small>Aşama 3</small></button>
-  </div>
+  ${typeSwitch(p)}
   <div class="info-band">Bina oturumu <b>${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m</b> · ${r.floors} kat${r.basementCount ? ' + ' + r.basementCount + ' bodrum' : ''} · çekirdek ${core ? `${fmt(core.width)} × ${fmt(core.depth)} m (${core.elevator ? 'merdiven + asansör' : 'merdiven'}${core.secondStair ? ' + 2. merdiven' : ''})` : '—'} · daireler için kullanılabilir ≈ <b>${fmt(avail, 0)} m²</b>/kat</div>
 
   <div class="grid2">
@@ -42,7 +45,7 @@ export function render(ctx) {
     ${p.design.groundUse === 'ticari' ? `<div class="field"><label>Dükkan sayısı</label><div class="field-row"><input type="number" min="1" max="12" step="1" data-d="shopCount" value="${esc(p.design.shopCount)}"></div><div class="hint">Asgari dükkan cephesi ${fmt(rules.get('shop.minWidth'))} m (parametre).</div></div>` : '<div></div>'}
   </div>
 
-  <h3 class="h3">Normal kat daire dağılımı</h3>
+  <h3 class="h3">Normal kat ${off ? 'ofis' : 'daire'} dağılımı</h3>${off ? '<p class="hint">Ofis katlarında kat yüksekliği ' + fmt(rules.get('floor.officeHeight')) + ' m (parametre). Zemin katta dükkan seçilirse tek dükkan = showroom/mağaza.</p>' : ''}
   ${mixEditor('typicalMix', p.design.typicalMix)}
   <div class="presets"><span class="muted">Hızlı seçim:</span> ${PRESETS.map((m) => `<button class="btn btn-xs btn-ghost" data-preset="${m.join(',')}">${mixLabel(m)}</button>`).join('')}</div>
   ${p.design.groundUse === 'konut' ? `<label class="chk"><input type="checkbox" id="groundDiff" ${p.design.groundMix ? 'checked' : ''}> Zemin katta farklı daire dağılımı</label>${p.design.groundMix ? mixEditor('groundMix', p.design.groundMix) : ''}` : ''}
@@ -105,6 +108,20 @@ export function floorTable(f) {
 
 export function mount(ctx, el) {
   el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-btype]');
+    if (b) {
+      const bt = b.dataset.btype;
+      ctx.store.update((d) => {
+        if (d.buildingType === bt) return;
+        d.buildingType = bt;
+        d.design.selectedAlt = null; d.design.groundMix = null;
+        if (bt === 'ticari') { d.design.typicalMix = ['Ofis-M', 'Ofis-M']; d.design.groundUse = 'ticari'; d.design.shopCount = 2; }
+        if (bt === 'apartman') { d.design.typicalMix = ['2+1', '2+1']; }
+      }, { label: 'yapı türü' });
+    }
+  });
+  if (ctx.p.buildingType === 'villa') { Villa.mount(ctx, el); return; }
+  el.addEventListener('click', (e) => {
     const t = e.target.closest('button,[data-alt]');
     if (!t) return;
     if (t.dataset.mixadd) {
@@ -129,6 +146,7 @@ export function mount(ctx, el) {
 
 export function draw(ctx, v) {
   const p = ctx.p;
+  if (p.buildingType === 'villa') return Villa.draw(ctx, v);
   const alt = selectedAlternative(p);
   if (!alt) { v.clear(); return { bounds: { minX: 0, minY: 0, maxX: 20, maxY: 15 }, title: 'Kat planı' }; }
   const z = computeZoning(p).results;
@@ -139,7 +157,16 @@ export function draw(ctx, v) {
 }
 
 export function onClick(ctx, e) {
+  if (ctx.p.buildingType === 'villa') return;
   const u = e.target.closest && e.target.closest('[data-unit]');
   ctx.ui.selectedUnit = u ? u.dataset.unit : null;
   ctx.redraw();
+}
+
+export function typeSwitch(p) {
+  return `<div class="seg">
+    <button class="seg-b ${p.buildingType === 'apartman' ? 'active' : ''}" data-btype="apartman">Apartman / konut</button>
+    <button class="seg-b ${p.buildingType === 'villa' ? 'active' : ''}" data-btype="villa">Villa</button>
+    <button class="seg-b ${p.buildingType === 'ticari' ? 'active' : ''}" data-btype="ticari">Ticari yapı (ofis / iş merkezi)</button>
+  </div>`;
 }

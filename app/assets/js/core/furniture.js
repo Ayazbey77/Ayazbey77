@@ -206,6 +206,41 @@ const RECIPES = {
       if (it) commit(c, it, out); else miss.push(cat.items[k].label);
     }
   },
+  ofis(c, cat, out, miss) {
+    // Çalışma istasyonları: masa + sandalye, sıralar arasında 1,2 m geçiş
+    const dw = 1.4, dd = 0.7, aisle = 1.2, chairD = 0.6;
+    const R = c.R, horiz = R[2] - R[0] >= R[3] - R[1];
+    const L = horiz ? R[2] - R[0] : R[3] - R[1], Dd = horiz ? R[3] - R[1] : R[2] - R[0];
+    const rowPitch = dd + chairD + aisle;
+    let n = 0;
+    for (let row = 0; 0.3 + row * rowPitch + dd + chairD <= Dd - 0.3 + 1e-6; row++) {
+      for (let k = 0; 0.4 + (k + 1) * dw <= L - 0.4 + 1e-6; k++) {
+        const u0 = 0.4 + k * dw, v0 = 0.3 + row * rowPitch;
+        const body = horiz ? [R[0] + u0, R[1] + v0, R[0] + u0 + dw, R[1] + v0 + dd] : [R[0] + v0, R[1] + u0, R[0] + v0 + dd, R[1] + u0 + dw];
+        const cand = { key: 'desk', label: 'Çalışma masası', w: dw, d: dd, body, rot: horiz ? 0 : 270, clearNeeded: false };
+        if (!valid(c, cand)) continue;
+        commit(c, cand, out); n++;
+        const cb = horiz ? [body[0] + dw / 2 - 0.25, body[3] + 0.05, body[0] + dw / 2 + 0.25, body[3] + 0.55] : [body[2] + 0.05, body[1] + dw / 2 - 0.25, body[2] + 0.55, body[1] + dw / 2 + 0.25];
+        const ch = { key: 'chair', label: 'Sandalye', body: cb, clearNeeded: false };
+        if (valid(c, ch)) commit(c, ch, out);
+      }
+    }
+    if (!n) miss.push('Çalışma masası');
+    const ws = bestOnWalls(c, mk(cat, 'wardrobeS', { label: 'Arşiv dolabı' }), (cand, L2) => cornerPen(cand, L2));
+    if (ws) commit(c, ws, out);
+  },
+  yonetici(c, cat, out, miss) {
+    const desk = bestOnWalls(c, mk(cat, 'desk', { w: 1.6, d: 0.8, label: 'Yönetici masası', clear: 1.0, allowItems: ['chair'] }), (cand, L) => centerPen(cand, L) * 0.3 + (hasWin(c, cand.side) ? 1 : 0));
+    if (desk) commit(c, desk, out); else miss.push('Yönetici masası');
+    const ws = bestOnWalls(c, mk(cat, 'wardrobeS', { label: 'Dolap' }), (cand, L) => cornerPen(cand, L));
+    if (ws) commit(c, ws, out);
+    for (let i = 0; i < 2; i++) { const a = bestOnWalls(c, mk(cat, 'armchair'), (cand, L) => cornerPen(cand, L)); if (a) commit(c, a, out); }
+  },
+  toplanti(c, cat, out, miss) {
+    const m = [];
+    placeDining(c, { items: { dining6: { ...cat.items.dining6, label: 'Toplantı masası' }, dining4: { ...cat.items.dining4, label: 'Toplantı masası' } } }, out, m);
+    if (m.length) miss.push('Toplantı masası');
+  },
   hol() {}, depo() {},
   balkon(c, cat, out, miss) {
     for (const k of ['bchair', 'btable', 'bchair']) {

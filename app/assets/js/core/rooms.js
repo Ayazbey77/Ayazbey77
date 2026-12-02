@@ -12,7 +12,7 @@
  */
 
 const EPS = 1e-6;
-const HAB = new Set(['salon', 'mutfak', 'yatak', 'yatak2']);
+const HAB = new Set(['salon', 'mutfak', 'yatak', 'yatak2', 'ofis', 'yonetici', 'toplanti']);
 const rA = (r) => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
 
 /* ---------------- kanonik çerçeve ---------------- */
@@ -60,6 +60,7 @@ export function sharedSegments(A, B) {
 /** Programı daire net alanına ölçekler */
 function scaledProgram(type, rules, netArea, holArea) {
   const prog = rules.program(type).map((r, i) => ({ ...r, id: `${r.kind}${i}` }));
+  if (!prog.length) return prog;
   const sum = prog.reduce((s, r) => s + r.target, 0);
   const avail = Math.max(10, netArea - holArea);
   const k = avail / sum;
@@ -141,7 +142,7 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
     else if (Math.abs(ea[0] - L) < 1e-4 && Math.abs(eb[0] - L) < 1e-4) door = { side: 'R', lo: Math.min(ea[1], eb[1]), hi: Math.max(ea[1], eb[1]) };
     else continue; // giriş P cephesinde – bu yön uygun değil
     const du = door.side === 'Q' ? (door.lo + door.hi) / 2 : door.side === 'L' ? 0 : L;
-    const prog = scaledProgram(unit.type, rules, net, L * h);
+    const prog = scaledProgram(unit.program || unit.type, rules, net, L * h);
     const habs = prog.filter((r) => HAB.has(r.kind));
     const wets = prog.filter((r) => !HAB.has(r.kind));
     const fromDoorEnd = du <= L / 2; // gündüz odaları giriş tarafında

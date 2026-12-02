@@ -38,7 +38,7 @@ export function render(ctx) {
       <div class="stat"><span>İşçilik</span><b>${tl(cost.lab)}</b></div>
       <div class="stat"><span>Genel gider</span><b>${tl(cost.overhead)}</b></div>
       <div class="stat"><span>Tahmini toplam</span><b>${tl(cost.total)}</b><small>${cost.complete ? 'Tüm kalemler fiyatlı' : 'Eksik fiyat var'}</small></div>
-      <div class="stat"><span>m² maliyeti</span><b>${cost.perM2 ? tl(cost.perM2) : '—'}</b><small>${fmt(z.grossConstructionEstimate, 0)} m² brüt inşaat</small></div>
+      <div class="stat"><span>m² maliyeti</span><b>${cost.perM2 ? tl(cost.perM2) : '—'}</b><small>${fmt(pc.gross, 0)} m² brüt inşaat</small></div>
     </div>
     ${cost.missing.length ? notesHtml([{ level: 'warn', text: `Fiyatı girilmeyen ${cost.missing.length} kalem toplama dahil değil: ${cost.missing.join(', ')}.` }]) : ''}
     ${notesHtml([{ level: 'info', text: 'Tesisat, asansör, peyzaj, proje ve harç giderleri bu tahmine dahil değildir. Taşıyıcı sistem miktarları statik proje olmadan kesin değildir.' }])}`;
@@ -69,7 +69,7 @@ export function render(ctx) {
     </tbody></table></div>
     <p class="hint">Dağıtım, değer payı hedefe en yakın olacak şekilde kurallı olarak yapılır; sözleşmedeki gerçek paylaşım taraflarca belirlenir.</p>`;
   }
-  return `${sectionHead('Metraj, maliyet ve yatırım', `Seçili kat planı alternatifinden türetilmiş yaklaşık değerler · ${fmt(z.grossConstructionEstimate, 0)} m² brüt inşaat`)}
+  return `${sectionHead('Metraj, maliyet ve yatırım', `Seçili plandan türetilmiş yaklaşık değerler · ${fmt(pc.gross, 0)} m² brüt inşaat`)}
   <div class="tabs">${TABS.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>${body}`;
 }
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));

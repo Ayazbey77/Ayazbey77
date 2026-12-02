@@ -35,7 +35,7 @@ export function zoningInput(p) {
     docArea: num(p.parcel.docArea),
     taks: num(z.taks), kaks: num(z.kaks), maxFloors: num(z.maxFloors), hmax: num(z.hmax),
     nizam: val(z.nizam), setbacks: { front: num(z.front), side: num(z.side), rear: num(z.rear) },
-    groundFloorUse: p.design.groundUse, basementCount: num(z.basementCount) || 0,
+    buildingType: p.buildingType, groundFloorUse: p.design.groundUse, basementCount: num(z.basementCount) || 0,
   };
 }
 
@@ -162,6 +162,7 @@ import { perimeter as polyPerimeter } from './core/geometry.js';
 
 /** Seçili alternatifin yaklaşık metrajı (tüm katlar, oda bölmeleri dahil) */
 export function projectQuantities(p) {
+  if (p.buildingType === 'villa') return villaQuantities(p);
   const z = computeZoning(p);
   const alt = selectedAlternative(p);
   if (!z.ok || !alt) return null;
@@ -183,18 +184,62 @@ export function projectCost(p) {
   const q = projectQuantities(p);
   if (!q) return null;
   const z = computeZoning(p).results;
+  const V = p.buildingType === 'villa' ? computeVillas(p) : null;
+  const gross = V ? V.site.villas.length * V.site.Wv * V.site.Dv * (V.site.floors + (z.basementCount || 0)) : z.grossConstructionEstimate;
   const c = p.cost || {};
   const oh = c.overheadRatio !== undefined && c.overheadRatio !== null && c.overheadRatio !== '' ? Number(c.overheadRatio) : rulesFor(p).get('qty.overheadRatio');
-  return { q, cost: computeCost(q, c.prices || {}, { overheadRatio: oh, grossArea: z.grossConstructionEstimate }) };
+  return { q, cost: computeCost(q, c.prices || {}, { overheadRatio: oh, grossArea: gross }), gross };
 }
 
 export function investmentScenarios(p) {
-  const alt = selectedAlternative(p);
   const pc = projectCost(p);
-  if (!alt || !pc) return null;
-  const units = alt.floors.flatMap((f) => f.units.map((u) => ({ no: u.no, kind: u.commercial ? 'dukkan' : 'konut', type: u.commercial ? 'Dükkan' : u.type, area: u.grossWithCommon, floor: f.name })));
+  const V = p.buildingType === 'villa' ? computeVillas(p) : null;
+  const alt = V ? null : selectedAlternative(p);
+  if ((!alt && !V) || !pc) return null;
+  const units = V ? V.site.villas.map((v) => ({ no: v.no, kind: 'konut', type: 'Villa', area: V.site.Wv * V.site.Dv * V.site.floors, floor: `${V.site.floors} kat` })) : alt.floors.flatMap((f) => f.units.map((u) => ({ no: u.no, kind: u.commercial ? 'dukkan' : 'konut', type: u.commercial ? 'Dükkan' : u.type, area: u.grossWithCommon, floor: f.name })));
   const inv = p.invest || {};
   const shares = (inv.shares && inv.shares.length ? inv.shares : [0.4, 0.5, 0.6]).map(Number).filter((x) => x > 0 && x < 1);
   const cost = pc.cost.complete ? pc.cost.total : null;
   return { units, scenarios: shares.map((s) => shareScenario(units, inv.prices || {}, s, cost)), costComplete: pc.cost.complete, cost: pc.cost.total };
+}
+
+/* ---------------- Villa ---------------- */
+import { planVillaSite, villaFloors } from './core/villa.js';
+import { edgeFrame } from './core/geometry.js';
+const vcache = { key: null, val: null };
+export function computeVillas(p) {
+  const z = computeZoning(p);
+  if (!z.ok || !z.results.buildablePolygons || !z.results.buildablePolygons.length) return null;
+  const r = z.results;
+  const rules = rulesFor(p);
+  const v = p.design.villa || {};
+  const key = JSON.stringify([zoningInput(p), p.ruleOverrides, v, p.design.facade, p.design.furniture, p.design.roomVariants]);
+  if (vcache.key === key) return vcache.val;
+  const frame = edgeFrame(p.parcel.points, (p.parcel.frontEdges || [0])[0]);
+  const local = r.buildablePolygons.map((q) => frame.toLocal(q));
+  const site = planVillaSite(local, { count: Number(v.count) || 0, width: Number(v.width) || 0, depth: Number(v.depth) || 0, arrangement: v.arrangement || 'mustakil', floors: r.floors, taksArea: r.taksArea, kaksArea: r.kaksArea ?? r.totalEmsalArea }, rules);
+  for (const vi of site.villas) vi.world = frame.toWorld(vi.local);
+  const heights = Array.from({ length: site.floors }, (_, i) => (i === 0 ? r.groundHeight : r.typicalHeight));
+  const vf = villaFloors(site.Wv, site.Dv, site.floors, heights);
+  const balcony = !(p.design.facade && p.design.facade.balcony === false);
+  const key0 = 'villa';
+  const rooms = vf.floors.map((f, i) => ({ V: unitRooms(f.units[0], f, rules, i, ((p.design.furniture || {})[`${key0}|${i}|V`]) || null, ((p.design.roomVariants || {})[`${key0}|${i}|V`]) || null, { balcony }) }));
+  const val = { site, floors: vf.floors, core: vf.core, rooms, heights, frame, angle: frame.angle };
+  vcache.key = key; vcache.val = val;
+  return val;
+}
+
+function villaQuantities(p) {
+  const V = computeVillas(p);
+  if (!V || !V.site.ok) return null;
+  const rules = rulesFor(p);
+  const r = computeZoning(p).results;
+  const n = V.site.villas.length;
+  const floors = V.floors.map((f, i) => ({ W: f.W, D: f.D, height: V.heights[i], units: f.units, circulation: f.circulation, coreRect: f.coreRect, core: V.core, commercial: false, rooms: V.rooms[i] }));
+  const fp = V.site.Wv * V.site.Dv;
+  const q = computeQuantities({ floors, basements: r.basementCount, basementArea: fp, basementPerimeter: 2 * (V.site.Wv + V.site.Dv), footprintArea: fp, footprintPerimeter: 2 * (V.site.Wv + V.site.Dv), roofType: (p.design.facade && p.design.facade.roof) || 'hip' }, rules);
+  q.items = q.items.map((it) => ({ ...it, qty: Math.round(it.qty * n * 100) / 100, note: `${n} villa × (${it.note || 'villa başına'})` }));
+  q.totals = { floorArea: q.totals.floorArea * n, concrete: q.totals.concrete * n, rebar: q.totals.rebar * n };
+  q.assumptions.unshift(`Metraj tek villa için hesaplanıp ${n} villa ile çarpılmıştır; peyzaj, site içi yol ve altyapı dahil değildir.`);
+  return q;
 }
