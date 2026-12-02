@@ -1,28 +1,22 @@
 # AYAZ STUDIO – /app klasörü (ana siteden bağımsız)
-Options -Indexes
+# Tüm kurallar Apache 2.2 / 2.4 ve LiteSpeed ile uyumlu olacak şekilde koşullu yazılmıştır.
 DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
-  # HTTPS'e yönlendir
-  RewriteCond %{HTTPS} !=on
-  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
-  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   # İç klasörlere doğrudan erişimi engelle
   RewriteRule ^(lib|config|sql|storage|cron|tests)(/|$) - [F,L]
 </IfModule>
 
 # Gizli ve yapılandırma dosyaları
-<FilesMatch "(^\.|\.(sql|md|log|sqlite|ini|bak|sample\.php)$)">
-  Require all denied
-</FilesMatch>
-
-# Tesseract dil verisi: tarayıcı kendisi açar, sunucu gzip kodlaması bildirmemeli
-<FilesMatch "\.traineddata\.gz$">
-  <IfModule mod_mime.c>
-    RemoveEncoding .gz
+<FilesMatch "(^\.|\.(sql|md|log|sqlite|ini|bak)$|\.sample\.php$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
   </IfModule>
-  ForceType application/octet-stream
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
 </FilesMatch>
 
 <IfModule mod_mime.c>
@@ -30,6 +24,11 @@ DirectoryIndex index.php
   AddType application/wasm .wasm
   AddType application/json .json
   AddType application/manifest+json .webmanifest
+  # Tesseract dil verisi: tarayıcı kendisi açar, sunucu gzip kodlaması bildirmemeli
+  <FilesMatch "\.traineddata\.gz$">
+    RemoveEncoding .gz
+    ForceType application/octet-stream
+  </FilesMatch>
 </IfModule>
 
 <IfModule mod_headers.c>
@@ -37,7 +36,6 @@ DirectoryIndex index.php
   Header always set Referrer-Policy "same-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
   Header always unset X-Powered-By
-  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" "expr=%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'"
   <FilesMatch "\.(js|mjs|css|svg|png|jpg|gz)$">
     Header set Cache-Control "public, max-age=604800"
   </FilesMatch>

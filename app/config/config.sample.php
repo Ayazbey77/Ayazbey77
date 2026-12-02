@@ -12,7 +12,8 @@ return [
         'pass' => 'GUCLU_BIR_SIFRE',
     ],
     'app' => [
-        'base_path' => '/app/',            // https://www.ayaz.org/app/
+        'base_path' => '/app/',
+        'force_https' => true,              // SSL kuruluysa açık bırakın; SSL yoksa false yapın            // https://www.ayaz.org/app/
         'allow_registration' => true,       // yeni üye kaydı açık/kapalı
         'session_idle' => 7200,             // saniye
         'upload_dir' => null,               // null: app/storage/uploads (web erişimine kapalı). Tercihen public_html dışı bir yol verin.

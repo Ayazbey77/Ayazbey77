@@ -5,7 +5,19 @@ declare(strict_types=1);
  * Ana siteden bağımsız çalışır (https://www.ayaz.org/app/). Veritabanı yapılandırılmamış olsa bile
  * arayüz ve tüm hesaplama modülleri tarayıcıda çalışır.
  */
+if (PHP_VERSION_ID < 80100) {
+    http_response_code(500);
+    header('Content-Type: text/html; charset=utf-8');
+    echo '<!doctype html><meta charset="utf-8"><title>AYAZ STUDIO</title><div style="font-family:sans-serif;max-width:560px;margin:60px auto;line-height:1.5"><h2>PHP sürümü yetersiz</h2><p>AYAZ STUDIO için PHP 8.1 veya üzeri gerekir. Bu sunucuda PHP ' . htmlspecialchars(PHP_VERSION) . ' çalışıyor.</p><p>cPanel → <b>MultiPHP Manager</b> (veya “PHP Sürümünü Seç”) ekranından bu alan adı için PHP 8.1, 8.2 veya 8.3 seçin.</p></div>';
+    exit;
+}
 require __DIR__ . '/lib/bootstrap.php';
+
+// İsteğe bağlı HTTPS zorlaması (config: app.force_https). SSL yoksa site yine açılır.
+if (Ayaz\Config::get('app.force_https', false) && empty($_SERVER['HTTPS']) && ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') !== 'https') {
+    header('Location: https://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'], true, 301);
+    exit;
+}
 
 $csrf = Ayaz\Security::csrfToken();
 $base = Ayaz\Http::basePath();

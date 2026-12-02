@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 /** AYAZ STUDIO – JSON API giriş noktası: /app/api/?r=<eylem> */
+if (PHP_VERSION_ID < 80100) { http_response_code(500); header('Content-Type: application/json'); echo '{"ok":false,"error":"PHP 8.1+ gerekli"}'; exit; }
 require __DIR__ . '/../lib/bootstrap.php';
 
 use Ayaz\{Api, Http, HttpError, Security};
