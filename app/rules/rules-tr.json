@@ -1,0 +1,63 @@
+{
+  "id": "tr-paiy-2017",
+  "title": "Türkiye – Planlı Alanlar İmar Yönetmeliği (varsayılan ön etüt parametreleri)",
+  "version": "2026.1",
+  "disclaimer": "Bu değerler ön etüt amaçlı varsayılan parametrelerdir. İlgili belediyenin imar planı, plan notları ve yürürlükteki mevzuat ile mutlaka teyit edilmelidir. Uygulama kesin uygunluk beyanı vermez.",
+  "params": {
+    "floor.groundHeight": { "value": 3.00, "unit": "m", "label": "Zemin kat (konut) kat yüksekliği", "source": "Proje parametresi", "verify": true },
+    "floor.groundHeightCommercial": { "value": 4.00, "unit": "m", "label": "Zemin kat (ticari) kat yüksekliği", "source": "Proje parametresi", "verify": true },
+    "floor.typicalHeight": { "value": 3.00, "unit": "m", "label": "Normal kat yüksekliği (döşeme-döşeme)", "source": "Proje parametresi", "verify": true },
+    "emsal.excludedRatio": { "value": 0.30, "unit": "oran", "label": "Emsal harici alanların emsale konu alana azami oranı", "source": "PAİY m.22 (teyit edilmeli)", "verify": true },
+    "parcel.areaToleranceRatio": { "value": 0.01, "unit": "oran", "label": "Belge alanı ile geometrik alan arası kabul edilebilir fark", "source": "Uygulama kontrol parametresi", "verify": false },
+    "traverse.closureTolerance": { "value": 0.10, "unit": "m", "label": "Kenar-açı girişinde kabul edilebilir kapanma hatası", "source": "Uygulama kontrol parametresi", "verify": false },
+
+    "core.stairFlightWidth": { "value": 1.20, "unit": "m", "label": "Ortak merdiven kol genişliği (konut)", "source": "PAİY m.31 (teyit edilmeli)", "verify": true },
+    "core.stairMaxRiser": { "value": 0.18, "unit": "m", "label": "Azami basamak yüksekliği", "source": "PAİY m.31 (teyit edilmeli)", "verify": true },
+    "core.stairTread": { "value": 0.27, "unit": "m", "label": "Basamak genişliği", "source": "PAİY m.31 (teyit edilmeli)", "verify": true },
+    "core.stairWell": { "value": 0.10, "unit": "m", "label": "Merdiven göz boşluğu", "source": "Proje parametresi", "verify": false },
+    "core.wallThickness": { "value": 0.25, "unit": "m", "label": "Çekirdek perde duvar kalınlığı", "source": "Proje parametresi (statik projeye göre değişir)", "verify": true },
+    "core.elevatorMinFloors": { "value": 4, "unit": "kat", "label": "Asansör zorunluluğu başladığı kat adedi (bodrum dahil)", "source": "PAİY m.34 (teyit edilmeli)", "verify": true },
+    "core.elevatorShaftWidth": { "value": 1.80, "unit": "m", "label": "Asansör kuyusu iç genişliği", "source": "TS EN 81-20 / üretici verisi (teyit edilmeli)", "verify": true },
+    "core.elevatorShaftDepth": { "value": 1.90, "unit": "m", "label": "Asansör kuyusu iç derinliği", "source": "TS EN 81-20 / üretici verisi (teyit edilmeli)", "verify": true },
+    "core.hallMinWidth": { "value": 1.50, "unit": "m", "label": "Kat holü / asansör önü asgari genişlik", "source": "PAİY m.34 (teyit edilmeli)", "verify": true },
+    "core.shaftSize": { "value": 0.60, "unit": "m", "label": "Tesisat şaftı kenar ölçüsü", "source": "Proje parametresi", "verify": false },
+    "core.corridorWidth": { "value": 1.50, "unit": "m", "label": "Ortak koridor genişliği", "source": "Yangın Yönetmeliği / PAİY (teyit edilmeli)", "verify": true },
+
+    "fire.protectedHallHeight": { "value": 21.50, "unit": "m", "label": "Yangın güvenlik holü gerektiren yapı yüksekliği (konut)", "source": "Binaların Yangından Korunması Hk. Yönetmelik (teyit edilmeli)", "verify": true },
+    "fire.secondStairHeight": { "value": 51.50, "unit": "m", "label": "İkinci kaçış merdiveni gerektiren yapı yüksekliği (konut)", "source": "Binaların Yangından Korunması Hk. Yönetmelik (teyit edilmeli)", "verify": true },
+    "fire.protectedHallArea": { "value": 6.00, "unit": "m²", "label": "Yangın güvenlik holü asgari alanı", "source": "Binaların Yangından Korunması Hk. Yönetmelik (teyit edilmeli)", "verify": true },
+
+    "unit.exteriorWall": { "value": 0.25, "unit": "m", "label": "Dış duvar kalınlığı (mantolama dahil)", "source": "Proje parametresi", "verify": false },
+    "unit.partyWall": { "value": 0.20, "unit": "m", "label": "Daireler arası duvar kalınlığı", "source": "Proje parametresi", "verify": false },
+    "unit.internalWallRatio": { "value": 0.07, "unit": "oran", "label": "İç bölme duvarlarının daire alanındaki payı (yaklaşık)", "source": "Ön etüt varsayımı", "verify": false },
+    "unit.maxDepthNoLight": { "value": 14.0, "unit": "m", "label": "Doğal ışık için önerilen azami daire derinliği", "source": "Tasarım kriteri", "verify": false },
+
+    "building.minFootprintDepth": { "value": 8.0, "unit": "m", "label": "Bina oturumu asgari derinliği", "source": "Tasarım kriteri", "verify": false },
+    "building.minFootprintWidth": { "value": 6.0, "unit": "m", "label": "Bina oturumu asgari genişliği", "source": "Tasarım kriteri", "verify": false },
+    "building.maxFootprintDepth": { "value": 24.0, "unit": "m", "label": "Bina oturumu önerilen azami derinliği", "source": "Tasarım kriteri", "verify": false },
+
+    "shop.minWidth": { "value": 4.0, "unit": "m", "label": "Dükkan asgari cephe genişliği", "source": "Tasarım kriteri", "verify": false },
+    "shop.minDepth": { "value": 6.0, "unit": "m", "label": "Dükkan asgari derinliği", "source": "Tasarım kriteri", "verify": false },
+
+    "parking.perUnit": { "value": 1, "unit": "araç/daire", "label": "Daire başına otopark", "source": "Otopark Yönetmeliği + belediye yönetmeliği (teyit edilmeli)", "verify": true },
+    "parking.perCommercialArea": { "value": 50, "unit": "m²/araç", "label": "Ticari alan için otopark oranı", "source": "Otopark Yönetmeliği + belediye yönetmeliği (teyit edilmeli)", "verify": true }
+  },
+  "unitTypes": {
+    "1+0": { "targetGross": 45,  "minGross": 32,  "maxGross": 60,  "minFacade": 4.5,  "rooms": 1, "label": "Stüdyo (1+0)" },
+    "1+1": { "targetGross": 65,  "minGross": 48,  "maxGross": 85,  "minFacade": 6.5,  "rooms": 2, "label": "1+1" },
+    "2+1": { "targetGross": 100, "minGross": 75,  "maxGross": 125, "minFacade": 8.5,  "rooms": 3, "label": "2+1" },
+    "3+1": { "targetGross": 135, "minGross": 105, "maxGross": 165, "minFacade": 10.5, "rooms": 4, "label": "3+1" },
+    "4+1": { "targetGross": 170, "minGross": 140, "maxGross": 210, "minFacade": 12.5, "rooms": 5, "label": "4+1" },
+    "5+1": { "targetGross": 210, "minGross": 175, "maxGross": 260, "minFacade": 14.5, "rooms": 6, "label": "5+1" }
+  },
+  "rooms": {
+    "salon":   { "label": "Oturma odası / salon", "minArea": 12.0, "minWidth": 3.00, "source": "PAİY m.29 (teyit edilmeli)" },
+    "yatak":   { "label": "Yatak odası (ilk)",     "minArea": 9.0,  "minWidth": 2.50, "source": "PAİY m.29 (teyit edilmeli)" },
+    "yatak2":  { "label": "Diğer yatak odaları",   "minArea": 7.0,  "minWidth": 2.20, "source": "PAİY m.29 (teyit edilmeli)" },
+    "mutfak":  { "label": "Mutfak",                "minArea": 5.0,  "minWidth": 1.50, "source": "PAİY m.29 (teyit edilmeli)" },
+    "banyo":   { "label": "Banyo",                 "minArea": 3.5,  "minWidth": 1.50, "source": "PAİY m.29 (teyit edilmeli)" },
+    "wc":      { "label": "Tuvalet",               "minArea": 1.2,  "minWidth": 0.90, "source": "PAİY m.29 (teyit edilmeli)" },
+    "antre":   { "label": "Antre / hol",           "minArea": 2.0,  "minWidth": 1.10, "source": "PAİY m.29 (teyit edilmeli)" },
+    "balkon":  { "label": "Balkon",                "minArea": 2.0,  "minWidth": 1.20, "source": "Tasarım kriteri" }
+  }
+}

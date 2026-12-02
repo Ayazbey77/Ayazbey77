@@ -1,0 +1,9 @@
+node_modules/
+app/config/config.php
+app/storage/uploads/*
+!app/storage/uploads/.htaccess
+app/storage/logs/*
+!app/storage/logs/.htaccess
+app/storage/*.sqlite
+*.log
+.DS_Store

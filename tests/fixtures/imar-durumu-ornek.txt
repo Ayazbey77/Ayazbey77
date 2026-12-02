@@ -1,0 +1,31 @@
+T.C.
+ÖRNEK BELEDİYESİ BAŞKANLIĞI
+İMAR VE ŞEHİRCİLİK MÜDÜRLÜĞÜ
+İMAR DURUMU BELGESİ
+
+İl: İstanbul        İlçe: Kartal
+Mahalle: Yukarı Mahalle    Pafta: F22D-14B
+Ada No: 1254   Parsel No: 17
+Parsel Alanı: 1.000,00 m²
+
+Kullanım Amacı: Konut Alanı
+Yapı Nizamı: Ayrık
+Kat Adedi: 5
+Hmax: 15,50 m
+TAKS: 0,30
+KAKS (Emsal): 1,50
+Ön Bahçe Mesafesi: 5,00 m
+Yan Bahçe Mesafesi: 3,00 m
+Arka Bahçe Mesafesi: 3,00 m
+
+PLAN NOTLARI
+1. Bodrum katlar iskan edilemez, otopark ve sığınak olarak kullanılacaktır.
+2. Çatı eğimi %33'ü geçemez.
+3. Zemin kat ticari olarak kullanılabilir.
+
+KÖŞE KOORDİNATLARI (ITRF96)
+Nokta  Y            X
+1      412000.00    4520000.00
+2      412025.00    4520000.00
+3      412025.00    4520040.00
+4      412000.00    4520040.00

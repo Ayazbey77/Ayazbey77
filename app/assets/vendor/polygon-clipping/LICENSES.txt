@@ -1,0 +1,4 @@
+polygon-clipping (MIT License, Copyright (c) 2018 Mike Fogel)
+splaytree (MIT License, Copyright (c) 2019 Alexander Milevski)
+robust-predicates (Unlicense, Vladimir Agafonkin)
+Tam lisans metinleri: https://github.com/mfogel/polygon-clipping , https://github.com/w8r/splay-tree , https://github.com/mourner/robust-predicates
