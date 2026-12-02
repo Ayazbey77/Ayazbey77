@@ -36,9 +36,18 @@ export const api = {
   logout: () => call('auth.logout', { method: 'POST', body: {} }),
   listProjects: () => call('projects.list'),
   getProject: (id) => call('projects.get&id=' + encodeURIComponent(id)),
-  saveProject: (project) => call('projects.save', { method: 'POST', body: { id: project.serverId || null, name: project.name, building_type: project.buildingType, data: project } }),
+  saveProject: (project) => call('projects.save', { method: 'POST', body: { id: project.serverId || null, name: project.name, building_type: project.buildingType, data: project, share_with_firm: !!project.shareWithFirm } }),
   deleteProject: (id) => call('projects.delete', { method: 'POST', body: { id } }),
   versions: (id) => call('projects.versions&id=' + encodeURIComponent(id)),
+  firm: () => call('firm.get'),
+  firmCreate: (name) => call('firm.create', { method: 'POST', body: { name } }),
+  firmInvite: (email) => call('firm.invite', { method: 'POST', body: { email } }),
+  firmJoin: (code) => call('firm.join', { method: 'POST', body: { code } }),
+  firmLeave: () => call('firm.leave', { method: 'POST', body: {} }),
+  jobs: () => call('jobs.list'),
+  backup: () => call('jobs.backup', { method: 'POST', body: {} }),
+  readNotes: () => call('jobs.read', { method: 'POST', body: {} }),
+  downloadUrl: (id) => `${BASE}api/?r=jobs.download&id=${encodeURIComponent(id)}`,
   uploadDocument: (file, projectId, docType) => {
     const fd = new FormData();
     fd.append('file', file);

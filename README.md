@@ -9,19 +9,17 @@ Kullanıcı imar durumu / çap / aplikasyon belgesini veya TKGM parsel dosyasın
 
 ---
 
-## Geliştirme durumu
+## Geliştirme durumu (0.2.0)
 
 | Aşama | Kapsam | Durum |
 |---|---|---|
-| 1 | Web arayüzü, belge yükleme + teyit, parsel geometrisi, imar hesabı, 2D bina oturumu, temel apartman kat planı | **Tamamlandı** |
-| 2 | Daire dağıtım motoru, oda oluşturma, tefrişat, çakışma kontrolleri, alternatifler | Daire dağıtımı + alternatifler tamam; **oda ve tefrişat geliştiriliyor** |
-| 3 | Villa, ticari yapı, 3D, cephe tasarımı | Henüz yok (arayüzde açıkça belirtilir; yalnızca şematik ön cephe var) |
-| 4 | Metraj, yaklaşık maliyet, PDF rapor, proje kaydı | Proje kaydı + yazdırılabilir rapor (tarayıcıdan PDF) var; metraj/maliyet yok |
-| 5 | Hesaplar, firma, abonelik, mobil | Kullanıcı hesabı var; firma/abonelik yok |
+| 1 | Web arayüzü, belge yükleme + teyit (PDF/OCR/GeoJSON/KML), parsel geometrisi, imar hesabı, bina oturumu, temel kat planı | Tamamlandı |
+| 2 | Daire dağıtımı, 3 yerleşim stratejisi + puanlı alternatifler, oda bölümleme, tefrişat, çakışma kontrolü, mobilya düzenleme | Tamamlandı |
+| 3 | Villa (müstakil/ikiz/sıra yerleşim), ticari yapı (ofis/iş merkezi/showroom), 3D görünüm, 6 stilli cephe tasarımı | Tamamlandı |
+| 4 | Yaklaşık metraj, maliyet (kullanıcı birim fiyatı), kat karşılığı yatırım analizi, rapor (tarayıcıdan PDF), proje kaydı | Tamamlandı |
+| 5 | Kullanıcı hesapları, firma/ekip yönetimi ve proje paylaşımı, plan kotaları, PWA (mobil kurulum/çevrimdışı), DXF, sunucu görev kuyruğu + bildirim/e-posta | Tamamlandı |
 
-Geliştirilmemiş bir özellik arayüzde "Aşama N'de geliştirilecek" olarak gösterilir; hesaplanmamış değer (ör. metraj) gösterilmez.
-
----
+**Bilinçli olarak yapılmayanlar:** abonelik ödeme tahsilatı (harici ücretli ödeme servisi gerektirir; plan kotaları `config.php` ve `firms.plan` ile yönetilir), yerel mağaza uygulaması (PWA ile ana ekrana kurulur), fotogerçekçi render, statik hesap. Ağır hesaplar (plan, oda, tefrişat) tarayıcıda yapılır; sunucu kuyruğu yedekleme ve e-posta gibi işler içindir.
 
 ## Klasör yapısı
 
@@ -78,12 +76,13 @@ tests/
 
 1. **Dosyalar:** `app/` klasörünün içeriğini `public_html/app/` altına yükleyin (Dosya Yöneticisi veya FTP). Ana sitenin dosyalarına dokunulmaz.
 2. **Veritabanı:** cPanel → *MySQL Veritabanları* → yeni veritabanı + kullanıcı oluşturun, kullanıcıya tüm yetkileri verin. Ana sitenin veritabanından **ayrı** bir veritabanı önerilir.
-3. **Şema:** phpMyAdmin → yeni veritabanı → *İçe Aktar* → `app/sql/schema.mysql.sql`.
+3. **Şema:** phpMyAdmin → yeni veritabanı → *İçe Aktar* → `app/sql/schema.mysql.sql` (0.1 kurulumunu güncelliyorsanız ayrıca `migrate-002.mysql.sql`).
 4. **Yapılandırma:** `app/config/config.sample.php` dosyasını `app/config/config.php` olarak kopyalayın, `dsn`, `user`, `pass` değerlerini girin. Mümkünse `upload_dir` için `public_html` dışında bir klasör verin (ör. `/home/KULLANICI/ayazstudio_uploads`).
 5. **PHP sürümü:** cPanel → *MultiPHP Manager* → `/app` için PHP 8.1 veya üzeri; `pdo_mysql`, `fileinfo` eklentileri açık olmalı.
 6. **SSL:** cPanel → *SSL/TLS Status* → AutoSSL. `.htaccess` HTTP isteklerini HTTPS'e yönlendirir.
-7. **Kontrol:** `https://www.ayaz.org/app/api/?r=health` → `{"ok":true,...,"db":true}`.
-8. **Yedekleme:** cPanel → *Yedekleme* ile veritabanı ve `storage/` (veya `upload_dir`) düzenli yedeklenmelidir.
+7. **Cron (arka plan görevleri):** cPanel → *Cron Jobs* → her 5 dakikada bir: `/usr/local/bin/php /home/KULLANICI/public_html/app/cron/worker.php >/dev/null 2>&1`. E-posta bildirimi için `config.php` içinde `mail.enabled = true`.
+8. **Kontrol:** `https://www.ayaz.org/app/api/?r=health` → `{"ok":true,...,"db":true}`.
+9. **Yedekleme:** cPanel → *Yedekleme* ile veritabanı ve `storage/` (veya `upload_dir`) düzenli yedeklenmelidir.
 
 ### Ana siteye bağlantı
 
@@ -111,9 +110,11 @@ Test senaryoları arasında: 20×30 m dikdörtgen parsel, yamuk parsel (analitik
 - Yükleme: 20 MB sınırı, uzantı beyaz listesi, `finfo` MIME + dosya imzası kontrolü, rastgele dosya adı, web erişimine kapalı depo.
 - İçerik Güvenlik Politikası (CSP): yalnızca kendi kaynaklar; `wasm-unsafe-eval` yalnızca yerel OCR için.
 
-## Bilinen sınırlar (Aşama 1)
+## Bilinen sınırlar
 
 - Bina oturumu dikdörtgendir; çok düzensiz parsellerde yaklaşma sınırının tamamı kullanılamayabilir (fark ekranda raporlanır).
 - Kat planı stratejileri: merkez çekirdek (≤ 4 daire), orta koridor + merkez/yan çekirdek (2–8 daire).
+- Metraj taşıyıcı sistem miktarları statik proje olmadan kesin değildir; tüm varsayımlar Mevzuat parametreleri ekranında düzenlenebilir.
+- Dar/derin dairelerde penceresiz bölge depo olarak ayrılır, geometri nedeniyle programa ek oda çıkabilir; ikisi de raporlanır.
 - Belge ayrıştırma, yaygın imar durumu ifadelerini tanır; belediyeye özgü biçimlerde alanlar elle girilmelidir. Plan notları otomatik yorumlanmaz.
 - Net alan, duvar kalınlığı parametreleri ve iç bölme payı ile yaklaşık hesaplanır.

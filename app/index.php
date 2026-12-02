@@ -10,7 +10,7 @@ require __DIR__ . '/lib/bootstrap.php';
 $csrf = Ayaz\Security::csrfToken();
 $base = Ayaz\Http::basePath();
 Ayaz\Http::securityHeaders(true);
-$v = '0.1.0';
+$v = '0.2.0';
 ?><!doctype html>
 <html lang="tr">
 <head>
@@ -23,6 +23,8 @@ $v = '0.1.0';
 <meta name="app-base" content="<?= htmlspecialchars($base, ENT_QUOTES) ?>">
 <meta name="csrf-token" content="<?= htmlspecialchars($csrf, ENT_QUOTES) ?>">
 <link rel="icon" href="<?= htmlspecialchars($base, ENT_QUOTES) ?>assets/img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="<?= htmlspecialchars($base, ENT_QUOTES) ?>manifest.webmanifest">
+<link rel="apple-touch-icon" href="<?= htmlspecialchars($base, ENT_QUOTES) ?>assets/img/icon-192.png">
 <link rel="stylesheet" href="<?= htmlspecialchars($base, ENT_QUOTES) ?>assets/css/app.css?v=<?= $v ?>">
 </head>
 <body>
@@ -43,6 +45,7 @@ $v = '0.1.0';
       <div class="top-actions">
         <button class="icon-btn" id="btnUndo" title="Geri al (Ctrl+Z)" aria-label="Geri al">↶</button>
         <button class="icon-btn" id="btnRedo" title="İleri al (Ctrl+Y)" aria-label="İleri al">↷</button>
+        <label class="chk share-chk" id="shareWrap" hidden title="Firma üyeleri bu projeyi görüp düzenleyebilir"><input type="checkbox" id="shareFirm"> Firmayla paylaş</label>
         <button class="btn btn-sm btn-primary" id="btnSave" title="Kaydet (Ctrl+S)">Kaydet</button>
       </div>
     </header>
@@ -58,6 +61,7 @@ $v = '0.1.0';
             <div class="dropdown"><button class="btn btn-sm" id="layersBtn" aria-haspopup="true">Katmanlar</button><div class="menu" id="layerMenu" role="menu"></div></div>
             <button class="btn btn-sm" id="exportSvg" title="SVG çizim olarak indir (1:100)">SVG</button>
             <button class="btn btn-sm" id="exportPng" title="PNG görsel olarak indir">PNG</button>
+            <button class="btn btn-sm" id="exportDxf" title="DXF (AutoCAD/NetCAD) olarak indir – metre birimli">DXF</button>
           </div>
         </div>
         <div class="stage-canvas" id="canvas"></div>

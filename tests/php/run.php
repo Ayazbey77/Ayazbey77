@@ -12,7 +12,7 @@ $db = "$tmp/test.sqlite";
 $pdo = new PDO("sqlite:$db");
 $sql = preg_replace('/^--.*$/m', '', file_get_contents(ROOT . '/app/sql/schema.sqlite.sql'));
 foreach (array_filter(array_map('trim', explode(';', $sql))) as $q) $pdo->exec($q);
-file_put_contents("$tmp/config.php", "<?php return ['db' => ['dsn' => 'sqlite:$db', 'user' => null, 'pass' => null], 'app' => ['base_path' => '/app/', 'upload_dir' => '$tmp/uploads']];");
+file_put_contents("$tmp/config.php", "<?php return ['db' => ['dsn' => 'sqlite:$db', 'user' => null, 'pass' => null], 'app' => ['base_path' => '/app/', 'upload_dir' => '$tmp/uploads', 'backup_dir' => '$tmp/backups'], 'plans' => ['bireysel' => ['projects' => 3], 'standart' => ['projects' => 100, 'members' => 3]]];");
 
 $port = 18000 + random_int(0, 999);
 $proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT], [1 => ['file', "$tmp/server.log", 'a'], 2 => ['file', "$tmp/server.log", 'a']], $pipes, null, ['AYAZ_CONFIG' => "$tmp/config.php"] + getenv());
@@ -94,6 +94,52 @@ try {
     ok($s === 200, 'Sahibi projeyi silebilir');
     [$s] = $a->req('bilinmeyen.islem');
     ok($s === 404, 'Tanımsız işlem reddedilir');
+
+    echo "Firma ve paylaşım\n";
+    $o = new Client($port); $o->req('health'); $o->req('auth.register', 'POST', ['email' => 'sahip@ornek.com', 'password' => 'sahipsifre123']);
+    [$s, $d] = $o->req('firm.create', 'POST', ['name' => 'Ayaz İnşaat']);
+    ok($s === 200 && $d['firm']['role'] === 'owner', 'Firma oluşturulur, oluşturan yönetici olur');
+    [$s, $d] = $o->req('firm.invite', 'POST', []);
+    $code = $d['code'] ?? '';
+    ok($s === 200 && strlen($code) === 16, 'Davet kodu üretilir');
+    $m = new Client($port); $m->req('health'); $m->req('auth.register', 'POST', ['email' => 'uye@ornek.com', 'password' => 'uyesifre1234']);
+    [$s, $d] = $m->req('firm.join', 'POST', ['code' => $code]);
+    ok($s === 200 && count($d['members']) === 2, 'Üye davet koduyla katılır');
+    [$s] = $m->req('firm.join', 'POST', ['code' => $code]);
+    ok($s === 409, 'Kod tekrar kullanılamaz / zaten üye');
+    [$s, $d] = $o->req('projects.save', 'POST', ['name' => 'Firma projesi', 'building_type' => 'apartman', 'data' => $proj, 'share_with_firm' => true]);
+    $fp = $d['id'];
+    [$s, $d] = $o->req('projects.save', 'POST', ['name' => 'Özel proje', 'building_type' => 'apartman', 'data' => $proj]);
+    $pp = $d['id'];
+    [$s, $d] = $m->req('projects.list');
+    $names = array_column($d['projects'], 'name');
+    ok(in_array('Firma projesi', $names, true) && !in_array('Özel proje', $names, true), 'Üye yalnızca paylaşılan firma projesini görür');
+    [$s] = $m->req("projects.get&id=$pp");
+    ok($s === 404, 'Paylaşılmayan projeye üye erişemez');
+    [$s] = $m->req('projects.save', 'POST', ['id' => $fp, 'name' => 'Firma projesi (üye düzenledi)', 'building_type' => 'apartman', 'data' => $proj]);
+    ok($s === 200, 'Üye paylaşılan projeyi düzenleyebilir');
+    [$s] = $m->req('projects.delete', 'POST', ['id' => $fp]);
+    ok($s === 404, 'Üye başkasının projesini silemez');
+    [$s] = $b->req('projects.list'); // b çıkış yapmıştı
+    $q = new Client($port); $q->req('health'); $q->req('auth.register', 'POST', ['email' => 'kota@ornek.com', 'password' => 'kotasifre123']);
+    for ($i = 0; $i < 3; $i++) $q->req('projects.save', 'POST', ['name' => "K$i", 'building_type' => 'apartman', 'data' => $proj]);
+    [$s] = $q->req('projects.save', 'POST', ['name' => 'K4', 'building_type' => 'apartman', 'data' => $proj]);
+    ok($s === 402, 'Plan proje kotası uygulanır');
+
+    echo "Görev kuyruğu\n";
+    [$s, $d] = $o->req('jobs.backup', 'POST', []);
+    ok($s === 200 && $d['id'] > 0, 'Yedek görevi kuyruğa eklenir');
+    $out = shell_exec('AYAZ_CONFIG=' . escapeshellarg("$tmp/config.php") . ' ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(ROOT . '/app/cron/worker.php'));
+    ok(str_contains((string) $out, 'görev işlendi'), 'Cron işçisi komut satırından çalışır');
+    [$s, $d] = $o->req('jobs.list');
+    ok($d['jobs'][0]['status'] === 'done' && str_contains($d['notifications'][0]['title'], 'yedeğiniz hazır'), 'Görev tamamlanır ve bildirim oluşur');
+    $ctx = stream_context_create(['http' => ['header' => 'Cookie: ' . implode('; ', array_map(fn ($k, $v) => "$k=$v", array_keys($o->cookies), $o->cookies)), 'ignore_errors' => true]]);
+    $dl = json_decode((string) file_get_contents("http://127.0.0.1:$port/app/api/?r=jobs.download&id={$d['jobs'][0]['id']}", false, $ctx), true);
+    ok(isset($dl['projects']) && count($dl['projects']) === 2, 'Yedek dosyası sahibine indirilir');
+    [$s] = $m->req("jobs.download&id={$d['jobs'][0]['id']}");
+    ok($s === 404, 'Başkasının yedeği indirilemez');
+    $code403 = @file_get_contents("http://127.0.0.1:$port/app/cron/worker.php", false, stream_context_create(['http' => ['ignore_errors' => true]]));
+    ok(!str_contains((string) $code403, 'görev işlendi'), 'İşçi web üzerinden çalışmaz');
 
     echo "Belge doğrulama\n";
     putenv("AYAZ_CONFIG=$tmp/config.php");

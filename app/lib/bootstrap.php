@@ -211,7 +211,7 @@ final class Auth
     {
         $id = $_SESSION['uid'] ?? null;
         if (!$id) return null;
-        $u = Db::one('SELECT id, email, name, role, status FROM users WHERE id = ?', [$id]);
+        $u = Db::one('SELECT id, email, name, role, status, firm_id, firm_role FROM users WHERE id = ?', [$id]);
         if (!$u || $u['status'] !== 'active') return null;
         return $u;
     }
@@ -225,7 +225,7 @@ final class Auth
 
     public static function publicUser(array $u): array
     {
-        return ['id' => (int) $u['id'], 'email' => $u['email'], 'name' => $u['name'], 'role' => $u['role']];
+        return ['id' => (int) $u['id'], 'email' => $u['email'], 'name' => $u['name'], 'role' => $u['role'], 'firm_id' => isset($u['firm_id']) ? (int) $u['firm_id'] ?: null : null, 'firm_role' => $u['firm_role'] ?? null];
     }
 
     public static function tooManyAttempts(string $email): bool

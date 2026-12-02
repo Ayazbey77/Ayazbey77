@@ -24,6 +24,15 @@ final class Api
             'projects.delete' => ['POST', fn () => Projects::delete(Auth::require(), V::id(Http::body()['id'] ?? null))],
             'projects.versions' => ['GET', fn () => Projects::versions(Auth::require(), V::id($_GET['id'] ?? null))],
             'documents.upload' => ['POST', fn () => Documents::upload(Auth::require())],
+            'firm.get' => ['GET', fn () => Firms::get(Auth::require())],
+            'firm.create' => ['POST', fn () => Firms::create(Auth::require(), Http::body())],
+            'firm.invite' => ['POST', fn () => Firms::invite(Auth::require(), Http::body())],
+            'firm.join' => ['POST', fn () => Firms::join(Auth::require(), Http::body())],
+            'firm.leave' => ['POST', fn () => Firms::leave(Auth::require())],
+            'jobs.list' => ['GET', fn () => Jobs::list(Auth::require())],
+            'jobs.backup' => ['POST', fn () => ['ok' => true, 'id' => Jobs::enqueue(Auth::require(), 'backup')]],
+            'jobs.read' => ['POST', fn () => Jobs::markRead(Auth::require())],
+            'jobs.download' => ['GET', fn () => Jobs::download(Auth::require(), V::id($_GET['id'] ?? null))],
         ];
         if (!isset($routes[$action])) throw new HttpError(404, 'Bilinmeyen işlem.');
         [$m, $fn] = $routes[$action];
@@ -39,7 +48,7 @@ final class Api
         if (Config::dbConfigured()) {
             try { Db::one('SELECT 1 AS ok'); $db = true; } catch (\Throwable) { $db = false; }
         }
-        return ['ok' => true, 'app' => 'ayaz-studio', 'version' => '0.1.0', 'db' => $db, 'php' => PHP_VERSION];
+        return ['ok' => true, 'app' => 'ayaz-studio', 'version' => '0.2.0', 'db' => $db, 'php' => PHP_VERSION];
     }
 
     private static function me(): array
@@ -61,7 +70,7 @@ final class Api
         $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
         $hash = password_hash($pass, $algo);
         $id = Db::insert('INSERT INTO users (email, password_hash, name, role, status, created_at) VALUES (?, ?, ?, ?, ?, ?)', [$email, $hash, $name, 'user', 'active', Db::now()]);
-        $u = Db::one('SELECT id, email, name, role, status FROM users WHERE id = ?', [$id]);
+        $u = Db::one('SELECT id, email, name, role, status, firm_id, firm_role FROM users WHERE id = ?', [$id]);
         Auth::login($u);
         return ['ok' => true, 'user' => Auth::publicUser($u), 'csrf' => $_SESSION['csrf']];
     }
@@ -72,7 +81,7 @@ final class Api
         $email = V::email($b['email'] ?? null);
         $pass = (string) ($b['password'] ?? '');
         if (Auth::tooManyAttempts($email)) throw new HttpError(429, 'Çok fazla başarısız deneme. 15 dakika sonra tekrar deneyin.');
-        $u = Db::one('SELECT id, email, name, role, status, password_hash FROM users WHERE email = ?', [$email]);
+        $u = Db::one('SELECT id, email, name, role, status, firm_id, firm_role, password_hash FROM users WHERE email = ?', [$email]);
         // Zamanlama saldırısına karşı kullanıcı yoksa da hash doğrulaması yapılır
         $hash = $u['password_hash'] ?? '$2y$10$usesomesillystringfore7hnbRJHxXVLeakoG8K30oukPsA.ztMG';
         $ok = password_verify($pass, $hash) && $u && $u['status'] === 'active';

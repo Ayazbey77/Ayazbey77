@@ -1,7 +1,7 @@
 {
   "name": "ayaz-studio",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "AYAZ STUDIO – Akıllı mimari ön etüt ve yapı planlama platformu",
   "type": "module",
   "scripts": {

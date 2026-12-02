@@ -92,6 +92,9 @@ function renderTopbar() {
   $('#btnUndo').disabled = !store.canUndo();
   $('#btnRedo').disabled = !store.canRedo();
   $('#btnSave').disabled = !p;
+  const inFirm = !!(ctx.user && ctx.user.firm_id && p);
+  $('#shareWrap').hidden = !inFirm;
+  if (inFirm) $('#shareFirm').checked = !!p.shareWithFirm;
   $('#saveState').textContent = !p ? '' : store.dirty ? 'Kaydediliyor…' : p.serverId ? 'Sunucuda ve yerelde kayıtlı' : 'Tarayıcıda kayıtlı';
 }
 
@@ -207,6 +210,12 @@ function bindGlobal() {
   $('#btnUndo').addEventListener('click', () => store.undo());
   $('#btnRedo').addEventListener('click', () => store.redo());
   $('#btnSave').addEventListener('click', () => saveToServer());
+  $('#shareFirm').addEventListener('change', (e) => { store.update((d) => { d.shareWithFirm = e.target.checked; }, { label: 'paylaşım' }); saveToServer(); });
+  $('#exportDxf').addEventListener('click', async () => {
+    if (!ctx.view || ctx.stagePng) { toast('DXF yalnızca 2D çizimler için alınabilir.', 'warn'); return; }
+    const { svgToDxf } = await import('./ui/dxf.js');
+    download(`${slug(store.project.name)}-${ctx.route.view}.dxf`, svgToDxf(ctx.view.svg), 'application/dxf');
+  });
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
     if (!mod) return;
@@ -301,3 +310,9 @@ async function boot() {
 }
 
 boot();
+
+// PWA: çevrimdışı çalışma ve ana ekrana ekleme (yalnızca HTTPS veya localhost)
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  const base = document.querySelector('meta[name="app-base"]').content;
+  navigator.serviceWorker.register(base + 'sw.js', { scope: base }).catch(() => {});
+}

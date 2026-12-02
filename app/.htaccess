@@ -9,7 +9,7 @@ DirectoryIndex index.php
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
   # İç klasörlere doğrudan erişimi engelle
-  RewriteRule ^(lib|config|sql|storage|tests)(/|$) - [F,L]
+  RewriteRule ^(lib|config|sql|storage|cron|tests)(/|$) - [F,L]
 </IfModule>
 
 # Gizli ve yapılandırma dosyaları
@@ -29,6 +29,7 @@ DirectoryIndex index.php
   AddType text/javascript .mjs
   AddType application/wasm .wasm
   AddType application/json .json
+  AddType application/manifest+json .webmanifest
 </IfModule>
 
 <IfModule mod_headers.c>

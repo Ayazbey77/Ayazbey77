@@ -17,5 +17,19 @@ return [
         'session_idle' => 7200,             // saniye
         'upload_dir' => null,               // null: app/storage/uploads (web erişimine kapalı). Tercihen public_html dışı bir yol verin.
         'session_path' => null,
+        'backup_dir' => null,               // null: app/storage/backups
+        'default_plan' => 'standart',
+    ],
+    // Plan kotaları (null = sınırsız). Ödeme tahsilatı uygulamada yoktur; plan, firms.plan sütunuyla atanır.
+    'plans' => [
+        'bireysel' => ['projects' => 20],
+        'standart' => ['projects' => 200, 'members' => 10],
+        'kurumsal' => ['projects' => null, 'members' => null],
+    ],
+    // E-posta bildirimi (PHP mail(); cPanel'de genellikle hazırdır)
+    'mail' => [
+        'enabled' => false,
+        'from' => 'AYAZ STUDIO <noreply@ayaz.org>',
+        'notify' => true,
     ],
 ];

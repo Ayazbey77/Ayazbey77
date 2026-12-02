@@ -6,6 +6,7 @@ SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS firms (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   name VARCHAR(160) NOT NULL,
+  plan VARCHAR(30) NOT NULL DEFAULT 'standart',
   created_at DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -17,6 +18,7 @@ CREATE TABLE IF NOT EXISTS users (
   role ENUM('user','admin') NOT NULL DEFAULT 'user',
   status ENUM('active','disabled') NOT NULL DEFAULT 'active',
   firm_id INT UNSIGNED NULL,
+  firm_role ENUM('owner','member') NULL,
   created_at DATETIME NOT NULL,
   last_login_at DATETIME NULL,
   UNIQUE KEY uq_users_email (email),
@@ -46,6 +48,8 @@ CREATE TABLE IF NOT EXISTS projects (
   created_at DATETIME NOT NULL,
   updated_at DATETIME NOT NULL,
   deleted_at DATETIME NULL,
+  firm_id INT UNSIGNED NULL,
+  KEY ix_projects_firm (firm_id),
   KEY ix_projects_user (user_id, deleted_at, updated_at),
   CONSTRAINT fk_projects_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -118,4 +122,16 @@ CREATE TABLE IF NOT EXISTS regulation_sets (
   valid_from DATE NULL,
   created_at DATETIME NOT NULL,
   UNIQUE KEY uq_reg (code, version)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS firm_invites (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  firm_id INT UNSIGNED NOT NULL,
+  code CHAR(16) NOT NULL,
+  email VARCHAR(190) NULL,
+  created_by INT UNSIGNED NOT NULL,
+  created_at DATETIME NOT NULL,
+  used_at DATETIME NULL,
+  UNIQUE KEY uq_invite_code (code),
+  CONSTRAINT fk_inv_firm FOREIGN KEY (firm_id) REFERENCES firms(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
