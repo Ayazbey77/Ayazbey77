@@ -387,3 +387,5 @@ body.has-bottom .wa-fab { bottom: 86px; }
 .summary-card .muted a { color: var(--gold); }
 .sugg-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.15); font-size: 13px; }
 @media (max-width: 520px) { .sc-grid { grid-template-columns: 1fr 1fr; } }
+.hit-wall-y { cursor: row-resize; }
+.area-inp { width: 78px; padding: 3px 6px; }

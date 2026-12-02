@@ -354,7 +354,7 @@ export function drawRooms(v, unitRooms, o = {}) {
       const f = Math.min(fs, small / 4.2);
       if (r.kind === 'hol' && small < 1.5) continue;
       v.text(LT, [c[0], c[1] + f * 0.55], r.label, { 'font-size': f, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.35, 'pointer-events': 'none' });
-      v.text(LT, [c[0], c[1] - f * 0.65], `${fmt(r.net, 1)} m²`, { 'font-size': f * 0.85, fill: '#5b6b85', 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.3, 'pointer-events': 'none' });
+      v.text(LT, [c[0], c[1] - f * 0.75], `${fmt(r.net, 1)} m²`, { 'font-size': f * 0.95, fill: r.checks && !r.checks.ok ? '#c0392b' : '#13233f', 'font-weight': 700, 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.3, 'pointer-events': 'none' });
     }
   }
 }

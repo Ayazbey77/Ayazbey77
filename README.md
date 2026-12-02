@@ -23,6 +23,13 @@ Kullanıcı imar durumu / çap / aplikasyon belgesini veya TKGM parsel dosyasın
 
 **Bilinçli olarak yapılmayanlar:** abonelik ödeme tahsilatı (harici ücretli ödeme servisi gerektirir; plan kotaları `config.php` ve `firms.plan` ile yönetilir), yerel mağaza uygulaması (PWA ile ana ekrana kurulur), statik hesap. Ağır hesaplar (plan, oda, tefrişat) tarayıcıda yapılır; sunucu kuyruğu yedekleme ve e-posta gibi işler içindir.
 
+## Plan düzenleme
+
+- **Duvar taşıma:** Komple kat planı, Daire planı ve 3D kesit görünümünde sarı tutamaçları fareyle sürükleyin. Oda alanları, kapılar, pencereler ve tefrişat otomatik yeniden hesaplanır; asgari ölçünün altına inen oda kırmızı gösterilir.
+- **m² ile düzenleme:** Oda tablosunda net m² yazıp Enter'a basın; uygun duvar otomatik kayar (komşu odanın asgari ölçüsü korunur).
+- **Her daire ayrı:** Her kattaki her daire bağımsız düzenlenir; "aynı konumdaki diğer katlara uygula" ile düzen kopyalanabilir.
+- Tüm adımlar Ctrl+Z ile geri alınır; "sıfırla" ile otomatik plana dönülür.
+
 ## Klasör yapısı
 
 ```

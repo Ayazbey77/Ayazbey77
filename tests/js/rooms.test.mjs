@@ -126,18 +126,32 @@ test('Oda + tefrişat deterministiktir', () => {
   assert.equal(a, b);
 });
 
-import { movableWalls, applyWallEdits } from '../../app/assets/js/core/rooms.js';
+import { movableWalls, applyWallEdits, wallForArea } from '../../app/assets/js/core/rooms.js';
 test('Duvar taşıma: oda ölçüleri değişir, toplam alan korunur, asgari sınır uygulanır', () => {
-  const { W, D, u, f, res } = [...allUnits()].find((x) => movableWalls(x.res).length);
-  const w = movableWalls(res)[0];
+  const { W, D, f, res } = [...allUnits()].find((x) => movableWalls(x.res, R).some((w) => w.max - w.pos > 0.35));
+  const walls = movableWalls(res, R);
+  assert.ok(walls.some((w) => w.rooms.length >= 2));
+  const w = walls.find((x) => x.max - x.pos > 0.35);
   const sum0 = res.rooms.reduce((s, r) => s + r.area, 0);
-  const a0 = res.rooms.find((r) => r.id === w.a).area;
-  applyWallEdits(res, [{ a: w.a, b: w.b, axis: w.axis, pos: w.pos + 0.5 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
+  const id = w.left[0][0];
+  const a0 = res.rooms.find((r) => r.id === id).area;
+  applyWallEdits(res, [{ axis: w.axis, from: w.pos, span: w.span, pos: w.pos + 0.3 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
   const sum1 = res.rooms.reduce((s, r) => s + r.area, 0);
   assert.ok(Math.abs(sum0 - sum1) < 1e-6, 'toplam alan korunur');
-  assert.ok(res.rooms.find((r) => r.id === w.a).area !== a0, 'oda alanı değişti');
-  applyWallEdits(res, [{ a: w.a, b: w.b, axis: w.axis, pos: -999 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
-  const A = res.rooms.find((r) => r.id === w.a);
-  assert.ok(Math.min(A.w, A.d) >= 0.8 - 1e-9, 'oda sıfıra inemez');
-  void u;
+  assert.ok(res.rooms.find((r) => r.id === id).area > a0, 'sol oda büyüdü');
+  const w2 = movableWalls(res, R).find((x) => x.axis === w.axis && Math.abs(x.pos - (w.pos + 0.3)) < 1e-6) || movableWalls(res, R)[0];
+  applyWallEdits(res, [{ axis: w2.axis, from: w2.pos, span: w2.span, pos: -999 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
+  for (const r of res.rooms) if (!r.outside) assert.ok(Math.min(...r.pieces.map((p) => Math.min(p[2] - p[0], p[3] - p[1]))) >= 0.79, 'oda sıfıra inemez');
+});
+
+test('m² ile düzenleme: hedef alana göre duvar konumu bulunur', () => {
+  const { W, D, f, res } = [...allUnits()].find((x) => x.res.ok && x.res.rooms.some((r) => r.kind === 'yatak'));
+  const r = res.rooms.find((x) => x.kind === 'yatak');
+  const target = r.net + 1.5;
+  const sol = wallForArea(res, r.id, target, R);
+  assert.ok(sol, 'duvar bulundu');
+  applyWallEdits(res, [{ axis: sol.wall.axis, from: sol.wall.pos, span: sol.wall.span, pos: sol.pos }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
+  const r2 = res.rooms.find((x) => x.id === r.id);
+  if (sol.exact) assert.ok(Math.abs(r2.net - target) < 0.15, `${r2.net} ≈ ${target}`);
+  else assert.ok(r2.net > r.net - 1e-6);
 });

@@ -58,6 +58,7 @@ export class View3D {
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(this.host);
     this.controls.addEventListener('change', () => { if (this.pt && this.ptOn) this.pt.updateCamera(); });
+    this.bindHandleDrag();
     const loop = () => {
       if (this.disposed) return;
       this.controls.update();
@@ -70,6 +71,44 @@ export class View3D {
     };
     loop();
   }
+  /** 3D'de duvar tutamacı sürükleme: zemine paralel düzlemle kesişim → plan koordinatı */
+  bindHandleDrag() {
+    const T = this.T, el = this.renderer.domElement;
+    const ray = new T.Raycaster(), ndc = new T.Vector2();
+    const pick = (e) => { const r = el.getBoundingClientRect(); ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, this.camera); };
+    const planPoint = (h) => { const plane = new T.Plane(new T.Vector3(0, 1, 0), -h.z); const pt = new T.Vector3(); if (!ray.ray.intersectPlane(plane, pt)) return null; const loc = h.bld.worldToLocal(pt.clone()); return [loc.x, -loc.z]; };
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.handles || !this.handles.length) return;
+      pick(e);
+      const hit = ray.intersectObjects(this.handles, false)[0];
+      if (!hit) return;
+      const h = hit.object.userData.handle;
+      this.controls.enabled = false;
+      this.hdrag = { mesh: hit.object, h, start: planPoint(h), base: hit.object.position.clone(), pos: h.wall.pos };
+      el.setPointerCapture(e.pointerId);
+      e.stopImmediatePropagation(); // kamera döndürme başlamasın
+    }, { capture: true });
+    el.addEventListener('pointermove', (e) => {
+      if (!this.hdrag) { if (this.handles && this.handles.length) { pick(e); el.style.cursor = ray.intersectObjects(this.handles, false).length ? 'grab' : ''; } return; }
+      pick(e);
+      const d = this.hdrag, p = planPoint(d.h);
+      if (!p || !d.start) return;
+      const w = d.h.wall, delta = w.axis === 'x' ? p[0] - d.start[0] : p[1] - d.start[1];
+      d.pos = Math.max(w.min, Math.min(w.max, Math.round((w.pos + delta) / 0.05) * 0.05));
+      const shift = d.pos - w.pos;
+      d.mesh.position.copy(d.base);
+      if (w.axis === 'x') d.mesh.position.x += shift; else d.mesh.position.z -= shift;
+      if (this.onWallLive) this.onWallLive(d.h, d.pos);
+    });
+    const end = () => {
+      if (!this.hdrag) return;
+      const d = this.hdrag; this.hdrag = null; this.controls.enabled = true;
+      if (Math.abs(d.pos - d.h.wall.pos) > 0.01 && this.onWallCommit) this.onWallCommit(d.h, d.pos);
+    };
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+  }
+
   resize() {
     if (!this.renderer) return;
     const w = this.host.clientWidth, h = this.host.clientHeight;
@@ -246,6 +285,7 @@ export class View3D {
   async build(model) {
     await this.ready;
     this.lastModel = model;
+    this.handles = [];
     if (this.pt) this.ptOn = false;
     const T = this.T;
     this.root.clear();
@@ -364,6 +404,16 @@ export class View3D {
       for (const p of f.coreParts) if (p.kind === 'stair' || p.kind === 'elevator') {
         const r = p.rect;
         if (isCut || i === floorsShown - 1) this.box(bld, r[0], r[1], r[2], r[3], z + 0.25, z + (isCut ? 1.2 : h), this.mat(p.kind === 'stair' ? '#c9cfd9' : '#9aa6ba'));
+      }
+      // Kesit katında duvar tutamaçları (sürüklenebilir)
+      if (isCut && top.wallHandles) {
+        const hm = this.mat('#c8a25a', { emissive: '#7a5a1c', emissiveIntensity: 0.4 });
+        for (const h of top.wallHandles) {
+          const w = h.wall, t2 = 0.09;
+          const r = w.axis === 'x' ? [w.pos - t2, w.span[0] + 0.15, w.pos + t2, w.span[1] - 0.15] : [w.span[0] + 0.15, w.pos - t2, w.span[1] - 0.15, w.pos + t2];
+          const m = this.box(bld, r[0], r[1], r[2], r[3], z + 0.25, z + 1.65, hm, false);
+          if (m) { m.userData.handle = { ...h, bld, z: z + 1.0 }; (this.handles = this.handles || []).push(m); }
+        }
       }
       // Kesit katında iç bölmeler ve mobilya
       if (isCut) {

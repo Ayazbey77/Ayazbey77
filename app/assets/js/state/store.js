@@ -92,7 +92,7 @@ export function sanitizeProject(p) {
   if (p.design.walls && typeof p.design.walls === 'object') {
     for (const k of Object.keys(p.design.walls)) {
       const list = Array.isArray(p.design.walls[k]) ? p.design.walls[k] : [];
-      p.design.walls[k] = list.filter((e) => e && ID_RE.test(String(e.a)) && ID_RE.test(String(e.b)) && (e.axis === 'x' || e.axis === 'y') && Number.isFinite(Number(e.pos))).map((e) => ({ a: e.a, b: e.b, axis: e.axis, pos: Number(e.pos) })).slice(0, 50);
+      p.design.walls[k] = list.filter((e) => e && (e.axis === 'x' || e.axis === 'y') && [e.from, e.pos].every((v) => Number.isFinite(Number(v))) && Array.isArray(e.span) && e.span.length === 2 && e.span.every((v) => Number.isFinite(Number(v)))).map((e) => ({ axis: e.axis, from: Number(e.from), span: e.span.map(Number), pos: Number(e.pos) })).slice(0, 80);
     }
   }
   if (p.design.facade && typeof p.design.facade === 'object') {

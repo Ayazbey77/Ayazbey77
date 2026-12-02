@@ -500,18 +500,66 @@ export function addBalcony(result, { W, D, rules, floorIndex }) {
 /* ------------------------------------------------------------------ */
 /*  Kullanıcı düzenlemesi: odalar arası duvarı taşıma                    */
 /* ------------------------------------------------------------------ */
-/** Aynı uzunlukta tam ortak kenarı olan tek parçalı oda çiftleri (taşınabilir duvarlar) */
-export function movableWalls(result) {
+/**
+ * Taşınabilir iç duvarlar: daire içinde bir doğru parçası boyunca iki yanda oda parçaları bulunan ve hiçbir
+ * parçanın kesmediği çizgiler (iki oda arası, hol kenarı, birden fazla odayı ayıran bant çizgisi).
+ * Dönüş: [{ axis: 'x'|'y', pos, span: [lo, hi], left: [[roomId, pieceIdx]], right: [...], min, max, rooms: [ids] }]
+ */
+export function movableWalls(result, rules = null) {
   if (!result || !result.ok) return [];
-  const rs = result.rooms.filter((r) => !r.outside && r.pieces.length === 1);
+  const cells = [];
+  result.rooms.forEach((r) => { if (!r.outside) r.pieces.forEach((p, k) => cells.push({ id: r.id, k, p, kind: r.kind })); });
   const out = [];
-  for (const a of rs) for (const b of rs) {
-    if (a === b) continue;
-    const A = a.pieces[0], B = b.pieces[0];
-    if (Math.abs(A[2] - B[0]) < EPS && Math.abs(A[1] - B[1]) < EPS && Math.abs(A[3] - B[3]) < EPS) out.push({ a: a.id, b: b.id, axis: 'x', pos: A[2], lo: A[0], hi: B[2], span: [A[1], A[3]] });
-    if (Math.abs(A[3] - B[1]) < EPS && Math.abs(A[0] - B[0]) < EPS && Math.abs(A[2] - B[2]) < EPS) out.push({ a: a.id, b: b.id, axis: 'y', pos: A[3], lo: A[1], hi: B[3], span: [A[0], A[2]] });
+  for (const axis of ['x', 'y']) {
+    const lo = axis === 'x' ? 0 : 1, hi = axis === 'x' ? 2 : 3, a0 = axis === 'x' ? 1 : 0, a1 = axis === 'x' ? 3 : 2;
+    const coords = [...new Set(cells.flatMap((c) => [c.p[lo], c.p[hi]]).map((v) => Math.round(v * 1e4) / 1e4))];
+    for (const c of coords) {
+      const left = cells.filter((x) => Math.abs(x.p[hi] - c) < 1e-4), right = cells.filter((x) => Math.abs(x.p[lo] - c) < 1e-4);
+      if (!left.length || !right.length) continue;
+      const crossing = cells.filter((x) => x.p[lo] < c - 1e-4 && x.p[hi] > c + 1e-4);
+      // Temas aralıklarını birleştir; kesen parçalar çizgiyi böler
+      const ivs = [...left, ...right].map((x) => [x.p[a0], x.p[a1]]).sort((m, n) => m[0] - n[0]);
+      const merged = [];
+      for (const iv of ivs) { const last = merged[merged.length - 1]; if (last && iv[0] <= last[1] + 1e-4) last[1] = Math.max(last[1], iv[1]); else merged.push([...iv]); }
+      for (const [s0, s1] of merged) {
+        if (crossing.some((x) => Math.min(x.p[a1], s1) - Math.max(x.p[a0], s0) > 1e-4)) continue;
+        const L = left.filter((x) => x.p[a0] >= s0 - 1e-4 && x.p[a1] <= s1 + 1e-4), Rr = right.filter((x) => x.p[a0] >= s0 - 1e-4 && x.p[a1] <= s1 + 1e-4);
+        // Tüm parçalar aralık içinde tam olmalı ve iki yan aynı aralığı tamamen örtmeli
+        const cover = (arr) => Math.abs(arr.reduce((t, x) => t + (x.p[a1] - x.p[a0]), 0) - (s1 - s0)) < 1e-3;
+        if (!L.length || !Rr.length || !cover(L) || !cover(Rr)) continue;
+        const ids = new Set([...L, ...Rr].map((x) => x.id));
+        if (L.every((x) => Rr.some((y) => y.id === x.id)) && ids.size === 1) continue; // aynı odanın iç ek yeri
+        const minOf = (x) => { const sp = rules ? rules.room(x.kind) || {} : {}; return Math.max(0.8, (sp.minWidth || 0.8) * 0.6); };
+        const min = Math.max(...L.map((x) => x.p[lo] + minOf(x))), max = Math.min(...Rr.map((x) => x.p[hi] - minOf(x)));
+        if (max - min < 0.05) continue;
+        out.push({ axis, pos: c, span: [s0, s1], left: L.map((x) => [x.id, x.k]), right: Rr.map((x) => [x.id, x.k]), min, max, rooms: [...ids] });
+      }
+    }
   }
   return out;
+}
+
+/** Bir oda için alanını değiştirebilecek duvar ve gereken konum (m² ile düzenleme) */
+export function wallForArea(result, roomId, targetNet, rules) {
+  const r = result.rooms.find((x) => x.id === roomId);
+  if (!r) return null;
+  let best = null;
+  for (const w of movableWalls(result, rules)) {
+    const mine = [...w.left, ...w.right].filter(([id]) => id === roomId);
+    if (!mine.length) continue;
+    const onLeft = w.left.some(([id]) => id === roomId);
+    const len = mine.reduce((t, [, k]) => { const p = r.pieces[k]; return t + (w.axis === 'x' ? p[3] - p[1] : p[2] - p[0]); }, 0) - 0.1;
+    if (len <= 0.3) continue;
+    const delta = (targetNet - r.net) / len;
+    let pos = w.pos + (onLeft ? delta : -delta);
+    const clamped = Math.max(w.min, Math.min(w.max, pos));
+    // Tercih: diğer yanda hol/salon gibi esnek mekân, sınırlanmadan tam erişilebilen duvar
+    const others = [...w.left, ...w.right].map(([id]) => result.rooms.find((x) => x.id === id)).filter((x) => x && x.id !== roomId);
+    const flex = others.some((o) => ['hol', 'salon', 'depo'].includes(o.kind)) ? 0 : 1;
+    const score = Math.abs(clamped - pos) * 10 + flex + others.length * 0.1;
+    if (!best || score < best.score) best = { wall: w, pos: clamped, exact: Math.abs(clamped - pos) < 1e-3, score };
+  }
+  return best;
 }
 
 /** Duvar düzenlemelerini uygular; etkilenen odaların alan, pencere, kapı ve kontrolleri yeniden hesaplanır */
@@ -519,15 +567,15 @@ export function applyWallEdits(result, edits, { W, D, circulation, rules }) {
   if (!result || !result.ok || !edits || !edits.length) return result;
   const issues = [];
   for (const e of edits) {
-    const wall = movableWalls(result).find((w) => w.a === e.a && w.b === e.b && w.axis === e.axis);
+    if (e.from === undefined) continue; // eski biçim
+    const wall = movableWalls(result, rules).find((w) => w.axis === e.axis && Math.abs(w.pos - e.from) < 0.011 && Math.min(w.span[1], e.span[1]) - Math.max(w.span[0], e.span[0]) > 0.1);
     if (!wall) { issues.push('Bir duvar düzenlemesi plan değiştiği için uygulanamadı.'); continue; }
-    const a = result.rooms.find((r) => r.id === e.a), b = result.rooms.find((r) => r.id === e.b);
-    const minA = Math.max(0.8, ((rules.room(a.kind) || {}).minWidth || 0.8) * 0.6), minB = Math.max(0.8, ((rules.room(b.kind) || {}).minWidth || 0.8) * 0.6);
-    const pos = Math.max(wall.lo + minA, Math.min(wall.hi - minB, e.pos));
-    if (e.axis === 'x') { a.pieces[0][2] = pos; b.pieces[0][0] = pos; } else { a.pieces[0][3] = pos; b.pieces[0][1] = pos; }
-    a.rect = a.pieces[0]; b.rect = b.pieces[0];
-    a.edited = b.edited = true;
+    const pos = Math.max(wall.min, Math.min(wall.max, e.pos));
+    const hi = e.axis === 'x' ? 2 : 3, lo = e.axis === 'x' ? 0 : 1;
+    for (const [id, k] of wall.left) { const r = result.rooms.find((x) => x.id === id); r.pieces[k][hi] = pos; r.edited = true; }
+    for (const [id, k] of wall.right) { const r = result.rooms.find((x) => x.id === id); r.pieces[k][lo] = pos; r.edited = true; }
   }
+  for (const r of result.rooms) if (!r.outside && r.pieces.length) { const score = (q) => rA(q) * (Math.min(q[2] - q[0], q[3] - q[1]) >= 2.0 ? 1 : 0.1); r.rect = r.pieces.slice().sort((a, b) => score(b) - score(a))[0]; }
   const connectors = result.rooms.filter((r) => r.kind === 'hol' || r.kind === 'antre');
   for (const r of result.rooms) {
     if (r.outside) continue;

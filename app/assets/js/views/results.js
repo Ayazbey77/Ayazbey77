@@ -3,7 +3,7 @@ import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } fro
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
 import { PRESETS, CLADDING, RAILING, ROOF, resolveFacade, facadeOpenings } from '../core/facade.js';
 import { View3D } from '../ui/view3d.js';
-import { movableWalls } from '../core/rooms.js';
+import { movableWalls, wallForArea } from '../core/rooms.js';
 import { waContactUrl, waShareUrl, waCompany } from '../services/whatsapp.js';
 import * as Villa from './villa.js';
 import { computeVillas } from '../engine.js';
@@ -45,7 +45,7 @@ export function render(ctx) {
   let body = '';
   if (tab === 'cephe') body = facadePanel(ctx, alt, r);
   if (tab === 'vaziyet') body = kv([['Parsel alanı', fmt(r.parcelArea) + ' m²'], ['Yaklaşma sınırı içi', fmt(r.buildableArea) + ' m²'], ['Bina oturumu', r.footprint ? `${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m = ${fmt(r.footprintArea)} m²` : '—'], ['Gerçekleşen TAKS', r.footprintArea ? fmt(r.footprintArea / r.parcelArea, 3) : '—'], ['Gerçekleşen emsal', r.plannedTotalArea ? fmt(r.plannedTotalArea / r.parcelArea, 3) : '—']]);
-  if (tab === 'kat') body = alt ? `${floorTabs(alt, kat, 'kat')}${floorTable(floor)}` : noPlan();
+  if (tab === 'kat') body = alt ? `${floorTabs(alt, kat, 'kat')}${floorTable(floor)}${floor.commercial ? '' : floorRoomLists(p, alt, kat, floor)}` : noPlan();
   if (tab === 'daire' || tab === 'oda') {
     if (!alt) body = noPlan();
     else {
@@ -83,12 +83,13 @@ function unitPanel(ctx, alt, kat, u, res) {
   return `${unitInfo(u)}
   ${sel ? furnEditor(sel) : '<div class="info-band"><b>Planı düzenleme:</b> sarı kesikli <b>duvar tutamaçlarını</b> sürükleyerek oda ölçülerini değiştirin (alan, kapı, pencere ve tefrişat yeniden hesaplanır). Mobilyaya tıklayıp sürükleyerek taşıyın; seçili mobilyayı döndürün, ölçüsünü değiştirin veya silin. Tüm adımlar geri alınabilir (Ctrl+Z). Çakışmalar kırmızı gösterilir.</div>'}
   <h3 class="h3">Odalar</h3>
+  <p class="hint">Net m² kutusuna istediğiniz alanı yazıp Enter'a basın: ilgili duvar otomatik kayar, komşu oda buna göre küçülür/büyür.</p>
   <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Oda</th><th>Ölçü (m)</th><th>Net (m²)</th><th>Asgari</th><th>Durum</th><th>Mobilya</th></tr></thead><tbody>
-  ${res.rooms.map((r) => `<tr class="${r.checks && !r.checks.ok ? 'conflict' : ''}"><td><button class="link" data-roomsel="${esc(r.id)}">${esc(r.label)}</button>${r.outside ? ' <span class="chip chip-verify">çıkma</span>' : ''}</td><td>${fmt(r.w)} × ${fmt(r.d)}</td><td>${fmt(r.net)}</td><td>${r.checks && r.checks.minArea ? fmt(r.checks.minArea, 1) + ' m² / ' + fmt(r.checks.minWidth) + ' m' : '—'}</td><td>${r.checks && r.checks.ok ? '<span class="ok-t">Uygun</span>' : `<span class="bad-t" title="${esc((r.checks?.issues || []).join(' '))}">${(r.checks?.issues || []).length} sorun</span>`}</td><td>${(r.furniture || []).filter((i) => !i.deco).length}${r.missing && r.missing.length ? ` <span class="warn-t">(${r.missing.length} sığmadı)</span>` : ''}</td></tr>`).join('')}
+  ${res.rooms.map((r) => `<tr class="${r.checks && !r.checks.ok ? 'conflict' : ''}"><td><button class="link" data-roomsel="${esc(r.id)}">${esc(r.label)}</button>${r.outside ? ' <span class="chip chip-verify">çıkma</span>' : ''}${r.edited ? ' <span class="chip chip-user">düzenlendi</span>' : ''}</td><td>${fmt(r.w)} × ${fmt(r.d)}</td><td>${r.outside ? fmt(r.net) : `<input class="inp area-inp" type="number" step="0.1" min="1" data-room-area="${esc(r.id)}" data-unit="${esc(u.no)}" value="${(Math.round(r.net * 10) / 10).toFixed(1)}" aria-label="${esc(r.label)} net alan">`}</td><td>${r.checks && r.checks.minArea ? fmt(r.checks.minArea, 1) + ' m² / ' + fmt(r.checks.minWidth) + ' m' : '—'}</td><td>${r.checks && r.checks.ok ? '<span class="ok-t">Uygun</span>' : `<span class="bad-t" title="${esc((r.checks?.issues || []).join(' '))}">${(r.checks?.issues || []).length} sorun</span>`}</td><td>${(r.furniture || []).filter((i) => !i.deco).length}${r.missing && r.missing.length ? ` <span class="warn-t">(${r.missing.length} sığmadı)</span>` : ''}</td></tr>`).join('')}
   </tbody></table></div>
   ${notesHtml([...res.issues.map((t) => ({ level: 'warn', text: t })), ...conflicts.map((c) => ({ level: 'error', text: `${c.room}: ${c.text}` })), ...missing.map((t) => ({ level: 'info', text: `Sığmayan mobilya – ${t}` }))])}
   ${res.balcony ? `<div class="hint">Balkon ${fmt(res.balcony.area)} m² açık çıkma olarak ${res.balcony.side === 'S' ? 'ön' : res.balcony.side === 'N' ? 'arka' : 'yan'} cepheye ${fmt(res.balcony.depth)} m taşar; çıkmaların bahçe mesafesine taşma koşulları PAİY ve plan notlarına göre teyit edilmelidir. Balkon alanı daire brüt alanına dahil edilmemiştir.</div>` : ''}
-  <div class="row-between"><button class="btn btn-sm" data-act="reset-unit">Bu dairedeki tüm düzenlemeleri (duvar + mobilya) sıfırla</button><button class="btn btn-sm" data-tabgo="oda">Oda detayına geç →</button></div>`;
+  <div class="row-between"><button class="btn btn-sm" data-act="copy-floors">Bu dairenin düzenlemesini aynı konumdaki diğer katlara uygula</button><button class="btn btn-sm" data-act="reset-unit">Bu dairedeki tüm düzenlemeleri sıfırla</button><button class="btn btn-sm" data-tabgo="oda">Oda detayına geç →</button></div>`;
 }
 
 function furnEditor(sel) {
@@ -127,6 +128,16 @@ function roomPanel(ctx, alt, kat, u, res, roomId) {
   </tbody></table></div>
   ${notesHtml([...(r.conflicts || []).map((c) => ({ level: 'error', text: c.text })), ...(r.missing || []).map((m) => ({ level: 'warn', text: `Sığmadı: ${m}` }))])}
   <div class="row-between"><button class="btn btn-sm" data-act="variant" data-room="${esc(r.id)}">Alternatif yerleşim dene (${variant + 1})</button><button class="btn btn-sm" data-act="reset-room" data-room="${esc(r.id)}">Bu odayı sıfırla</button></div>`;
+}
+
+/** Kattaki her dairenin oda alanları (m² yazarak düzenlenebilir) */
+function floorRoomLists(p, alt, kat, floor) {
+  const rooms = floorRooms(p, alt, kat);
+  return `<h3 class="h3">Oda alanları – ${esc(floor.name)}</h3>
+  <p class="hint">Çizimdeki sarı tutamaçları sürükleyin veya m² yazıp Enter'a basın. Her daire ayrı düzenlenir; aynı düzeni diğer katlara uygulamak için Daire planı sekmesini kullanın.</p>
+  ${floor.units.map((u) => { const res = rooms[u.no]; if (!res || !res.ok) return ''; return `<details class="box" ${floor.units.length <= 4 ? "open" : ""}><summary>${/^Ofis/.test(u.type) ? 'Ofis' : 'Daire'} ${esc(u.no)} – ${esc(u.type)} · ${fmt(res.rooms.filter((r) => !r.outside).reduce((t, r) => t + r.net, 0), 1)} m² net</summary>
+    <table class="tbl compact"><tbody>${res.rooms.map((r) => `<tr class="${r.checks && !r.checks.ok ? 'conflict' : ''}"><td>${esc(r.label)}${r.edited ? ' <span class="chip chip-user">düzenlendi</span>' : ''}</td><td>${fmt(r.w)} × ${fmt(r.d)} m</td><td>${r.outside ? fmt(r.net) + ' m²' : `<input class="inp area-inp" type="number" step="0.1" min="1" data-room-area="${esc(r.id)}" data-unit="${esc(u.no)}" value="${(Math.round(r.net * 10) / 10).toFixed(1)}" aria-label="${esc(r.label)} net alan"> m²`}</td><td>${r.checks && r.checks.ok ? '<span class="ok-t">Uygun</span>' : `<span class="bad-t" title="${esc((r.checks?.issues || []).join(' '))}">${(r.checks?.issues || []).length} sorun</span>`}</td></tr>`).join('')}</tbody></table>
+    <div class="row-end"><a class="btn btn-xs" href="#/sonuc?tab=daire&kat=${kat}&daire=${encodeURIComponent(u.no)}">Daire planında aç (mobilya düzenleme)</a></div></details>`; }).join('')}`;
 }
 
 const noPlan = () => '<div class="empty">Kat planı alternatifi bulunamadı. <a href="#/kurgu">Yapı kurgusunu</a> gözden geçirin.</div>';
@@ -225,6 +236,25 @@ export function mount(ctx, el) {
     const cu = curUnit(ctx);
     if (!cu) return;
     if (act === 'desel') { ctx.ui.selItem = null; ctx.rerender(); return; }
+    if (act === 'copy-floors') {
+      const sig = JSON.stringify(cu.u.pieces);
+      let n = 0;
+      ctx.store.update((d) => {
+        for (const k of ['walls', 'furniture', 'roomVariants']) d.design[k] = d.design[k] || {};
+        cu.alt.floors.forEach((f, i) => {
+          if (i === cu.kat || f.commercial) return;
+          const tu = f.units.find((x) => JSON.stringify(x.pieces) === sig);
+          if (!tu) return;
+          const tk = unitKey(cu.alt, i, tu);
+          for (const k of ['walls', 'roomVariants']) { if (d.design[k][cu.key]) d.design[k][tk] = JSON.parse(JSON.stringify(d.design[k][cu.key])); else delete d.design[k][tk]; }
+          // mobilya kimlikleri oda kimliğine bağlıdır; aynı geometride aynıdır
+          if (d.design.furniture[cu.key]) d.design.furniture[tk] = JSON.parse(JSON.stringify(d.design.furniture[cu.key])); else delete d.design.furniture[tk];
+          n++;
+        });
+      }, { label: 'katlara kopyala' });
+      toast(n ? `Düzenleme ${n} kattaki aynı konumlu daireye uygulandı.` : 'Aynı geometride başka kat dairesi yok (zemin kat farklı olabilir).', n ? 'ok' : 'warn');
+      return;
+    }
     if (act === 'reset-unit') { ctx.store.update((d) => { if (d.design.furniture) delete d.design.furniture[cu.key]; if (d.design.roomVariants) delete d.design.roomVariants[cu.key]; if (d.design.walls) delete d.design.walls[cu.key]; }, { label: 'daire sıfırla' }); ctx.ui.selItem = null; return; }
     if (act === 'variant' || act === 'reset-room') {
       const rid = t.dataset.room;
@@ -254,6 +284,16 @@ export function mount(ctx, el) {
     if (act === 'del-item') { setOverride(ctx, cu.key, sel.item.id, { removed: true }); ctx.ui.selItem = null; }
   });
   el.addEventListener('change', (e) => {
+    if (e.target.dataset.roomArea) {
+      const uc = unitCtx(ctx, e.target.dataset.unit);
+      const target = Number(String(e.target.value).replace(',', '.'));
+      if (!uc || !uc.res || !(target > 0)) return;
+      const sol = wallForArea(uc.res, e.target.dataset.roomArea, target, rulesFor(ctx.p));
+      if (!sol) { toast('Bu odanın duvarları taşınamıyor (çevresi dış cephe, çekirdek veya başka dairedir).', 'warn', 5000); ctx.rerender(); return; }
+      upsertWall(ctx, uc.key, sol.wall, sol.pos, true);
+      if (!sol.exact) toast('Komşu odaların asgari ölçüsü nedeniyle hedef alana tam ulaşılamadı; mümkün olan en yakın değer uygulandı.', 'warn', 5000);
+      return;
+    }
     if (e.target.dataset.act3 === 'real') { if (v3) v3.setRealistic(e.target.checked); return; }
     const fk = e.target.dataset.fac;
     if (fk) { const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value; ctx.store.update((d) => { d.design.facade = { ...(d.design.facade || {}), [fk]: val }; }, { label: 'cephe' }); return; }
@@ -273,8 +313,47 @@ const r3 = (v) => Math.round(v * 1000) / 1000;
 
 /* ---- çizim alanında mobilya seçme / sürükleme ---- */
 let drag = null;
+/** Taşınabilir iç duvarlara sarı tutamaç çizer (birden fazla daire için) */
+function drawWallHandles(v, roomsByUnit, rules) {
+  const LW = v.layer('duvar-tut', 'Duvar tutamaçları');
+  for (const [no, res] of Object.entries(roomsByUnit)) {
+    if (!res || !res.ok) continue;
+    for (const w of movableWalls(res, rules)) {
+      const a = w.axis === 'x' ? [w.pos, w.span[0]] : [w.span[0], w.pos], b = w.axis === 'x' ? [w.pos, w.span[1]] : [w.span[1], w.pos];
+      const g = v.el(LW, 'g', { 'data-wall': `${no}|${w.axis}|${w.pos}|${w.span[0]}|${w.span[1]}`, class: 'hit-wall hit-wall-' + w.axis, 'data-ui': '1' });
+      v.line(g, a, b, { stroke: 'rgba(200,162,90,0.001)', 'stroke-width': 14 });
+      v.line(g, a, b, { stroke: '#c8a25a', 'stroke-width': 2.2, 'stroke-dasharray': '6 4', opacity: 0.85 });
+      v.circle(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.14, { fill: '#c8a25a', stroke: '#fff', 'stroke-width': 0.04 });
+    }
+  }
+}
+
+/** Duvar düzenlemesi: aynı çizgiye ait önceki düzenleme güncellenir (ilk konum 'from' korunur) */
+function upsertWall(ctx, key, wall, pos, record) {
+  ctx.store.update((d) => {
+    d.design.walls = d.design.walls || {};
+    const list = (d.design.walls[key] || []).filter((x) => x.from !== undefined);
+    const prev = list.find((x) => x.axis === wall.axis && Math.abs(x.pos - wall.pos) < 0.011 && Math.min(x.span[1], wall.span[1]) - Math.max(x.span[0], wall.span[0]) > 0.1);
+    if (prev) prev.pos = Math.round(pos * 1000) / 1000;
+    else list.push({ axis: wall.axis, from: wall.pos, span: wall.span.slice(), pos: Math.round(pos * 1000) / 1000 });
+    d.design.walls[key] = list;
+    // Duvarı değişen odaların elle mobilya düzenlemeleri geçersiz
+    const f = (d.design.furniture || {})[key];
+    if (f) for (const k of Object.keys(f)) if (wall.rooms.some((id) => k.startsWith(id + ':'))) delete f[k];
+  }, { label: 'duvar', record });
+}
+function unitCtx(ctx, unitNo) {
+  const p = ctx.p;
+  const alt = selectedAlternative(p);
+  const z = computeZoning(p).results;
+  const kat = Math.min(Number(ctx.route.params.kat ?? (z.floors > 1 ? 1 : 0)), alt.floors.length - 1);
+  const floor = alt.floors[kat];
+  const u = floor.units.find((x) => x.no === unitNo);
+  if (!u) return null;
+  return { alt, kat, floor, u, key: unitKey(alt, kat, u), res: floorRooms(p, alt, kat)[u.no] };
+}
 let wallDrag = null;
-function setWall(ctx, key, edit, record) {
+function setWallUnused(ctx, key, edit, record) {
   ctx.store.update((d) => {
     d.design.walls = d.design.walls || {};
     const list = (d.design.walls[key] || []).filter((x) => !(x.a === edit.a && x.b === edit.b && x.axis === edit.axis));
@@ -284,16 +363,17 @@ function setWall(ctx, key, edit, record) {
 }
 export function onPointerDown(ctx, e, v) {
   const tab = ctx.route.params.tab || 'kat';
-  if (tab !== 'daire' && tab !== 'oda') return false;
   const wg = e.target.closest && e.target.closest('[data-wall]');
-  if (wg) {
-    const [a, b, axis] = wg.dataset.wall.split('|');
-    const cu = curUnit(ctx);
-    const w = movableWalls(cu.rooms[cu.u.no]).find((x) => x.a === a && x.b === b && x.axis === axis);
+  if (wg && ['kat', 'daire', 'oda'].includes(tab)) {
+    const [no, axis, pos, s0, s1] = wg.dataset.wall.split('|');
+    const uc = unitCtx(ctx, no);
+    if (!uc) return false;
+    const w = movableWalls(uc.res, rulesFor(ctx.p)).find((x) => x.axis === axis && Math.abs(x.pos - Number(pos)) < 1e-6 && Math.abs(x.span[0] - Number(s0)) < 1e-6);
     if (!w) return false;
-    wallDrag = { cu, a, b, axis, pos0: w.pos, start: v.toWorld(e.clientX, e.clientY), before: JSON.stringify(ctx.p), moved: false };
+    wallDrag = { key: uc.key, wall: w, start: v.toWorld(e.clientX, e.clientY), before: JSON.stringify(ctx.p), moved: false };
     return true;
   }
+  if (tab !== 'daire' && tab !== 'oda') return false;
   const g = e.target.closest && e.target.closest('[data-furn]');
   if (!g || !g.classList.contains('hit-furn')) return false;
   const cu = curUnit(ctx);
@@ -307,11 +387,14 @@ export function onPointerDown(ctx, e, v) {
 export function onPointerMove(ctx, e, v) {
   if (wallDrag) {
     const w = v.toWorld(e.clientX, e.clientY);
-    const d = wallDrag.axis === 'x' ? w[0] - wallDrag.start[0] : w[1] - wallDrag.start[1];
-    const pos = Math.round((wallDrag.pos0 + d) / 0.05) * 0.05;
+    const W0 = wallDrag.wall;
+    const d = W0.axis === 'x' ? w[0] - wallDrag.start[0] : w[1] - wallDrag.start[1];
     if (Math.abs(d) < 0.02 && !wallDrag.moved) return;
+    const pos = Math.max(W0.min, Math.min(W0.max, Math.round((W0.pos + d) / 0.05) * 0.05));
+    // Önceki adımda bu çizgi taşındıysa güncel konumu ara: upsert 'pos'a göre eşleştirir
+    upsertWall(ctx, wallDrag.key, { ...W0, pos: wallDrag.cur ?? W0.pos }, pos, false);
+    wallDrag.cur = pos;
     wallDrag.moved = true;
-    setWall(ctx, wallDrag.cu.key, { a: wallDrag.a, b: wallDrag.b, axis: wallDrag.axis, pos: Math.round(pos * 1000) / 1000 }, false);
     return;
   }
   if (!drag) return;
@@ -324,12 +407,7 @@ export function onPointerMove(ctx, e, v) {
 }
 export function onPointerUp(ctx) {
   if (wallDrag) {
-    if (wallDrag.moved) {
-      ctx.store.past.push(wallDrag.before); ctx.store.future = [];
-      // Duvarı taşınan odaların elle mobilya düzenlemeleri geçersizdir; tefrişat yeniden yapılır
-      const { key } = wallDrag.cu, a = wallDrag.a, b = wallDrag.b;
-      ctx.store.update((d) => { const f = (d.design.furniture || {})[key]; if (f) for (const k of Object.keys(f)) if (k.startsWith(a + ':') || k.startsWith(b + ':')) delete f[k]; }, { record: false });
-    }
+    if (wallDrag.moved) { ctx.store.past.push(wallDrag.before); ctx.store.future = []; }
     wallDrag = null;
     return;
   }
@@ -391,17 +469,7 @@ export function draw(ctx, v) {
     const roomId = ctx.route.params.oda || (res && res.ok ? (res.rooms.find((x) => x.kind === 'salon') || res.rooms[0]).id : null);
     drawFloor(v, floor, alt.core, { selectedUnit: u.no, rooms, selectedRoom: tab === 'oda' ? roomId : null, selectedItem: ctx.ui.selItem, editable: true });
     v.root.querySelectorAll('[data-unit]').forEach((n) => { if (n.dataset.unit !== u.no) n.setAttribute('opacity', '0.35'); });
-    if (res && res.ok) {
-      // Taşınabilir oda duvarları: sarı tutamaç (sürükleyerek oda ölçüsünü değiştir)
-      const LW = v.layer('duvar-tut', 'Duvar tutamaçları');
-      for (const w of movableWalls(res)) {
-        const a = w.axis === 'x' ? [w.pos, w.span[0]] : [w.span[0], w.pos], b = w.axis === 'x' ? [w.pos, w.span[1]] : [w.span[1], w.pos];
-        const g = v.el(LW, 'g', { 'data-wall': `${w.a}|${w.b}|${w.axis}`, class: 'hit-wall', 'data-ui': '1' });
-        v.line(g, a, b, { stroke: 'rgba(200,162,90,0.001)', 'stroke-width': 16 });
-        v.line(g, a, b, { stroke: '#c8a25a', 'stroke-width': 2.5, 'stroke-dasharray': '6 4', opacity: 0.9 });
-        v.circle(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], 0.16, { fill: '#c8a25a', stroke: '#fff', 'stroke-width': 0.04 });
-      }
-    }
+    drawWallHandles(v, { [u.no]: res }, rulesFor(p));
     let rects = u.pieces;
     if (res && res.ok) rects = [...u.pieces, ...res.rooms.filter((x) => x.outside).flatMap((x) => x.pieces)];
     if (tab === 'oda' && res && res.ok) {
@@ -420,7 +488,8 @@ export function draw(ctx, v) {
     return { bounds: { minX: Math.min(...xs) - pad, minY: Math.min(...ys) - pad, maxX: Math.max(...xs) + pad, maxY: Math.max(...ys) + pad }, title: tab === 'oda' ? `${floor.name} – Daire ${u.no} – oda detayı` : `${floor.name} – ${u.commercial ? 'Dükkan' : 'Daire'} ${u.no}`, fitKey: `${tab}:${kat}:${u.no}:${tab === 'oda' ? roomId : ''}` };
   }
   const res = drawFloor(v, floor, alt.core, { selectedUnit: ctx.ui.selectedUnit, rooms });
-  return { bounds: res.bounds, title: `${floor.name} – ${STRATEGY_LABEL[alt.id]}`, fitKey: `floor:${floor.W}x${floor.D}` };
+  if (!floor.commercial) drawWallHandles(v, rooms, rulesFor(p));
+  return { bounds: res.bounds, title: `${floor.name} – ${STRATEGY_LABEL[alt.id]} (duvar tutamaçlarını sürükleyerek düzenleyebilirsiniz)`, fitKey: `floor:${floor.W}x${floor.D}` };
 }
 
 const SIDE_LABEL = { S: 'Ön cephe', N: 'Arka cephe', W: 'Sol yan cephe', E: 'Sağ yan cephe' };
@@ -565,6 +634,11 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
     floors: alt.floors.map((f, i) => ({ f, h: i === 0 ? r.groundHeight : r.typicalHeight })),
     rooms: roomsAll, facade: F, cut: cut === undefined || cut === '' ? null : Number(cut), roofSlope: rulesFor(ctx.p).get('qty.roofSlope'),
   };
+  // Kesit katında taşınabilir duvarlar (apartman/ticari)
+  if (!V && model.cut !== null && roomsAll[model.cut]) {
+    const rl = rulesFor(ctx.p);
+    model.wallHandles = Object.entries(roomsAll[model.cut]).flatMap(([no, res]) => movableWalls(res, rl).map((wall) => ({ no, wall, key: unitKey(alt, model.cut, alt.floors[model.cut].units.find((x) => x.no === no)) })));
+  }
   if (V) {
     model.buildings = V.site.villas.map((vi) => ({ ...model, origin: vi.world[0], angle: V.angle }));
     const xs = V.site.villas.flatMap((vi) => vi.local.map((q) => q[0])), ys = V.site.villas.flatMap((vi) => vi.local.map((q) => q[1]));
@@ -577,6 +651,8 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   lastStats = { type: V ? `${V.site.villas.length} adet villa` : ctx.p.buildingType === 'ticari' ? 'ticari bina (ofis)' : 'apartman', floors: model.floors.length, w: fmt(model.W, 1), d: fmt(model.D, 1), h: fmt(model.floors.reduce((a, f) => a + f.h, 0), 1) };
   ctx.cleanupStage = () => { h3.hidden = true; v.svg.style.display = ''; if (v3) v3.stopRender(); };
   ctx.stagePng = () => v3.snapshot();
+  v3.onWallLive = (h, pos) => { const st = document.getElementById('stageTitle'); if (st) st.textContent = `Duvar: ${fmt(pos)} m (bırakınca uygulanır)`; };
+  v3.onWallCommit = (h, pos) => upsertWall(ctx, h.key, h.wall, pos, true);
   return { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, title: `3D görünüm – ${PRESETS[F.style].label}${model.cut !== null ? ' – kesit: ' + alt.floors[model.cut].name : ''}`, fitKey: 'v3d' };
 }
 
