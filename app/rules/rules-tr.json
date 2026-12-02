@@ -423,6 +423,13 @@
       "label": "Villa azami kat adedi",
       "source": "Tasarım kriteri",
       "verify": false
+    },
+    "core.entranceWidth": {
+      "value": 2.0,
+      "unit": "m",
+      "label": "Bina giriş koridoru genişliği",
+      "source": "Yangın Yönetmeliği kaçış genişliği / tasarım (teyit edilmeli)",
+      "verify": true
     }
   },
   "unitTypes": {

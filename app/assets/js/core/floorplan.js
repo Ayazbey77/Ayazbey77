@@ -330,7 +330,14 @@ function buildCandidate({ W, D, core, rules, units, tmap, circulation, coreOrigi
 function layoutCommercialGround(W, D, core, base, shopCount, rules) {
   const cx = base.coreRect[0], cw = core.width;
   const coreY0 = base.coreRect[1];
-  const entrance = { kind: 'entrance', label: 'Konut girişi / hol', rect: [cx, 0, cx + cw, coreY0] };
+  // Konut girişi: cepheden çekirdeğe dar geçiş + çekirdek önünde asansör/merdiven holü (gerçekçi ölçü)
+  const ew = Math.min(cw, rules.get('core.entranceWidth'));
+  const hd = Math.min(core.hallDepth, coreY0);
+  const ex0 = R2(cx + (cw - ew) / 2);
+  const lobby = { kind: 'hall', label: 'Giriş holü', rect: [cx, coreY0 - hd, cx + cw, coreY0] };
+  const entrance = { kind: 'entrance', label: 'Bina girişi', rect: [ex0, 0, ex0 + ew, coreY0 - hd] };
+  const sideL = coreY0 - hd > 0.01 && ex0 - cx > 0.01 ? [cx, 0, ex0, coreY0 - hd] : null;
+  const sideR = coreY0 - hd > 0.01 && cx + cw - ex0 - ew > 0.01 ? [ex0 + ew, 0, cx + cw, coreY0 - hd] : null;
   const back = D - (coreY0 + core.depth) > 0.01 ? [cx, coreY0 + core.depth, cx + cw, D] : null;
   const leftW = cx, rightW = W - cx - cw;
   const minW = rules.get('shop.minWidth');
@@ -347,6 +354,13 @@ function layoutCommercialGround(W, D, core, base, shopCount, rules) {
   if (nL + nR < want) warnings.push(`İstenen ${want} dükkan, asgari ${minW} m cephe genişliğiyle sığmıyor; ${nL + nR} dükkan yerleştirildi.`);
   const mk = (x0, x1, k) => { for (let i = 0; i < k; i++) { const w = (x1 - x0) / k; shops.push({ pieces: [[x0 + i * w, 0, x0 + (i + 1) * w, D]] }); } };
   mk(0, leftW, nL); mk(cx + cw, W, nR);
+  // Giriş koridorunun iki yanındaki kolon parçaları komşu dükkanlara
+  const lShop = shops.find((s) => Math.abs(s.pieces[0][2] - cx) < 1e-6), rShop = shops.find((s) => Math.abs(s.pieces[0][0] - (cx + cw)) < 1e-6);
+  const extraCirc = [];
+  for (const [piece, own, alt] of [[sideL, lShop, rShop], [sideR, rShop, lShop]]) {
+    if (!piece) continue;
+    if (own) own.pieces.push(piece); else if (alt && alt === rShop && piece === sideL) extraCirc.push(piece); else if (alt) extraCirc.push(piece); else extraCirc.push(piece);
+  }
   if (back && shops.length) {
     const xm = cx + cw / 2;
     const l = shops.filter((s) => Math.abs(s.pieces[0][2] - cx) < 1e-6)[0];
@@ -361,8 +375,8 @@ function layoutCommercialGround(W, D, core, base, shopCount, rules) {
   units.forEach((u) => { if (u.facade.front < minW - 1e-6) warnings.push(`Dükkan cephesi ${R2(u.facade.front)} m < ${minW} m.`); });
   const unitSum = units.reduce((a, u) => a + u.gross, 0);
   return {
-    W, D, units, commercial: true, circulation: [entrance], coreParts: base.coreParts, coreRect: base.coreRect,
-    coreArea: base.coreArea, circArea: rArea(entrance.rect), unitSum, eff: unitSum / (W * D), floorArea: W * D, leftover: 0, warnings, meta: base.meta,
+    W, D, units, commercial: true, circulation: [entrance, lobby, ...extraCirc.map((r) => ({ kind: 'service', label: 'Servis', rect: r }))], coreParts: base.coreParts, coreRect: base.coreRect,
+    coreArea: base.coreArea, circArea: rArea(entrance.rect) + rArea(lobby.rect) + extraCirc.reduce((a, r) => a + rArea(r), 0), unitSum, eff: unitSum / (W * D), floorArea: W * D, leftover: 0, warnings, meta: base.meta,
   };
 }
 
@@ -375,8 +389,10 @@ function groundResidential(W, D, core, base, types, rules) {
   if (!plan) return null;
   const notes = [];
   if (m.strategy === 'center' && m.yh > 0.01) {
-    // Hol önündeki kolon parçası giriş holü olur
-    const entr = [m.cx, 0, m.cx + core.width, m.yh];
+    // Hol önündeki kolon parçasından yalnızca giriş koridoru ayrılır; yanlar dairelere kalır
+    const ew = Math.min(core.width, rules.get('core.entranceWidth'));
+    const ex0 = R2(m.cx + (core.width - ew) / 2);
+    const entr = [ex0, 0, ex0 + ew, m.yh];
     plan.units.forEach((u) => {
       u.pieces = u.pieces.flatMap((r) => subtractRect(r, entr));
       u.gross = u.pieces.reduce((a, r) => a + rArea(r), 0);

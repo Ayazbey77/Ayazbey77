@@ -413,3 +413,54 @@ export function addBalcony(result, { W, D, rules, floorIndex }) {
   // Balkon kapısı salon penceresinin yerini alır (pencereli kapı)
   return { ...result, rooms: [...result.rooms, balkon], balcony: { side: s.side, depth, area: rA(rect) } };
 }
+
+/* ------------------------------------------------------------------ */
+/*  Kullanıcı düzenlemesi: odalar arası duvarı taşıma                    */
+/* ------------------------------------------------------------------ */
+/** Aynı uzunlukta tam ortak kenarı olan tek parçalı oda çiftleri (taşınabilir duvarlar) */
+export function movableWalls(result) {
+  if (!result || !result.ok) return [];
+  const rs = result.rooms.filter((r) => !r.outside && r.pieces.length === 1);
+  const out = [];
+  for (const a of rs) for (const b of rs) {
+    if (a === b) continue;
+    const A = a.pieces[0], B = b.pieces[0];
+    if (Math.abs(A[2] - B[0]) < EPS && Math.abs(A[1] - B[1]) < EPS && Math.abs(A[3] - B[3]) < EPS) out.push({ a: a.id, b: b.id, axis: 'x', pos: A[2], lo: A[0], hi: B[2], span: [A[1], A[3]] });
+    if (Math.abs(A[3] - B[1]) < EPS && Math.abs(A[0] - B[0]) < EPS && Math.abs(A[2] - B[2]) < EPS) out.push({ a: a.id, b: b.id, axis: 'y', pos: A[3], lo: A[1], hi: B[3], span: [A[0], A[2]] });
+  }
+  return out;
+}
+
+/** Duvar düzenlemelerini uygular; etkilenen odaların alan, pencere, kapı ve kontrolleri yeniden hesaplanır */
+export function applyWallEdits(result, edits, { W, D, circulation, rules }) {
+  if (!result || !result.ok || !edits || !edits.length) return result;
+  const issues = [];
+  for (const e of edits) {
+    const wall = movableWalls(result).find((w) => w.a === e.a && w.b === e.b && w.axis === e.axis);
+    if (!wall) { issues.push('Bir duvar düzenlemesi plan değiştiği için uygulanamadı.'); continue; }
+    const a = result.rooms.find((r) => r.id === e.a), b = result.rooms.find((r) => r.id === e.b);
+    const minA = Math.max(0.8, ((rules.room(a.kind) || {}).minWidth || 0.8) * 0.6), minB = Math.max(0.8, ((rules.room(b.kind) || {}).minWidth || 0.8) * 0.6);
+    const pos = Math.max(wall.lo + minA, Math.min(wall.hi - minB, e.pos));
+    if (e.axis === 'x') { a.pieces[0][2] = pos; b.pieces[0][0] = pos; } else { a.pieces[0][3] = pos; b.pieces[0][1] = pos; }
+    a.rect = a.pieces[0]; b.rect = b.pieces[0];
+    a.edited = b.edited = true;
+  }
+  const connectors = result.rooms.filter((r) => r.kind === 'hol' || r.kind === 'antre');
+  for (const r of result.rooms) {
+    if (r.outside) continue;
+    r.area = r.pieces.reduce((s, p) => s + rA(p), 0);
+    r.net = r.pieces.reduce((s, p) => s + Math.max(0, p[2] - p[0] - T_PART) * Math.max(0, p[3] - p[1] - T_PART), 0);
+    r.w = r.rect[2] - r.rect[0]; r.d = r.rect[3] - r.rect[1];
+    r.windows = windowSegments(r, W, D);
+    if (r.kind !== 'hol' && r.kind !== 'antre') {
+      const segs = sharedSegments(r.pieces, connectors.flatMap((c) => c.pieces)).sort((x, y) => y.len - x.len);
+      r.doors = segs.length ? [placeDoor(segs[0], HAB.has(r.kind) ? 0.9 : 0.8)] : [];
+    }
+    if (r.entrance) { const s = sharedSegments(r.pieces, circulation).sort((x, y) => y.len - x.len)[0]; if (s) r.entrance = placeDoor(s, 1.0, true); }
+    r.checks = checkRoom(r, rules);
+    if (HAB.has(r.kind) && !r.windows.length) { r.checks.ok = false; r.checks.issues.push('Doğal ışık/pencere yok.'); }
+  }
+  result.issues = [...result.issues.filter((t) => !/: (Net alan|Dar kenar|En-boy|Doğal ışık)/.test(t)), ...issues, ...result.rooms.flatMap((r) => r.checks.issues.map((t) => `${r.label}: ${t}`))];
+  result.edited = true;
+  return result;
+}

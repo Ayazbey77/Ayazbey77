@@ -6,7 +6,7 @@ import { analyzeZoning } from './core/zoning.js';
 import { planBuilding } from './core/floorplan.js';
 import { createRuleSet } from './core/rules.js';
 import { num, val } from './core/fields.js';
-import { layoutRooms, addBalcony } from './core/rooms.js';
+import { layoutRooms, addBalcony, applyWallEdits } from './core/rooms.js';
 import { furnishRoom } from './core/furniture.js';
 
 let baseRules = null;
@@ -99,6 +99,7 @@ function rankWithRooms(plan, rules) {
 /** Bir dairenin odaları + tefrişatı (kullanıcı düzenlemeleri dahil) */
 export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null, opts = {}) {
   const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
+  if (opts.walls && opts.walls.length) applyWallEdits(res0, opts.walls, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
   const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex });
   let placed = 0, missing = 0;
   if (res.ok && furnitureCatalog) {
@@ -129,9 +130,10 @@ export function floorRooms(p, alt, floorIndex) {
     const ov = (p.design.furniture || {})[key] || null;
     const vr = (p.design.roomVariants || {})[key] || null;
     const balcony = !(p.design.facade && p.design.facade.balcony === false);
-    const ck = JSON.stringify([key, ov, vr, cache.pKey, balcony]);
+    const walls = ((p.design.walls || {})[key]) || null;
+    const ck = JSON.stringify([key, ov, vr, cache.pKey, balcony, walls]);
     if (!cache.rooms) cache.rooms = new Map();
-    if (!cache.rooms.has(ck)) cache.rooms.set(ck, unitRooms(u, f, rules, floorIndex, ov, vr, { balcony }));
+    if (!cache.rooms.has(ck)) cache.rooms.set(ck, unitRooms(u, f, rules, floorIndex, ov, vr, { balcony, walls }));
     out[u.no] = cache.rooms.get(ck);
   }
   return out;

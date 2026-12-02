@@ -125,3 +125,19 @@ test('Oda + tefrişat deterministiktir', () => {
   const b = JSON.stringify([...allUnits()].map((x) => x.res.rooms.map((r) => [r.kind, r.pieces, furnishRoom(r, CAT).items.map((i) => i.body)])));
   assert.equal(a, b);
 });
+
+import { movableWalls, applyWallEdits } from '../../app/assets/js/core/rooms.js';
+test('Duvar taşıma: oda ölçüleri değişir, toplam alan korunur, asgari sınır uygulanır', () => {
+  const { W, D, u, f, res } = [...allUnits()].find((x) => movableWalls(x.res).length);
+  const w = movableWalls(res)[0];
+  const sum0 = res.rooms.reduce((s, r) => s + r.area, 0);
+  const a0 = res.rooms.find((r) => r.id === w.a).area;
+  applyWallEdits(res, [{ a: w.a, b: w.b, axis: w.axis, pos: w.pos + 0.5 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
+  const sum1 = res.rooms.reduce((s, r) => s + r.area, 0);
+  assert.ok(Math.abs(sum0 - sum1) < 1e-6, 'toplam alan korunur');
+  assert.ok(res.rooms.find((r) => r.id === w.a).area !== a0, 'oda alanı değişti');
+  applyWallEdits(res, [{ a: w.a, b: w.b, axis: w.axis, pos: -999 }], { W, D, circulation: f.circulation.map((c) => c.rect), rules: R });
+  const A = res.rooms.find((r) => r.id === w.a);
+  assert.ok(Math.min(A.w, A.d) >= 0.8 - 1e-9, 'oda sıfıra inemez');
+  void u;
+});

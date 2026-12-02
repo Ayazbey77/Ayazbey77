@@ -84,6 +84,59 @@ export class View3D {
     if (this.ro) this.ro.disconnect();
     if (this.renderer) { this.renderer.dispose(); this.renderer.domElement.remove(); }
   }
+  /** Mobilyanın gerçekçi biçimi (gövde, sırt, ayak vb.) – ölçüler plandaki mobilya dikdörtgeninden */
+  furniture3d(parent, it, z) {
+    const T = this.T;
+    const [x0, y0, x1, y1] = it.body;
+    const r = ((it.rot % 360) + 360) % 360;
+    const w = x1 - x0, d = y1 - y0;
+    // arka (duvar) şeridi: rot 0 → y0, 180 → y1, 270 → x0, 90 → x1
+    const back = (k) => (r === 0 ? [x0, y0, x1, y0 + k] : r === 180 ? [x0, y1 - k, x1, y1] : r === 270 ? [x0, y0, x0 + k, y1] : [x1 - k, y0, x1, y1]);
+    const front = (k) => (r === 0 ? [x0, y0 + k, x1, y1] : r === 180 ? [x0, y0, x1, y1 - k] : r === 270 ? [x0 + k, y0, x1, y1] : [x0, y0, x1 - k, y1]);
+    const M = (c, o) => this.mat(c, o);
+    const B = (rc, z0, z1, m, sh = true) => this.box(parent, rc[0], rc[1], rc[2], rc[3], z + z0, z + z1, m, sh);
+    const legs = (h, m, t = 0.04) => { for (const [lx, ly] of [[x0 + 0.05, y0 + 0.05], [x1 - 0.05 - t, y0 + 0.05], [x0 + 0.05, y1 - 0.05 - t], [x1 - 0.05 - t, y1 - 0.05 - t]]) this.box(parent, lx, ly, lx + t, ly + t, z, z + h, m, false); };
+    const wood = M('#a07a52', { roughness: 0.7 }), lightWood = M('#d8c3a0', { roughness: 0.7 }), fabric = M('#7d8aa0', { roughness: 1 }), white = M('#f4f4f2', { roughness: 0.35 }), steel = M('#c9ccd1', { roughness: 0.3, metalness: 0.6 }), dark = M('#3a3f47', { roughness: 0.5 });
+    switch (it.key) {
+      case 'bed2': case 'bed1': {
+        B([x0, y0, x1, y1], 0, 0.28, wood); B(front(0.06), 0.28, 0.5, M('#ffffff', { roughness: 0.9 }));
+        B(back(0.06), 0, 1.0, wood);
+        const pw = it.key === 'bed2' ? 2 : 1, pr = back(0.45);
+        for (let k = 0; k < pw; k++) { const horiz = r === 0 || r === 180; const a = horiz ? x0 + (w / pw) * k + 0.1 : y0 + (d / pw) * k + 0.1, b2 = horiz ? x0 + (w / pw) * (k + 1) - 0.1 : y0 + (d / pw) * (k + 1) - 0.1; B(horiz ? [a, pr[1] + 0.08, b2, pr[3] - 0.08] : [pr[0] + 0.08, a, pr[2] - 0.08, b2], 0.5, 0.62, M('#eef0f3', { roughness: 1 })); }
+        B(front(Math.max(w, d) * 0.45 > 0 ? (r === 0 || r === 180 ? d * 0.5 : w * 0.5) : 0), 0.5, 0.53, M('#c9b48f', { roughness: 1 }));
+        break;
+      }
+      case 'sofa': case 'armchair': {
+        B([x0, y0, x1, y1], 0.08, 0.42, fabric); B(back(0.2), 0.42, 0.85, fabric);
+        const arm = 0.16;
+        if (r === 0 || r === 180) { B([x0, y0, x0 + arm, y1], 0.42, 0.62, fabric); B([x1 - arm, y0, x1, y1], 0.42, 0.62, fabric); } else { B([x0, y0, x1, y0 + arm], 0.42, 0.62, fabric); B([x0, y1 - arm, x1, y1], 0.42, 0.62, fabric); }
+        break;
+      }
+      case 'dining6': case 'dining4': case 'desk': case 'ctable': case 'btable': {
+        const h = it.key === 'ctable' ? 0.42 : 0.75;
+        B([x0, y0, x1, y1], h - 0.04, h, it.key === 'desk' ? lightWood : wood); legs(h - 0.04, dark);
+        break;
+      }
+      case 'chair': case 'bchair': B([x0, y0, x1, y1], 0.42, 0.47, wood); legs(0.42, dark, 0.03); B(back(0.05), 0.47, 0.9, wood); break;
+      case 'wardrobe': case 'wardrobeS': case 'coat': {
+        B([x0, y0, x1, y1], 0, 2.2, lightWood);
+        const f = front(Math.min(w, d) - 0.01), horiz = r === 0 || r === 180, mid = horiz ? (x0 + x1) / 2 : (y0 + y1) / 2;
+        B(horiz ? [mid - 0.01, f[1], mid + 0.01, f[3]] : [f[0], mid - 0.01, f[2], mid + 0.01], 0.05, 2.15, dark, false);
+        break;
+      }
+      case 'night': case 'dresser': case 'shoe': case 'tv': B([x0, y0, x1, y1], 0, it.key === 'tv' ? 0.45 : 0.75, lightWood); if (it.key === 'tv') B(back(0.05), 0.75, 1.45, dark); break;
+      case 'counter': case 'dishw': B([x0, y0, x1, y1], 0, 0.86, white); B([x0, y0, x1, y1], 0.86, 0.9, M('#4b4e52', { roughness: 0.4 })); break;
+      case 'sink': B([x0, y0, x1, y1], 0, 0.86, white); B([x0, y0, x1, y1], 0.86, 0.9, M('#4b4e52', { roughness: 0.4 })); B([x0 + w * 0.2, y0 + d * 0.2, x1 - w * 0.2, y1 - d * 0.2], 0.9, 0.92, steel); break;
+      case 'hob': B([x0, y0, x1, y1], 0, 0.86, white); B([x0, y0, x1, y1], 0.86, 0.9, dark); B(back(0.35), 1.5, 1.9, steel); break;
+      case 'fridge': B([x0, y0, x1, y1], 0, 1.85, steel); break;
+      case 'wc': B(front(0.18), 0, 0.4, white); B(back(0.18), 0, 0.8, white); break;
+      case 'basin': case 'basinS': B(back(0.12), 0, 0.8, white); B([x0, y0, x1, y1], 0.8, 0.9, white); break;
+      case 'shower': B([x0, y0, x1, y1], 0, 0.05, white); B([x0, y0, x1, y1], 0.05, 2.0, this.mat('#cfe3ef', { transparent: true, opacity: 0.3, roughness: 0.05 }), false); break;
+      case 'washer': B([x0, y0, x1, y1], 0, 0.85, white); break;
+      default: B([x0, y0, x1, y1], 0, 0.6, lightWood);
+    }
+  }
+
   /* ---------------- Fotogerçekçi mod ---------------- */
   /** Gökyüzü: eşdikdörtgen (equirectangular) gradyan doku – hem arka plan hem ortam ışığı */
   skyTexture() {
@@ -325,7 +378,7 @@ export class View3D {
               for (const [x0, y0, x1, y1] of [[p[0], p[1] - th, p[2], p[1] + th], [p[0], p[3] - th, p[2], p[3] + th], [p[0] - th, p[1], p[0] + th, p[3]], [p[2] - th, p[1], p[2] + th, p[3]]]) this.box(bld, x0, y0, x1, y1, z + 0.25, z + 1.4, inner, false);
               this.box(bld, p[0] + 0.05, p[1] + 0.05, p[2] - 0.05, p[3] - 0.05, z + 0.25, z + 0.27, this.mat(['banyo', 'wc', 'mutfak'].includes(r.kind) ? '#dfe7ea' : r.kind === 'hol' || r.kind === 'antre' ? '#e8e1d3' : '#d9c3a1'), false);
             }
-            for (const it of r.furniture || []) { const b = it.body; this.box(bld, b[0], b[1], b[2], b[3], z + 0.27, z + 0.27 + (FURN_H[it.key] || 0.6), this.mat(it.key.startsWith('bed') ? '#ffffff' : it.key === 'sofa' || it.key === 'armchair' ? '#7d8aa0' : '#b9a07c')); }
+            for (const it of r.furniture || []) this.furniture3d(bld, it, z + 0.27);
           }
         }
         for (const u of f.units) if (u.commercial) for (const p of u.pieces) this.box(bld, p[0] + 0.05, p[1] + 0.05, p[2] - 0.05, p[3] - 0.05, z + 0.25, z + 0.27, this.mat('#e9e2d4'), false);

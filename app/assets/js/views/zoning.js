@@ -1,5 +1,6 @@
 import { esc, fmt, modal, toast } from '../ui/dom.js';
-import { computeZoning, pendingVerifications } from '../engine.js';
+import { computeZoning, pendingVerifications, computePlan, selectedAlternative, computeVillas, rulesFor } from '../engine.js';
+import { suggestMixes, mixLabel } from '../core/advisor.js';
 import { drawSite } from '../ui/draw.js';
 import { ROLE_LABEL } from '../core/zoning.js';
 import { sectionHead, fieldInput, notesHtml, kv, NIZAM_OPTIONS, getPath, setPath } from './common.js';
@@ -59,6 +60,7 @@ export function render(ctx) {
     </div>
 
     <div>
+      ${z.ok ? projectSummary(p, z) : ''}
       <h3 class="h3">Sonuçlar</h3>
       ${r.parcelArea ? `<div class="stats">
         <div class="stat"><span>Parsel alanı</span><b>${fmt(r.parcelArea)} m²</b><small>Geometriden</small></div>
@@ -92,6 +94,10 @@ export function render(ctx) {
 }
 
 export function mount(ctx, el) {
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-applymix]');
+    if (b) ctx.store.update((d) => { d.design.typicalMix = b.dataset.applymix.split(','); d.design.selectedAlt = null; }, { label: 'önerilen karışım' });
+  });
   el.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.ovr !== undefined) {
@@ -121,4 +127,44 @@ export function draw(ctx, v) {
   const r = z.results;
   const b = drawSite(v, { points: p.parcel.points, roles: r.roles, edgeSetbacks: r.edgeSetbacks, buildablePolygons: r.buildablePolygons, footprint: r.footprint ? r.footprint.world : null });
   return { bounds: b, title: 'Vaziyet planı – parsel, yaklaşma sınırı ve bina oturumu', fitKey: 'imar:' + JSON.stringify(p.parcel.points) };
+}
+
+/** İmar girildiği anda görünen proje özeti: arsa, emsal, çekmeler, kat, toplam daire ve tipleri */
+function projectSummary(p, z) {
+  const r = z.results;
+  const fmtSb = (k) => (p.zoning[k] && p.zoning[k].v !== null && p.zoning[k].v !== undefined ? fmt(p.zoning[k].v) : '—');
+  let units = '—', types = '', extra = '', sugg = '';
+  if (p.buildingType === 'villa') {
+    const V = computeVillas(p);
+    if (V && V.site.ok) { units = `${V.site.villas.length} villa`; types = `${V.site.floors} katlı, villa başına ${fmt(V.site.Wv * V.site.Dv * V.site.floors, 0)} m²`; }
+  } else {
+    const plan = computePlan(p);
+    const alt = plan.ok ? selectedAlternative(p) : null;
+    if (alt) {
+      const t = alt.totals;
+      const off = p.buildingType === 'ticari';
+      units = `${t.units} ${off ? 'ofis' : 'daire'}${t.shops ? ' + ' + t.shops + ' dükkan' : ''}`;
+      types = Object.entries(t.byType).map(([k, n]) => `${n} × ${esc(k)}`).join(', ');
+      extra = `Normal katta ${alt.floors.find((f, i) => i > 0 && !f.commercial)?.units.length || alt.floors[0].units.length} ${off ? 'ofis' : 'daire'} · ${esc(alt.label)}`;
+      // En verimli karışım önerisi
+      if (!off && plan.core && r.footprint) {
+        const avail = r.footprint.width * r.footprint.depth - plan.core.width * plan.core.depth - plan.core.width * plan.core.hallDepth;
+        const best = suggestMixes(avail, rulesFor(p), { frontage: 2 * (r.footprint.width + r.footprint.depth) - plan.core.width, limit: 1 })[0];
+        const cur = (p.design.typicalMix || []).slice().sort().join(',');
+        if (best && best.mix.slice().sort().join(',') !== cur) sugg = `<div class="sugg-line">Önerilen en verimli normal kat: <b>${esc(mixLabel(best.mix))}</b> (%${fmt(best.fill * 100, 0)} doluluk) <button class="btn btn-xs btn-primary" data-applymix="${esc(best.mix.join(','))}">Uygula</button></div>`;
+      }
+    } else if (plan.errors && plan.errors.length) units = '<span class="bad-t">Yerleşim yok</span>';
+  }
+  return `<div class="summary-card">
+    <div class="sc-grid">
+      <div><span>Arsa alanı</span><b>${fmt(r.parcelArea)} m²</b></div>
+      <div><span>Emsal alanı</span><b>${fmt(r.totalEmsalArea, 0)} m²</b><small>KAKS ${p.zoning.kaks && p.zoning.kaks.v != null ? fmt(p.zoning.kaks.v, 2) : '—'}</small></div>
+      <div><span>Çekmeler (ön/yan/arka)</span><b>${fmtSb('front')} / ${fmtSb('side')} / ${fmtSb('rear')} m</b></div>
+      <div><span>Kat sayısı</span><b>${r.floors}${r.basementCount ? ' + ' + r.basementCount + ' bodrum' : ''}</b></div>
+      <div><span>Taban alanı</span><b>${fmt(r.footprintArea || r.maxFootprint, 0)} m²</b><small>TAKS ${p.zoning.taks && p.zoning.taks.v != null ? fmt(p.zoning.taks.v, 2) : '—'}</small></div>
+      <div class="hl"><span>Toplam</span><b>${units}</b><small>${types}</small></div>
+    </div>
+    ${extra ? `<div class="muted">${extra} – değiştirmek için <a href="#/kurgu">Yapı kurgusu</a></div>` : ''}
+    ${sugg}
+  </div>`;
 }

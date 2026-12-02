@@ -375,3 +375,15 @@ body[data-view="imar"] .cols { grid-template-columns: 1fr; }
 body.has-bottom .wa-fab { bottom: 86px; }
 .btn-wa, .hero .btn-wa { background: #25d366; border-color: #25d366; color: #fff; }
 @media print { .wa-fab { display: none !important; } }
+.hit-wall { cursor: col-resize; }
+.hit-wall:hover line { stroke-width: 4; }
+.summary-card { background: linear-gradient(135deg, var(--navy-900), var(--navy-700)); color: #fff; border-radius: 12px; padding: 14px 16px; margin: 6px 0 14px; box-shadow: var(--shadow); }
+.sc-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 14px; }
+.sc-grid span { display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: #aeb9cc; }
+.sc-grid b { font-size: 16px; }
+.sc-grid small { display: block; color: var(--gold); font-size: 11px; }
+.sc-grid .hl b { color: var(--gold); font-size: 18px; }
+.summary-card .muted { color: #c3cbd8; margin-top: 8px; font-size: 12px; }
+.summary-card .muted a { color: var(--gold); }
+.sugg-line { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(255,255,255,.15); font-size: 13px; }
+@media (max-width: 520px) { .sc-grid { grid-template-columns: 1fr 1fr; } }

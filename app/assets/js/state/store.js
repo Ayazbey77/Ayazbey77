@@ -89,6 +89,12 @@ export function sanitizeProject(p) {
   p.design.groundMix = mix(p.design.groundMix);
   if (p.design.selectedAlt && !ID_RE.test(String(p.design.selectedAlt))) p.design.selectedAlt = null;
   if (!['konut', 'ticari'].includes(p.design.groundUse)) p.design.groundUse = 'konut';
+  if (p.design.walls && typeof p.design.walls === 'object') {
+    for (const k of Object.keys(p.design.walls)) {
+      const list = Array.isArray(p.design.walls[k]) ? p.design.walls[k] : [];
+      p.design.walls[k] = list.filter((e) => e && ID_RE.test(String(e.a)) && ID_RE.test(String(e.b)) && (e.axis === 'x' || e.axis === 'y') && Number.isFinite(Number(e.pos))).map((e) => ({ a: e.a, b: e.b, axis: e.axis, pos: Number(e.pos) })).slice(0, 50);
+    }
+  }
   if (p.design.facade && typeof p.design.facade === 'object') {
     const f = p.design.facade;
     for (const k of ['wall', 'accent', 'frame']) if (f[k] !== undefined && !COLOR_RE.test(f[k])) delete f[k];

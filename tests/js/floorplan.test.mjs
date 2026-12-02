@@ -105,3 +105,16 @@ test('Aynı tip daireler dengeli dağıtılır (büyük oturumda bile)', () => {
   const u = r.alternatives[0].floors[1].units;
   assert.ok(Math.abs(u[0].gross - u[1].gross) / u[0].gross < 0.05, `${u[0].gross} vs ${u[1].gross}`);
 });
+
+test('Bina girişi gerçekçi: 2 m koridor (+ çekirdek önü hol), tüm kolon değil', () => {
+  for (const gu of ['konut', 'ticari']) {
+    const r = planBuilding({ W: 19, D: 15.78, floors: 4, groundUse: gu, shopCount: 2, typicalMix: ['2+1', '2+1'], zoning: Z }, R);
+    for (const a of r.alternatives) {
+      const ent = a.floors[0].circulation.find((c) => c.kind === 'entrance');
+      if (!ent) continue;
+      const w = Math.min(ent.rect[2] - ent.rect[0], ent.rect[3] - ent.rect[1]);
+      assert.ok(w <= R.get('core.entranceWidth') + 1e-6 || ent.rect[3] - ent.rect[1] <= 1.6, `${gu} ${a.id} giriş genişliği ${w}`);
+      checkNoOverlap(a.floors[0]);
+    }
+  }
+});

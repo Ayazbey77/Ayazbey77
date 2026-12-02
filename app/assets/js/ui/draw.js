@@ -361,14 +361,15 @@ export function drawRooms(v, unitRooms, o = {}) {
 
 function furnitureGlyph(v, L, it, { selected, conflict, editable }) {
   const b = it.body;
-  const stroke = conflict ? RED : selected ? ACCENT : '#6b7a93';
+  const stroke = conflict ? RED : selected ? ACCENT : '#2b3a55';
+  const FILL = { bed2: '#f3efe6', bed1: '#f3efe6', sofa: '#dfe6f0', armchair: '#dfe6f0', wardrobe: '#efe7da', wardrobeS: '#efe7da', coat: '#efe7da', dresser: '#efe7da', night: '#efe7da', shoe: '#efe7da', tv: '#e9ebef', counter: '#e8ebef', sink: '#e8ebef', hob: '#e8ebef', dishw: '#e8ebef', fridge: '#f7f8fa', desk: '#efe7da', ctable: '#efe7da', dining6: '#efe7da', dining4: '#efe7da', chair: '#d9cbb3', bchair: '#d9cbb3', btable: '#efe7da', shower: '#eef5f9', wc: '#ffffff', basin: '#ffffff', basinS: '#ffffff', washer: '#ffffff' };
   const g = v.el(L, 'g', { 'data-furn': it.id, class: editable && !it.deco ? 'hit-furn' : '' });
-  v.rect(g, b, { fill: conflict ? 'rgba(192,57,43,.12)' : '#ffffff', stroke, 'stroke-width': selected ? 2.4 : 0.9, rx: 0.04 });
+  v.rect(g, b, { fill: conflict ? 'rgba(192,57,43,.15)' : FILL[it.key] || '#ffffff', stroke, 'stroke-width': selected ? 2.6 : 1.15, rx: 0.03 });
   const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = b[2] - b[0], d = b[3] - b[1];
   const r = ((it.rot % 360) + 360) % 360;
   // "arka" (duvar) tarafı: rot 0 → y0, 180 → y1, 270 → x0, 90 → x1
   const back = (k) => (r === 0 ? [b[0], b[1], b[2], b[1] + k] : r === 180 ? [b[0], b[3] - k, b[2], b[3]] : r === 270 ? [b[0], b[1], b[0] + k, b[3]] : [b[2] - k, b[1], b[2], b[3]]);
-  const st = { fill: 'none', stroke, 'stroke-width': 0.7 };
+  const st = { fill: 'none', stroke, 'stroke-width': 0.85 };
   switch (it.key) {
     case 'bed2': case 'bed1': {
       const p = back(0.32);
@@ -377,9 +378,19 @@ function furnitureGlyph(v, L, it, { selected, conflict, editable }) {
       else for (let i = 0; i < n; i++) { const ph = d / n; v.rect(g, [p[0] + 0.05, p[1] + i * ph + 0.06, p[2] - 0.05, p[1] + (i + 1) * ph - 0.06], { ...st, rx: 0.05 }); }
       const fold = r === 0 ? [[b[0], b[1] + d * 0.55], [b[2], b[1] + d * 0.55]] : r === 180 ? [[b[0], b[3] - d * 0.55], [b[2], b[3] - d * 0.55]] : r === 270 ? [[b[0] + w * 0.55, b[1]], [b[0] + w * 0.55, b[3]]] : [[b[2] - w * 0.55, b[1]], [b[2] - w * 0.55, b[3]]];
       v.line(g, fold[0], fold[1], st);
+      v.rect(g, back(0.06), { ...st, fill: '#8f7a5c', 'stroke-width': 1.1 }); // başlık
       break;
     }
-    case 'sofa': case 'armchair': v.rect(g, back(0.22), st); break;
+    case 'sofa': case 'armchair': {
+      v.rect(g, back(0.22), { ...st, fill: '#c9d3e1' });
+      const arm = 0.18;
+      if (r === 0 || r === 180) { v.rect(g, [b[0], b[1], b[0] + arm, b[3]], { ...st, fill: '#c9d3e1' }); v.rect(g, [b[2] - arm, b[1], b[2], b[3]], { ...st, fill: '#c9d3e1' }); }
+      else { v.rect(g, [b[0], b[1], b[2], b[1] + arm], { ...st, fill: '#c9d3e1' }); v.rect(g, [b[0], b[3] - arm, b[2], b[3]], { ...st, fill: '#c9d3e1' }); }
+      break;
+    }
+    case 'counter': v.line(g, ...(r === 0 ? [[b[0], b[3] - 0.04], [b[2], b[3] - 0.04]] : r === 180 ? [[b[0], b[1] + 0.04], [b[2], b[1] + 0.04]] : r === 270 ? [[b[2] - 0.04, b[1]], [b[2] - 0.04, b[3]]] : [[b[0] + 0.04, b[1]], [b[0] + 0.04, b[3]]]), st); break;
+    case 'desk': case 'ctable': case 'btable': v.rect(g, [b[0] + 0.05, b[1] + 0.05, b[2] - 0.05, b[3] - 0.05], { ...st, 'stroke-dasharray': '2 2' }); break;
+    case 'chair': case 'bchair': v.rect(g, back(0.08), { ...st, fill: '#b9a685' }); break;
     case 'sink': v.el(g, 'ellipse', { cx: cx, cy: -cy, rx: Math.min(w, d) * 0.3, ry: Math.min(w, d) * 0.24, ...st, 'vector-effect': 'non-scaling-stroke' }); break;
     case 'hob': for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) v.circle(g, [cx + dx * w * 0.22, cy + dy * d * 0.22], Math.min(w, d) * 0.12, { ...st, 'vector-effect': 'non-scaling-stroke' }); break;
     case 'wc': v.el(g, 'ellipse', { cx: cx, cy: -cy, rx: w * 0.42, ry: d * 0.34, ...st, 'vector-effect': 'non-scaling-stroke' }); v.rect(g, back(0.16), st); break;
