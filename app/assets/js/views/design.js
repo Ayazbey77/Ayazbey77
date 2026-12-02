@@ -1,0 +1,144 @@
+import { esc, fmt, toast } from '../ui/dom.js';
+import { computeZoning, computePlan, selectedAlternative, rulesFor } from '../engine.js';
+import { drawFloor } from '../ui/draw.js';
+import { sectionHead, notesHtml } from './common.js';
+import { suggestMixes, mixLabel } from '../core/advisor.js';
+import { STRATEGY_LABEL } from '../core/floorplan.js';
+
+export const stageTitle = 'Kat planı';
+const TYPES = ['1+0', '1+1', '2+1', '3+1', '4+1', '5+1'];
+const PRESETS = [['2+1', '2+1'], ['1+1', '3+1'], ['1+1', '1+1', '2+1'], ['4+1'], ['2+1', '2+1', '2+1', '2+1'], ['1+1', '2+1', '2+1']];
+
+function mixEditor(id, mix) {
+  return `<div class="mix" data-mix="${id}">
+    <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${t.replace('+', '')}">${t}<button class="x" data-mixdel="${id}:${i}" aria-label="${t} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
+    <div class="mix-add">${TYPES.map((t) => `<button class="btn btn-xs" data-mixadd="${id}:${t}">+ ${t}</button>`).join('')}</div>
+  </div>`;
+}
+
+export function render(ctx) {
+  const p = ctx.p;
+  const z = computeZoning(p);
+  if (!z.ok || !z.results.footprint) return `${sectionHead('Yapı kurgusu')}<div class="empty">Önce <a href="#/imar">imar hesabını</a> tamamlayın (geçerli bir bina oturumu gereklidir).</div>${notesHtml(z.notes.filter((n) => n.level === 'error'))}`;
+  const r = z.results;
+  const rules = rulesFor(p);
+  const plan = computePlan(p);
+  const alt = selectedAlternative(p);
+  const core = plan.core;
+  const avail = core ? r.footprint.width * r.footprint.depth - core.width * core.depth - core.width * core.hallDepth : 0;
+  const sugg = core ? suggestMixes(avail, rules, { frontage: 2 * (r.footprint.width + r.footprint.depth) - core.width }) : [];
+  const floorIdx = Math.min(Number(ctx.route.params.kat || (r.floors > 1 ? 1 : 0)), r.floors - 1);
+  return `
+  ${sectionHead('Yapı kurgusu', 'Yapı türünü, zemin kat kullanımını ve normal kat daire dağılımını seçin. Sistem kurguyu oluşturmadan önce değerlendirir, sığmayan veya verimsiz seçimlerde gerekçeli uyarı ve öneri sunar.')}
+  <div class="seg">
+    <button class="seg-b active" disabled>Apartman / konut</button>
+    <button class="seg-b" disabled title="Aşama 3'te geliştirilecek">Villa <small>Aşama 3</small></button>
+    <button class="seg-b" disabled title="Aşama 3'te geliştirilecek">Ticari yapı <small>Aşama 3</small></button>
+  </div>
+  <div class="info-band">Bina oturumu <b>${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m</b> · ${r.floors} kat${r.basementCount ? ' + ' + r.basementCount + ' bodrum' : ''} · çekirdek ${core ? `${fmt(core.width)} × ${fmt(core.depth)} m (${core.elevator ? 'merdiven + asansör' : 'merdiven'}${core.secondStair ? ' + 2. merdiven' : ''})` : '—'} · daireler için kullanılabilir ≈ <b>${fmt(avail, 0)} m²</b>/kat</div>
+
+  <div class="grid2">
+    <div class="field"><label>Zemin kat kullanımı</label><div class="field-row"><select data-d="groundUse"><option value="konut" ${p.design.groundUse === 'konut' ? 'selected' : ''}>Konut</option><option value="ticari" ${p.design.groundUse === 'ticari' ? 'selected' : ''}>Ticari (dükkan) + konut girişi</option></select></div></div>
+    ${p.design.groundUse === 'ticari' ? `<div class="field"><label>Dükkan sayısı</label><div class="field-row"><input type="number" min="1" max="12" step="1" data-d="shopCount" value="${esc(p.design.shopCount)}"></div><div class="hint">Asgari dükkan cephesi ${fmt(rules.get('shop.minWidth'))} m (parametre).</div></div>` : '<div></div>'}
+  </div>
+
+  <h3 class="h3">Normal kat daire dağılımı</h3>
+  ${mixEditor('typicalMix', p.design.typicalMix)}
+  <div class="presets"><span class="muted">Hızlı seçim:</span> ${PRESETS.map((m) => `<button class="btn btn-xs btn-ghost" data-preset="${m.join(',')}">${mixLabel(m)}</button>`).join('')}</div>
+  ${p.design.groundUse === 'konut' ? `<label class="chk"><input type="checkbox" id="groundDiff" ${p.design.groundMix ? 'checked' : ''}> Zemin katta farklı daire dağılımı</label>${p.design.groundMix ? mixEditor('groundMix', p.design.groundMix) : ''}` : ''}
+
+  ${sugg.length ? `<div class="box advisor"><b>Akıllı denge önerileri</b> <span class="muted">– kullanılabilir alana en iyi uyan karışımlar (doluluk = hedef alan toplamı / kullanılabilir alan)</span>
+    <div class="sugg">${sugg.map((s) => `<button class="sugg-b" data-preset="${s.mix.join(',')}"><b>${mixLabel(s.mix)}</b><small>%${fmt(s.fill * 100, 0)} doluluk${s.facadeOk ? '' : ' · cephe yetersiz olabilir'}</small></button>`).join('')}</div></div>` : ''}
+
+  ${plan.warnings && plan.warnings.length ? notesHtml(plan.warnings.map((t) => ({ level: 'warn', text: t }))) : ''}
+  ${plan.errors && plan.errors.length ? notesHtml(plan.errors.map((t) => ({ level: 'error', text: t }))) : ''}
+
+  ${plan.ok ? `<h3 class="h3">Yerleşim alternatifleri <span class="muted">(${plan.alternatives.length} geçerli)</span></h3>
+  <div class="alts-grid">${plan.alternatives.map((a, i) => altCard(a, alt && alt.id === a.id, i)).join('')}</div>
+  ${plan.rejected && plan.rejected.length ? `<details class="box"><summary>Elenen alternatifler (${plan.rejected.length})</summary><ul>${plan.rejected.map((x) => `<li><b>${esc(x.label)}</b>: ${x.reasons.map(esc).join(' ')}</li>`).join('')}</ul></details>` : ''}
+  ${compareTable(plan.alternatives)}
+  <h3 class="h3">Kat seçimi</h3>
+  <div class="tabs">${alt.floors.map((f, i) => `<button class="tab ${i === floorIdx ? 'active' : ''}" data-floor="${i}">${esc(f.name)}${f.commercial ? ' (ticari)' : ''}</button>`).join('')}</div>
+  ${floorTable(alt.floors[floorIdx])}
+  <div class="row-end"><a class="btn btn-primary" href="#/sonuc">Sonuç ekranına geç →</a></div>` : ''}`;
+}
+
+function bar(v) { return `<span class="mbar"><span style="width:${Math.max(0, Math.min(100, v))}%"></span></span>`; }
+
+function altCard(a, selected, i) {
+  const typ = a.floors.find((f) => !f.commercial) || a.floors[0];
+  return `<article class="alt ${selected ? 'selected' : ''}" data-alt="${a.id}" tabindex="0">
+    <div class="alt-head"><span class="alt-rank">${i + 1}</span><b>${esc(a.label)}</b><span class="score">${fmt(a.score, 0)}<small>/100</small></span></div>
+    <div class="alt-sub">
+      <div>Alan verimliliği ${bar(a.sub.eff)}</div>
+      <div>Hedef alana uyum ${bar(a.sub.fit)}</div>
+      <div>Cephe kullanımı ${bar(a.sub.facade)}</div>
+      <div>Oda ergonomisi (biçim) ${bar(a.sub.shape)}</div>
+    </div>
+    <div class="alt-meta">${typ.units.map((u) => `<span class="mini t-${u.type.replace('+', '')}">${esc(u.type)} · ${fmt(u.gross, 0)} m²</span>`).join('')}</div>
+    <div class="muted">Kat verimi %${fmt(typ.eff * 100, 1)} · ${a.unitCount} daire${a.shopCount ? ' · ' + a.shopCount + ' dükkan' : ''}${a.warnings.length ? ` · <span class="warn-t">${a.warnings.length} uyarı</span>` : ''}</div>
+  </article>`;
+}
+
+function compareTable(alts) {
+  if (alts.length < 2) return '';
+  const rows = [
+    ['Puan', (a) => fmt(a.score, 1)],
+    ['Toplam daire / dükkan', (a) => `${a.unitCount} / ${a.shopCount}`],
+    ['Daire brüt toplamı', (a) => fmt(a.totals.unitGross, 0) + ' m²'],
+    ['Daire net toplamı (≈)', (a) => fmt(a.totals.unitNet, 0) + ' m²'],
+    ['Ortak alan toplamı', (a) => fmt(a.totals.common, 0) + ' m²'],
+    ['Bina verimliliği', (a) => '%' + fmt(a.totals.efficiency * 100, 1)],
+    ['Uyarı sayısı', (a) => a.warnings.length],
+  ];
+  return `<details class="box"><summary>Alternatifleri karşılaştır</summary><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th></th>${alts.map((a) => `<th>${esc(a.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([k, f]) => `<tr><th>${k}</th>${alts.map((a) => `<td>${f(a)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+
+export function floorTable(f) {
+  if (!f) return '';
+  return `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>No</th><th>Tip</th><th>Brüt (m²)</th><th>Net ≈ (m²)</th><th>Ortak alan payı</th><th>Cephe (m)</th><th>Durum</th></tr></thead><tbody>
+  ${f.units.map((u) => `<tr><td>${esc(u.no)}</td><td>${esc(u.commercial ? 'Dükkan' : u.type)}</td><td>${fmt(u.gross)}</td><td>${fmt(u.net)}</td><td>${fmt(u.commonShare)}</td><td>${fmt(u.facade.total)}</td><td>${u.commercial ? '' : u.status === 'ok' ? '<span class="ok-t">Uygun</span>' : u.status === 'small' ? '<span class="bad-t">Küçük</span>' : '<span class="warn-t">Büyük</span>'}</td></tr>`).join('')}
+  <tr class="sum"><td colspan="2">Kat toplamı</td><td>${fmt(f.unitSum)}</td><td>${fmt(f.units.reduce((s, u) => s + u.net, 0))}</td><td>${fmt(f.commonArea)}</td><td colspan="2">Kat alanı ${fmt(f.floorArea)} m² · verim %${fmt(f.eff * 100, 1)}</td></tr>
+  </tbody></table></div>${f.warnings.length ? notesHtml(f.warnings.map((t) => ({ level: 'warn', text: t }))) : ''}`;
+}
+
+export function mount(ctx, el) {
+  el.addEventListener('click', (e) => {
+    const t = e.target.closest('button,[data-alt]');
+    if (!t) return;
+    if (t.dataset.mixadd) {
+      const [id, type] = t.dataset.mixadd.split(':');
+      ctx.store.update((d) => { const m = d.design[id] || []; if (m.length >= 8) { toast('Bir katta en fazla 8 daire planlanabilir.', 'warn'); return; } m.push(type); d.design[id] = m; d.design.selectedAlt = null; }, { label: 'daire ekle' });
+    }
+    if (t.dataset.mixdel) {
+      const [id, i] = t.dataset.mixdel.split(':');
+      ctx.store.update((d) => { d.design[id].splice(+i, 1); d.design.selectedAlt = null; }, { label: 'daire sil' });
+    }
+    if (t.dataset.preset) ctx.store.update((d) => { d.design.typicalMix = t.dataset.preset.split(','); d.design.selectedAlt = null; }, { label: 'karışım' });
+    if (t.dataset.alt) ctx.store.update((d) => { d.design.selectedAlt = t.dataset.alt; }, { label: 'alternatif' });
+    if (t.dataset.floor !== undefined) ctx.go('kurgu', { kat: t.dataset.floor });
+  });
+  el.addEventListener('change', (e) => {
+    const t = e.target;
+    if (t.dataset.d) ctx.store.update((d) => { d.design[t.dataset.d] = t.type === 'number' ? Math.max(1, Math.min(12, Number(t.value) || 1)) : t.value; d.design.selectedAlt = null; }, { label: 'kurgu' });
+    if (t.id === 'groundDiff') ctx.store.update((d) => { d.design.groundMix = t.checked ? d.design.typicalMix.slice() : null; }, { label: 'zemin karışım' });
+  });
+  el.addEventListener('keydown', (e) => { const a = e.target.closest('[data-alt]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); a.click(); } });
+}
+
+export function draw(ctx, v) {
+  const p = ctx.p;
+  const alt = selectedAlternative(p);
+  if (!alt) { v.clear(); return { bounds: { minX: 0, minY: 0, maxX: 20, maxY: 15 }, title: 'Kat planı' }; }
+  const z = computeZoning(p).results;
+  const idx = Math.min(Number(ctx.route.params.kat || (z.floors > 1 ? 1 : 0)), alt.floors.length - 1);
+  const f = alt.floors[idx];
+  const res = drawFloor(v, f, alt.core, { selectedUnit: ctx.ui.selectedUnit });
+  return { bounds: res.bounds, title: `${f.name} – ${STRATEGY_LABEL[alt.id]} (${res.doors} kapı, ${res.windows} pencere)`, fitKey: `floor:${f.W}x${f.D}` };
+}
+
+export function onClick(ctx, e) {
+  const u = e.target.closest && e.target.closest('[data-unit]');
+  ctx.ui.selectedUnit = u ? u.dataset.unit : null;
+  ctx.redraw();
+}

@@ -33,6 +33,7 @@ test('İmar durumu metninden alanlar çıkarılır ve teyitsiz işaretlenir', ()
   assert.equal(f.side.value, 3);
   assert.equal(f.rear.value, 3);
   assert.equal(f.nizam.value, 'ayrik');
+  assert.equal(f.pafta.value, 'F22D-14B');
   assert.equal(f.taks.status, 'unverified');
   assert.equal(r.coordinates.length, 4);
   assert.ok(r.planNotes.length >= 3);

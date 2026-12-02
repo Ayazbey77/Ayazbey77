@@ -219,7 +219,9 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
       if (cx < 1e-6 && bl.length) continue;
       if (cx > 1e-6 && cx < 3 && bl.length) continue;
       if (W - cx - cw < 3 && br.length) continue;
-      if ((cx > 3 && !bl.length && corePos === 'center')) { /* sol arka boş kalır – yine de değerlendir */ }
+      // Çekirdeğin bir yanındaki arka bölge daireye atanmadan boş kalamaz
+      if (cx > 0.5 && !bl.length) continue;
+      if (W - cx - cw > 0.5 && !br.length) continue;
       for (const yc of ycCands) {
         const y2 = yc + cwid; // arka sıra başlangıcı
         const ye = y2 + cd;
@@ -242,14 +244,11 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
         }
         put(leftBack); put(rightBack);
         // Koridor: uçlardaki ölü alanı köşe dairelere ver
-        const doorX = [];
-        Object.values(units).forEach((ps) => ps.forEach((r) => { if (Math.abs(r[3] - yc) < 1e-6 || Math.abs(r[1] - y2) < 1e-6) doorX.push(r[0], r[2]); }));
-        let c0 = Math.min(cx, ...doorX.map(() => Infinity));
         // Koridor, ilk/son dairede en az kapı genişliği kadar temas sağlayacak şekilde kırpılır
         const rowUnits = Object.entries(units).filter(([, ps]) => ps.some((r) => Math.abs(r[3] - yc) < 1e-6 || Math.abs(r[1] - y2) < 1e-6));
         const starts = rowUnits.map(([, ps]) => Math.min(...ps.filter((r) => Math.abs(r[3] - yc) < 1e-6 || Math.abs(r[1] - y2) < 1e-6).map((r) => r[2])));
         const ends = rowUnits.map(([, ps]) => Math.max(...ps.filter((r) => Math.abs(r[3] - yc) < 1e-6 || Math.abs(r[1] - y2) < 1e-6).map((r) => r[0])));
-        c0 = Math.min(cx, Math.max(0, Math.min(...starts) - 1.6));
+        let c0 = Math.min(cx, Math.max(0, Math.min(...starts) - 1.6));
         let c1 = Math.max(cx + cw, Math.min(W, Math.max(...ends) + 1.6));
         if (c0 < 1.2) c0 = 0;
         if (W - c1 < 1.2) c1 = W;
@@ -304,7 +303,9 @@ function buildCandidate({ W, D, core, rules, units, tmap, circulation, coreOrigi
   // Puanlama (0–100 alt puanlar)
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const sEff = clamp01((eff - 0.65) / (0.88 - 0.65));
-  const sFit = list.reduce((s, u) => s + clamp01(1 - Math.abs(u.gross - u.target) / (u.target * 0.4)), 0) / list.length;
+  // Hedef alana uyum: göreli sapmaların karesel ortalaması (RMS) – dengeli dağılımı ödüllendirir
+  const rms = Math.sqrt(list.reduce((s, u) => s + ((u.gross - u.target) / u.target) ** 2, 0) / list.length);
+  const sFit = clamp01(1 - rms / 0.4);
   const sFac = list.reduce((s, u) => s + clamp01(u.facade.total / u.spec.minFacade), 0) / list.length;
   const maxDepth = rules.get('unit.maxDepthNoLight');
   const sShape = list.reduce((s, u) => {
@@ -315,7 +316,9 @@ function buildCandidate({ W, D, core, rules, units, tmap, circulation, coreOrigi
     if (u.pieces.length > 3) v *= 0.85; // çok parçalı (girintili) daire
     return s + v;
   }, 0) / list.length;
-  const hardPenalty = list.some((u) => u.gross < u.spec.minGross || u.gross > u.spec.maxGross) ? 0.6 : 1;
+  // Tip aralığı dışına taşma: aşım oranıyla orantılı ceza
+  const excess = list.reduce((s, u) => s + (u.gross < u.spec.minGross ? (u.spec.minGross - u.gross) / u.spec.minGross : u.gross > u.spec.maxGross ? (u.gross - u.spec.maxGross) / u.spec.maxGross : 0), 0) / list.length;
+  const hardPenalty = Math.max(0.3, 1 - 2 * excess);
   const score = (0.3 * sEff + 0.3 * sFit + 0.2 * sFac + 0.2 * sShape) * 100 * hardPenalty;
   return { W, D, units: list, circulation, coreParts: coreParts0, coreRect: [coreOrigin[0], coreOrigin[1], coreOrigin[0] + core.width, coreOrigin[1] + core.depth], coreArea, circArea, unitSum, leftover, eff, floorArea, score, sub: { eff: sEff * 100, fit: sFit * 100, facade: sFac * 100, shape: sShape * 100 }, meta };
 }

@@ -92,3 +92,16 @@ test('Daire poligonu alanı parça toplamına eşit', () => {
   const r = planBuilding({ W: 18, D: 14, floors: 2, groundUse: 'konut', typicalMix: ['2+1', '2+1'], zoning: Z }, R);
   for (const u of r.alternatives[0].floors[1].units) assert.ok(Math.abs(G.area(u.polygon) - u.gross) < 1e-6);
 });
+
+test('Hiçbir alternatifte daireye atanmamış boş alan kalmaz', () => {
+  for (const [W, D, mix] of [[19, 15.78, ['2+1', '2+1']], [24, 16, ['2+1', '2+1', '1+1', '1+1']], [30, 16, ['1+1', '1+1', '2+1', '2+1', '1+0', '1+0']], [20, 15, ['1+1', '2+1', '2+1']]]) {
+    const r = planBuilding({ W, D, floors: 3, groundUse: 'konut', typicalMix: mix, zoning: Z }, R);
+    for (const a of r.alternatives) for (const f of a.floors) assert.ok(Math.abs(f.leftover || 0) < 0.5, `${a.id} ${W}x${D} boş alan ${f.leftover}`);
+  }
+});
+
+test('Aynı tip daireler dengeli dağıtılır (büyük oturumda bile)', () => {
+  const r = planBuilding({ W: 19, D: 15.78, floors: 3, groundUse: 'konut', typicalMix: ['2+1', '2+1'], zoning: Z }, R);
+  const u = r.alternatives[0].floors[1].units;
+  assert.ok(Math.abs(u[0].gross - u[1].gross) / u[0].gross < 0.05, `${u[0].gross} vs ${u[1].gross}`);
+});

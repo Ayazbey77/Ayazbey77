@@ -47,7 +47,7 @@ export const FIELD_DEFS = [
   { key: 'il', label: 'İl', kind: 'text', patterns: [/(?:^|\n|\s)İL(?:İ)?\s*[:\-]\s*([A-ZÇĞİÖŞÜ]{3,}(?: (?!İLÇE|MAH|ADA|PARSEL|PAFTA|KÖY)[A-ZÇĞİÖŞÜ]+)?)/] },
   { key: 'ilce', label: 'İlçe', kind: 'text', patterns: [/İLÇE(?:Sİ)?\s*[:\-]\s*([A-ZÇĞİÖŞÜ]{3,}(?: (?!MAH|ADA|PARSEL|PAFTA|KÖY|İL\b)[A-ZÇĞİÖŞÜ]+)?)/] },
   { key: 'mahalle', label: 'Mahalle / Köy', kind: 'text', patterns: [/(?:MAHALLE(?:Sİ)?|MAH\.|KÖY(?:Ü)?)\s*[:\-]\s*([A-ZÇĞİÖŞÜ0-9 .]{3,40}?)(?=\s{2,}|\n|\s+(?:ADA|PAFTA|PARSEL|İLÇE)|$)/] },
-  { key: 'pafta', label: 'Pafta', kind: 'text', patterns: [/PAFTA(?:\s*NO)?\s*[:\-]?\s*([A-Z0-9\-./]{2,20})/] },
+  { key: 'pafta', label: 'Pafta', kind: 'code', patterns: [/PAFTA(?:\s*NO)?\s*[:\-]?\s*([A-Z0-9\-./]{2,20})/] },
   { key: 'ada', label: 'Ada', kind: 'int', range: [1, 1000000], patterns: [/\bADA(?:\s*NO)?\s*[:\-]?\s*(\d{1,7})\b/] },
   { key: 'parsel', label: 'Parsel', kind: 'int', range: [1, 1000000], patterns: [/\bPARSEL(?:\s*NO)?\s*[:\-]?\s*(\d{1,6})\b/] },
   { key: 'parcelArea', label: 'Parsel alanı (m²)', kind: 'area', range: [10, 10000000], patterns: [
@@ -118,6 +118,7 @@ export function parseZoningText(rawText, { method = 'pdf-text' } = {}) {
         const raw = m[1].trim();
         let value;
         if (def.kind === 'text') value = titleCaseTr(raw.replace(/\s+/g, ' ').trim());
+        else if (def.kind === 'code') value = raw.replace(/\s+/g, '').trim();
         else if (def.kind === 'enum') value = def.map[raw] || null;
         else value = parseTrNumber(raw, def.kind);
         if (value === null || value === undefined || value === '') continue;

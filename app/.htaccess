@@ -1,0 +1,40 @@
+# AYAZ STUDIO – /app klasörü (ana siteden bağımsız)
+Options -Indexes
+DirectoryIndex index.php
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # HTTPS'e yönlendir
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+  # İç klasörlere doğrudan erişimi engelle
+  RewriteRule ^(lib|config|sql|storage|tests)(/|$) - [F,L]
+</IfModule>
+
+# Gizli ve yapılandırma dosyaları
+<FilesMatch "(^\.|\.(sql|md|log|sqlite|ini|bak|sample\.php)$)">
+  Require all denied
+</FilesMatch>
+
+# Tesseract dil verisi: tarayıcı kendisi açar, sunucu gzip kodlaması bildirmemeli
+<FilesMatch "\.traineddata\.gz$">
+  <IfModule mod_mime.c>
+    RemoveEncoding .gz
+  </IfModule>
+  ForceType application/octet-stream
+</FilesMatch>
+
+<IfModule mod_mime.c>
+  AddType text/javascript .mjs
+  AddType application/wasm .wasm
+  AddType application/json .json
+</IfModule>
+
+<IfModule mod_headers.c>
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "same-origin"
+  <FilesMatch "\.(js|mjs|css|svg|png|jpg|gz)$">
+    Header set Cache-Control "public, max-age=604800"
+  </FilesMatch>
+</IfModule>

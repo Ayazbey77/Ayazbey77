@@ -1,0 +1,306 @@
+/**
+ * Teknik çizim üreticileri: parsel / vaziyet planı ve kat planı.
+ * Tüm ölçüler metre; çizimler hesaplanan geometrinin birebir karşılığıdır.
+ */
+import * as G from '../core/geometry.js';
+import { ROLE_LABEL } from '../core/zoning.js';
+import { fmt } from './dom.js';
+
+export const TYPE_COLOR = {
+  '1+0': '#e7edf8', '1+1': '#dce9f7', '2+1': '#d9efe5', '3+1': '#f5ecd6', '4+1': '#f4dfe2', '5+1': '#e7e0f4', 'dükkan': '#fbe6cf',
+};
+const NAVY = '#13233f', ACCENT = '#c8a25a', RED = '#c0392b';
+
+export function boundsOf(pts) { const b = G.bbox(pts); return { minX: b.minX, minY: b.minY, maxX: b.maxX, maxY: b.maxY }; }
+
+function grid(v, b, step) {
+  const L = v.layer('grid', 'Izgara');
+  const x0 = Math.floor((b.minX - 20) / step) * step, x1 = Math.ceil((b.maxX + 20) / step) * step;
+  const y0 = Math.floor((b.minY - 20) / step) * step, y1 = Math.ceil((b.maxY + 20) / step) * step;
+  for (let x = x0; x <= x1; x += step) v.line(L, [x, y0], [x, y1], { stroke: '#e3e8f0', 'stroke-width': x % (step * 5) === 0 ? 0.9 : 0.5 });
+  for (let y = y0; y <= y1; y += step) v.line(L, [x0, y], [x1, y], { stroke: '#e3e8f0', 'stroke-width': y % (step * 5) === 0 ? 0.9 : 0.5 });
+}
+
+function northArrow(v, b) {
+  const L = v.layer('kuzey', 'Kuzey oku');
+  const s = Math.max(1.5, Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.05);
+  const c = [b.maxX + s * 1.6, b.maxY - s];
+  v.poly(L, [[c[0], c[1] + s], [c[0] + s * 0.4, c[1] - s * 0.6], [c[0], c[1] - s * 0.3], [c[0] - s * 0.4, c[1] - s * 0.6]], { fill: NAVY, stroke: 'none' });
+  v.text(L, [c[0], c[1] + s * 1.45], 'K', { 'font-size': s * 0.6, fill: NAVY, 'font-weight': 700 });
+}
+
+/**
+ * Parsel / vaziyet planı
+ * opts: { points, roles, edgeSetbacks, buildablePolygons, footprint (world pts), frontEdges, highlightEdge, interactive, showGrid, angles }
+ */
+export function drawSite(v, o) {
+  v.clear();
+  const pts = o.points || [];
+  if (pts.length < 3) {
+    if (o.draft && o.draft.length) {
+      const b = boundsOf(o.draft.length > 1 ? o.draft : [[o.draft[0][0] - 10, o.draft[0][1] - 10], [o.draft[0][0] + 10, o.draft[0][1] + 10]]);
+      grid(v, { minX: -30, minY: -30, maxX: 60, maxY: 60 }, 1);
+      drawDraft(v, o.draft);
+      return { minX: Math.min(b.minX, -5), minY: Math.min(b.minY, -5), maxX: Math.max(b.maxX, 40), maxY: Math.max(b.maxY, 40) };
+    }
+    grid(v, { minX: -30, minY: -30, maxX: 60, maxY: 60 }, 1);
+    return { minX: -5, minY: -5, maxX: 40, maxY: 40 };
+  }
+  const b = boundsOf(pts);
+  const size = Math.max(b.maxX - b.minX, b.maxY - b.minY);
+  const fs = Math.max(0.35, size / 45);
+  if (o.showGrid !== false) grid(v, b, size > 200 ? 10 : 1);
+  const ccw = G.isCCW(pts);
+  const E = G.edges(pts);
+
+  // Parsel
+  const LP = v.layer('parsel', 'Parsel sınırı');
+  v.poly(LP, pts, { fill: '#f6f3ea', stroke: NAVY, 'stroke-width': 2.2, 'stroke-linejoin': 'round' });
+  // Kenarlar (tıklanabilir) + rol etiketi
+  E.forEach((e, i) => {
+    const role = o.roles ? o.roles[i] : null;
+    const isFront = role === 'front';
+    v.line(LP, e.a, e.b, { stroke: isFront ? ACCENT : NAVY, 'stroke-width': isFront ? 5 : 2.2, 'stroke-linecap': 'round', 'data-edge': i, class: o.interactive ? 'hit-edge' : '' });
+    if (o.interactive) v.line(LP, e.a, e.b, { stroke: 'transparent', 'stroke-width': 18, 'data-edge': i, class: 'hit-edge', 'data-ui': '1' });
+  });
+  // Çekme / yapı yaklaşma sınırı
+  if (o.buildablePolygons && o.buildablePolygons.length) {
+    const LC = v.layer('cekme', 'Yapı yaklaşma sınırı');
+    for (const bp of o.buildablePolygons) v.poly(LC, bp, { fill: 'rgba(192,57,43,0.05)', stroke: RED, 'stroke-width': 1.4, 'stroke-dasharray': '6 4' });
+  }
+  // Bina oturumu
+  if (o.footprint) {
+    const LO = v.layer('oturum', 'Bina oturumu');
+    v.poly(LO, o.footprint, { fill: 'rgba(19,35,63,0.82)', stroke: NAVY, 'stroke-width': 2 });
+    const c = G.centroid(o.footprint);
+    const fe = G.edges(o.footprint);
+    v.text(LO, c, 'BİNA OTURUMU', { 'font-size': fs * 0.9, fill: '#fff', 'font-weight': 700, 'letter-spacing': fs * 0.05 });
+    v.text(LO, [c[0], c[1] - fs * 1.3], `${fmt(fe[0].length)} × ${fmt(fe[1].length)} m`, { 'font-size': fs * 0.8, fill: '#e9d9b4' });
+    v.text(LO, [c[0], c[1] - fs * 2.4], `${fmt(G.area(o.footprint))} m²`, { 'font-size': fs * 0.8, fill: '#e9d9b4' });
+  }
+  // Ölçüler
+  const LD = v.layer('olcu', 'Ölçüler');
+  E.forEach((e, i) => {
+    const off = (ccw ? -1 : 1) * fs * 2.2;
+    v.dim(LD, e.a, e.b, off, `${fmt(e.length)} m`, fs * 0.85);
+  });
+  if (o.buildablePolygons && o.edgeSetbacks && o.roles) {
+    // Çekme mesafesi okları: her kenarın ortasından içeri
+    E.forEach((e, i) => {
+      const d = o.edgeSetbacks[i];
+      if (!(d > 0)) return;
+      const n = ccw ? G.leftNormal(e.dir) : G.mul(G.leftNormal(e.dir), -1);
+      const a = e.mid, bb = G.add(e.mid, G.mul(n, d));
+      v.line(LD, a, bb, { stroke: RED, 'stroke-width': 1, 'marker-end': '' });
+      const mid = G.add(e.mid, G.mul(n, d / 2));
+      v.text(LD, G.add(mid, G.mul(e.dir, fs * 0.9)), `${fmt(d, 2)}`, { 'font-size': fs * 0.75, fill: RED, 'font-weight': 600 });
+    });
+  }
+  // Köşe numaraları ve rol etiketleri
+  const LE = v.layer('etiket', 'Etiketler');
+  const angs = G.interiorAngles(pts);
+  const cen = G.centroid(pts);
+  pts.forEach((p, i) => {
+    v.circle(LE, p, fs * 0.42, { fill: '#fff', stroke: NAVY, 'stroke-width': 0.08 * fs, 'data-vertex': i, class: o.interactive ? 'hit-vertex' : '' });
+    const dir = G.norm(G.sub(p, cen));
+    v.text(LE, G.add(p, G.mul(dir, fs * 1.4)), `K${i + 1}`, { 'font-size': fs * 0.85, fill: NAVY, 'font-weight': 700 });
+    if (o.showAngles !== false) v.text(LE, G.add(p, G.mul(dir, -fs * 1.5)), `${fmt(angs[i], 1)}°`, { 'font-size': fs * 0.65, fill: '#6b7a93' });
+  });
+  if (o.roles) E.forEach((e, i) => {
+    const n = ccw ? G.leftNormal(e.dir) : G.mul(G.leftNormal(e.dir), -1);
+    const pos = G.add(e.mid, G.mul(n, fs * 1.2 + (o.edgeSetbacks ? 0 : 0)));
+    const ang = (Math.atan2(e.dir[1], e.dir[0]) * 180) / Math.PI;
+    const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
+    v.text(LE, G.add(pos, G.mul(e.dir, -Math.min(e.length * 0.3, fs * 4))), `${i + 1} · ${ROLE_LABEL[o.roles[i]] || ''}`, { 'font-size': fs * 0.7, fill: o.roles[i] === 'front' ? '#8a6a2a' : '#5b6b85', rotate: a2, 'font-weight': 600 });
+  });
+  northArrow(v, b);
+  const pad = fs * 4;
+  return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad * 1.8, maxY: b.maxY + pad };
+}
+
+function drawDraft(v, pts) {
+  const L = v.layer('parsel', 'Parsel sınırı');
+  if (pts.length > 1) v.polyline(L, pts, { stroke: NAVY, 'stroke-width': 2, 'stroke-dasharray': '5 3' });
+  pts.forEach((p, i) => { v.circle(L, p, 0.35, { fill: i === 0 ? ACCENT : '#fff', stroke: NAVY, 'stroke-width': 0.08, 'data-vertex': i, class: 'hit-vertex' }); v.text(L, [p[0] + 0.9, p[1] + 0.9], `K${i + 1}`, { 'font-size': 0.6, fill: NAVY, 'font-weight': 700 }); });
+}
+
+/* ------------------------------------------------------------------ */
+/*  Kat planı                                                           */
+/* ------------------------------------------------------------------ */
+function sharedSegments(A, B) {
+  const segs = [];
+  for (const a of A) for (const b of B) {
+    if (Math.abs(a[2] - b[0]) < 1e-6) { const y0 = Math.max(a[1], b[1]), y1 = Math.min(a[3], b[3]); if (y1 - y0 > 1e-6) segs.push({ a: [a[2], y0], b: [a[2], y1], into: [-1, 0] }); }
+    if (Math.abs(a[0] - b[2]) < 1e-6) { const y0 = Math.max(a[1], b[1]), y1 = Math.min(a[3], b[3]); if (y1 - y0 > 1e-6) segs.push({ a: [a[0], y0], b: [a[0], y1], into: [1, 0] }); }
+    if (Math.abs(a[3] - b[1]) < 1e-6) { const x0 = Math.max(a[0], b[0]), x1 = Math.min(a[2], b[2]); if (x1 - x0 > 1e-6) segs.push({ a: [x0, a[3]], b: [x1, a[3]], into: [0, -1] }); }
+    if (Math.abs(a[1] - b[3]) < 1e-6) { const x0 = Math.max(a[0], b[0]), x1 = Math.min(a[2], b[2]); if (x1 - x0 > 1e-6) segs.push({ a: [x0, a[1]], b: [x1, a[1]], into: [0, 1] }); }
+  }
+  return segs;
+}
+
+function door(v, L, seg, width = 0.9) {
+  const len = G.dist(seg.a, seg.b);
+  if (len < width + 0.1) width = Math.max(0.7, len - 0.1);
+  const dir = G.norm(G.sub(seg.b, seg.a));
+  const mid = G.mul(G.add(seg.a, seg.b), 0.5);
+  const h0 = G.add(mid, G.mul(dir, -width / 2)), h1 = G.add(mid, G.mul(dir, width / 2));
+  // Duvar açıklığı (beyaz) + kanat + açılım yayı
+  v.line(L, h0, h1, { stroke: '#fff', 'stroke-width': 5 });
+  const leaf = G.add(h0, G.mul(seg.into, width));
+  v.line(L, h0, leaf, { stroke: NAVY, 'stroke-width': 1.2 });
+  const P = (p) => `${p[0]},${-p[1]}`;
+  const sweep = G.cross(dir, seg.into) > 0 ? 0 : 1;
+  v.path(L, `M ${P(leaf)} A ${width} ${width} 0 0 ${sweep} ${P(h1)}`, { fill: 'none', stroke: NAVY, 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });
+}
+
+function windowsOnFacade(v, L, pieces, W, D) {
+  const segs = [];
+  for (const r of pieces) {
+    if (Math.abs(r[1]) < 1e-6) segs.push([[r[0], 0], [r[2], 0]]);
+    if (Math.abs(r[3] - D) < 1e-6) segs.push([[r[0], D], [r[2], D]]);
+    if (Math.abs(r[0]) < 1e-6) segs.push([[0, r[1]], [0, r[3]]]);
+    if (Math.abs(r[2] - W) < 1e-6) segs.push([[W, r[1]], [W, r[3]]]);
+  }
+  let count = 0;
+  for (const [a, b] of segs) {
+    const len = G.dist(a, b);
+    if (len < 1.6) continue;
+    const n = Math.max(1, Math.floor(len / 3.6));
+    const w = Math.min(1.6, len / n - 0.6);
+    const dir = G.norm(G.sub(b, a));
+    for (let k = 0; k < n; k++) {
+      const c = G.add(a, G.mul(dir, (len / n) * (k + 0.5)));
+      const p0 = G.add(c, G.mul(dir, -w / 2)), p1 = G.add(c, G.mul(dir, w / 2));
+      v.line(L, p0, p1, { stroke: '#fff', 'stroke-width': 4.5 });
+      v.line(L, p0, p1, { stroke: '#3b6ea8', 'stroke-width': 1.4 });
+      count++;
+    }
+  }
+  return count;
+}
+
+function stairSymbol(v, L, r, core) {
+  v.rect(L, r, { fill: '#dfe4ec', stroke: NAVY, 'stroke-width': 1.4 });
+  const t = 0.25;
+  const inner = [r[0] + t, r[1] + t, r[2] - t, r[3] - t];
+  const fw = core.flightWidth, half = (inner[2] - inner[0]) / 2;
+  const runStart = inner[1] + fw, runEnd = inner[3] - fw;
+  const n = core.perFlight - 1;
+  for (let k = 0; k <= n; k++) {
+    const y = runStart + ((runEnd - runStart) * k) / Math.max(1, n);
+    v.line(L, [inner[0], y], [inner[0] + fw, y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
+    v.line(L, [inner[2] - fw, y], [inner[2], y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
+  }
+  v.line(L, [inner[0] + half, runStart], [inner[0] + half, runEnd], { stroke: NAVY, 'stroke-width': 1 });
+  v.line(L, [inner[0] + fw * 0.5, runStart + 0.2], [inner[0] + fw * 0.5, runEnd - 0.2], { stroke: RED, 'stroke-width': 0.8 });
+  v.line(L, [inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 - 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
+  v.line(L, [inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 + 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
+}
+
+/**
+ * Kat planını yerel çerçevede çizer (y=0 ön cephe, aşağıda).
+ * opts: { selectedUnit, showFacadeLabels }
+ */
+export function drawFloor(v, floor, core, o = {}) {
+  v.clear();
+  const W = floor.W, D = floor.D;
+  const fs = Math.max(0.42, Math.max(W, D) / 30);
+  grid(v, { minX: 0, minY: 0, maxX: W, maxY: D }, 1);
+  const LU = v.layer('daire', 'Daireler / dükkanlar');
+  const LC = v.layer('cekirdek', 'Çekirdek');
+  const LH = v.layer('dolasim', 'Dolaşım');
+  const LW = v.layer('duvar', 'Duvarlar');
+  const LK = v.layer('kapi', 'Kapı ve pencereler');
+  const LT = v.layer('etiket', 'Alan etiketleri');
+  const LD = v.layer('olcu', 'Ölçüler');
+
+  for (const u of floor.units) {
+    const fill = TYPE_COLOR[u.type] || '#eee';
+    const sel = o.selectedUnit === u.no;
+    if (u.polygon) v.poly(LU, u.polygon, { fill, stroke: sel ? ACCENT : 'none', 'stroke-width': sel ? 4 : 0, 'data-unit': u.no, class: 'hit-unit' });
+    else for (const r of u.pieces) v.rect(LU, r, { fill, 'data-unit': u.no, class: 'hit-unit' });
+  }
+  // Dolaşım
+  for (const c of floor.circulation) {
+    v.rect(LH, c.rect, { fill: '#eef1f6', stroke: '#9aa6ba', 'stroke-width': 0.8 });
+    const cx = (c.rect[0] + c.rect[2]) / 2, cy = (c.rect[1] + c.rect[3]) / 2;
+    const vert = c.rect[3] - c.rect[1] > (c.rect[2] - c.rect[0]) * 1.5;
+    v.text(LT, [cx, cy], c.label, { 'font-size': fs * 0.62, fill: '#5b6b85', rotate: vert ? 90 : 0 });
+  }
+  // Çekirdek
+  for (const p of floor.coreParts) {
+    if (p.kind === 'stair') { stairSymbol(v, LC, p.rect, core); v.text(LT, [(p.rect[0] + p.rect[2]) / 2, p.rect[3] - 0.55], p.label, { 'font-size': fs * 0.55, fill: NAVY, 'font-weight': 600 }); }
+    else if (p.kind === 'elevator') {
+      v.rect(LC, p.rect, { fill: '#cdd5e1', stroke: NAVY, 'stroke-width': 1.4 });
+      v.line(LC, [p.rect[0] + 0.25, p.rect[1] + 0.25], [p.rect[2] - 0.25, p.rect[3] - 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
+      v.line(LC, [p.rect[0] + 0.25, p.rect[3] - 0.25], [p.rect[2] - 0.25, p.rect[1] + 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
+      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ASANSÖR', { 'font-size': fs * 0.5, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: '#cdd5e1', 'stroke-width': fs * 0.2 });
+    } else if (p.kind === 'shaft') {
+      v.rect(LC, p.rect, { fill: '#9aa6ba', stroke: NAVY, 'stroke-width': 1 });
+      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ŞAFT', { 'font-size': fs * 0.42, fill: '#fff', rotate: 90 });
+    } else {
+      v.rect(LC, p.rect, { fill: '#e6e9ef', stroke: '#9aa6ba', 'stroke-width': 0.8 });
+    }
+  }
+  // Duvarlar: daire sınırları + dış kabuk
+  for (const u of floor.units) if (u.polygon) v.poly(LW, u.polygon, { fill: 'none', stroke: NAVY, 'stroke-width': 2 });
+  v.rect(LW, floor.coreRect, { fill: 'none', stroke: NAVY, 'stroke-width': 2.4 });
+  v.rect(LW, [0, 0, W, D], { fill: 'none', stroke: NAVY, 'stroke-width': 4 });
+  // Kapılar ve pencereler
+  let doors = 0, windows = 0;
+  for (const u of floor.units) {
+    if (u.commercial) {
+      // Dükkan vitrin kapısı ön cephede
+      const front = u.pieces.filter((r) => Math.abs(r[1]) < 1e-6).sort((a, b) => (b[2] - b[0]) - (a[2] - a[0]))[0];
+      if (front) { door(v, LK, { a: [front[0], 0], b: [front[2], 0], into: [0, 1] }, 1.2); doors++; }
+      windows += windowsOnFacade(v, LK, u.pieces.filter((r) => Math.abs(r[1]) > 1e-6), W, D);
+      continue;
+    }
+    const segs = sharedSegments(u.pieces, floor.circulation.filter((c) => c.kind !== 'entrance').map((c) => c.rect));
+    const best = segs.sort((a, b) => G.dist(b.a, b.b) - G.dist(a.a, a.b))[0];
+    if (best) {
+      // Kapı yönü: dolaşımdan daireye. sharedSegments 'into' a→b (daire→dolaşım) tersidir
+      door(v, LK, { a: best.a, b: best.b, into: G.mul(best.into, 1) }, 0.9); doors++;
+    }
+    windows += windowsOnFacade(v, LK, u.pieces, W, D);
+  }
+  // Bina giriş kapısı
+  const ent = floor.circulation.find((c) => c.kind === 'entrance');
+  if (ent) {
+    const r = ent.rect;
+    if (Math.abs(r[1]) < 1e-6) { door(v, LK, { a: [r[0], 0], b: [r[2], 0], into: [0, 1] }, 1.2); doors++; }
+    else if (Math.abs(r[0]) < 1e-6) { door(v, LK, { a: [0, r[1]], b: [0, r[3]], into: [1, 0] }, 1.2); doors++; }
+  }
+  // Asansör kapısı
+  const el = floor.coreParts.find((p) => p.kind === 'elevator');
+  if (el) { const r = el.rect; v.line(LK, [r[0] + 0.5, r[1]], [r[2] - 0.5, r[1]], { stroke: '#fff', 'stroke-width': 4 }); v.line(LK, [r[0] + 0.5, r[1]], [r[2] - 0.5, r[1]], { stroke: NAVY, 'stroke-width': 1, 'stroke-dasharray': '2 2' }); }
+
+  // Etiketler
+  for (const u of floor.units) {
+    const poly = u.polygon || G.rectangle(u.pieces[0][2] - u.pieces[0][0], u.pieces[0][3] - u.pieces[0][1], u.pieces[0][0], u.pieces[0][1]);
+    const biggest = u.pieces.slice().sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+    const c = [(biggest[0] + biggest[2]) / 2, (biggest[1] + biggest[3]) / 2];
+    const title = u.commercial ? `DÜKKAN ${u.no}` : `DAİRE ${u.no}`;
+    v.text(LT, [c[0], c[1] + fs * 1.1], title, { 'font-size': fs * 0.85, fill: NAVY, 'font-weight': 800, 'letter-spacing': fs * 0.04 });
+    if (!u.commercial) v.text(LT, [c[0], c[1] + fs * 0.05], u.type, { 'font-size': fs * 1.05, fill: '#8a6a2a', 'font-weight': 700 });
+    v.text(LT, [c[0], c[1] - fs * 1.0], `Brüt ${fmt(u.gross, 1)} m²`, { 'font-size': fs * 0.62, fill: '#33415c' });
+    v.text(LT, [c[0], c[1] - fs * 1.8], `Net ≈ ${fmt(u.net, 1)} m²`, { 'font-size': fs * 0.62, fill: '#5b6b85' });
+    void poly;
+  }
+  // Ölçüler: genel + ön cephe daire genişlikleri
+  v.dim(LD, [0, 0], [W, 0], -fs * 4.2, `${fmt(W)} m`, fs * 0.8);
+  v.dim(LD, [W, 0], [W, D], -fs * 2.6, `${fmt(D)} m`, fs * 0.8);
+  const frontBreaks = new Set([0, W]);
+  for (const u of floor.units) for (const r of u.pieces) if (Math.abs(r[1]) < 1e-6) { frontBreaks.add(+r[0].toFixed(3)); frontBreaks.add(+r[2].toFixed(3)); }
+  for (const c of floor.circulation) if (Math.abs(c.rect[1]) < 1e-6) { frontBreaks.add(+c.rect[0].toFixed(3)); frontBreaks.add(+c.rect[2].toFixed(3)); }
+  const xs = [...frontBreaks].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < xs.length; i++) if (xs[i + 1] - xs[i] > 0.3) v.dim(LD, [xs[i], 0], [xs[i + 1], 0], -fs * 2, fmt(xs[i + 1] - xs[i]), fs * 0.62);
+  const sideBreaks = new Set([0, D]);
+  for (const u of floor.units) for (const r of u.pieces) if (Math.abs(r[0]) < 1e-6) { sideBreaks.add(+r[1].toFixed(3)); sideBreaks.add(+r[3].toFixed(3)); }
+  const ys = [...sideBreaks].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < ys.length; i++) if (ys[i + 1] - ys[i] > 0.3) v.dim(LD, [0, ys[i + 1]], [0, ys[i]], -fs * 2, fmt(ys[i + 1] - ys[i]), fs * 0.62);
+  v.text(LD, [W / 2, -fs * 6.3], 'ÖN CEPHE (YOL)', { 'font-size': fs * 0.7, fill: '#8a6a2a', 'font-weight': 700, 'letter-spacing': fs * 0.08 });
+  v.text(LD, [W / 2, D + fs * 1.4], 'ARKA CEPHE', { 'font-size': fs * 0.6, fill: '#5b6b85', 'letter-spacing': fs * 0.08 });
+  const pad = fs * 7;
+  return { bounds: { minX: -pad, minY: -pad, maxX: W + pad * 0.7, maxY: D + pad * 0.5 }, doors, windows };
+}
