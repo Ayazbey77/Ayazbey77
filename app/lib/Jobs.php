@@ -58,6 +58,8 @@ final class Jobs
     /** Kuyruktaki işleri yürütür (cron/worker.php çağırır) */
     public static function work(int $limit = 20): int
     {
+        // Günlük temizlik: 30 günden eski giriş denemeleri
+        Db::exec('DELETE FROM login_attempts WHERE attempted_at < ?', [gmdate('Y-m-d H:i:s', time() - 30 * 86400)]);
         $n = 0;
         while ($n < $limit) {
             $j = Db::one("SELECT * FROM jobs WHERE status = 'queued' ORDER BY id LIMIT 1");

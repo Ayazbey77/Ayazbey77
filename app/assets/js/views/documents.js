@@ -45,7 +45,7 @@ export function render(ctx) {
   <h3 class="h3">Yüklenen belgeler</h3>
   ${p.documents.length ? `<div class="docs">${p.documents.map((d) => `
     <div class="doc">
-      ${d.thumb ? `<img src="${d.thumb}" alt="">` : `<div class="doc-ph">${esc((d.name.split('.').pop() || '').toUpperCase())}</div>`}
+      ${d.thumb ? `<img src="${esc(d.thumb)}" alt="">` : `<div class="doc-ph">${esc((d.name.split('.').pop() || '').toUpperCase())}</div>`}
       <div class="doc-info"><b>${esc(d.name)}</b>
         <div class="muted">${esc(methodLabel(d.method))} · ${fmt(d.size / 1024, 0)} KB · ${esc(new Date(d.addedAt).toLocaleString('tr-TR'))}${d.serverId ? ' · sunucuda' : ''}</div>
         ${d.warnings && d.warnings.length ? `<div class="muted warn-t">${d.warnings.map(esc).join(' ')}</div>` : ''}
@@ -73,7 +73,7 @@ function reviewHtml(p, ex) {
     if (f.status === 'conflict') val = `<span class="bad-t">Çelişkili: ${f.alternatives.map((a) => esc(String(a.value))).join(' / ')}</span>`;
     else if (f.value !== null) val = `<b>${esc(displayValue(k, f.value))}</b>`;
     const st = f.status === 'missing' ? '<span class="chip chip-missing">Belgede yok</span>' : f.status === 'conflict' ? '<span class="chip chip-st-conflict">Çelişkili</span>' : `<span class="chip chip-conf-${CONF_CLASS[f.confidence] || 'warn'}">Güven: ${esc(f.confidence)}</span>`;
-    return `<tr class="${f.status}"><td>${esc(f.label)}</td><td>${val}</td><td>${st}</td><td class="snip">${f.snippet ? '“' + esc(f.snippet) + '”' : ''}</td><td>${applied ? '<span class="ok-t">Aktarıldı</span>' : ''}</td></tr>`;
+    return `<tr class="${esc(f.status)}"><td>${esc(f.label)}</td><td>${val}</td><td>${st}</td><td class="snip">${f.snippet ? '“' + esc(f.snippet) + '”' : ''}</td><td>${applied ? '<span class="ok-t">Aktarıldı</span>' : ''}</td></tr>`;
   }).join('');
   const found = Object.values(ex.fields).filter((f) => f.status !== 'missing').length;
   return `<div class="box review">

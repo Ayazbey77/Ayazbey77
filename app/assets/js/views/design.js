@@ -15,7 +15,7 @@ let TYPES = RES_TYPES, PRESETS = RES_PRESETS;
 
 function mixEditor(id, mix) {
   return `<div class="mix" data-mix="${id}">
-    <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${t.replace('+', '')}">${t}<button class="x" data-mixdel="${id}:${i}" aria-label="${t} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
+    <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${esc(t.replace('+', ''))}">${esc(t)}<button class="x" data-mixdel="${id}:${i}" aria-label="${esc(t)} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
     <div class="mix-add">${TYPES.map((t) => `<button class="btn btn-xs" data-mixadd="${id}:${t}">+ ${t}</button>`).join('')}</div>
   </div>`;
 }

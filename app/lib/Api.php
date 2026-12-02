@@ -66,6 +66,10 @@ final class Api
         $pass = (string) ($b['password'] ?? '');
         if (strlen($pass) < 10) throw new HttpError(422, 'Şifre en az 10 karakter olmalıdır.');
         if (strlen($pass) > 200) throw new HttpError(422, 'Şifre çok uzun.');
+        $since = gmdate('Y-m-d H:i:s', time() - 3600);
+        $recent = Db::one("SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND email = '#register' AND attempted_at > ?", [Http::clientIp(), $since]);
+        if ((int) ($recent['c'] ?? 0) >= (int) Config::get('app.register_per_hour', 5)) throw new HttpError(429, 'Bu bağlantıdan çok fazla kayıt denendi. Daha sonra tekrar deneyin.');
+        Db::exec("INSERT INTO login_attempts (ip, email, success, attempted_at) VALUES (?, '#register', 1, ?)", [Http::clientIp(), Db::now()]);
         if (Db::one('SELECT id FROM users WHERE email = ?', [$email])) throw new HttpError(409, 'Bu e-posta ile kayıtlı bir hesap var.');
         $algo = defined('PASSWORD_ARGON2ID') ? PASSWORD_ARGON2ID : PASSWORD_DEFAULT;
         $hash = password_hash($pass, $algo);

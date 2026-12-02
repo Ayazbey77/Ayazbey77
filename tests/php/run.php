@@ -12,7 +12,7 @@ $db = "$tmp/test.sqlite";
 $pdo = new PDO("sqlite:$db");
 $sql = preg_replace('/^--.*$/m', '', file_get_contents(ROOT . '/app/sql/schema.sqlite.sql'));
 foreach (array_filter(array_map('trim', explode(';', $sql))) as $q) $pdo->exec($q);
-file_put_contents("$tmp/config.php", "<?php return ['db' => ['dsn' => 'sqlite:$db', 'user' => null, 'pass' => null], 'app' => ['base_path' => '/app/', 'upload_dir' => '$tmp/uploads', 'backup_dir' => '$tmp/backups'], 'plans' => ['bireysel' => ['projects' => 3], 'standart' => ['projects' => 100, 'members' => 3]]];");
+file_put_contents("$tmp/config.php", "<?php return ['db' => ['dsn' => 'sqlite:$db', 'user' => null, 'pass' => null], 'app' => ['base_path' => '/app/', 'upload_dir' => '$tmp/uploads', 'backup_dir' => '$tmp/backups', 'register_per_hour' => 100], 'plans' => ['bireysel' => ['projects' => 3], 'standart' => ['projects' => 100, 'members' => 3]]];");
 
 $port = 18000 + random_int(0, 999);
 $proc = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', ROOT], [1 => ['file', "$tmp/server.log", 'a'], 2 => ['file', "$tmp/server.log", 'a']], $pipes, null, ['AYAZ_CONFIG' => "$tmp/config.php"] + getenv());

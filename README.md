@@ -106,12 +106,33 @@ Test senaryoları arasında: 20×30 m dikdörtgen parsel, yamuk parsel (analitik
 
 ## Güvenlik
 
-- Oturum çerezi `HttpOnly`, `Secure` (HTTPS'te), `SameSite=Lax`; girişte oturum kimliği yenilenir, boşta kalma süresi sınırlı.
-- Tüm POST isteklerinde CSRF belirteci + aynı köken kontrolü.
-- Şifreler `password_hash` (Argon2id, yoksa bcrypt) ile; başarısız girişler IP/e-posta bazında sınırlandırılır.
-- Tüm sorgular PDO hazırlanmış ifadeleriyle; projeler her sorguda `user_id` ile sınırlandırılır.
-- Yükleme: 20 MB sınırı, uzantı beyaz listesi, `finfo` MIME + dosya imzası kontrolü, rastgele dosya adı, web erişimine kapalı depo.
-- İçerik Güvenlik Politikası (CSP): yalnızca kendi kaynaklar; `wasm-unsafe-eval` yalnızca yerel OCR için.
+Uygulama Apache 2.4 + PHP 8.3 üzerinde (cPanel'e eşdeğer `.htaccess` kurallarıyla) saldırı simülasyonundan geçirilmiştir: **33 sunucu saldırı senaryosu + tarayıcıda kalıcı XSS denemesi, açık bulunmadı.** Bağımlılıklarda bilinen güvenlik açığı yoktur (`npm audit`: 0).
+
+| Alan | Önlem | Test |
+|---|---|---|
+| Gizli dosyalar | `config/`, `lib/`, `sql/`, `storage/`, `cron/`, `.htaccess` web'e kapalı (403), dizin listeleme kapalı | ✓ |
+| Oturum | HttpOnly + Secure + SameSite=Lax çerez, girişte kimlik yenileme (session fixation yok), boşta kalma süresi | ✓ |
+| Şifre | Argon2id (yoksa bcrypt), en az 10 karakter, zamanlama saldırısına karşı sabit süreli doğrulama | ✓ |
+| Kaba kuvvet | IP+e-posta başına 8, IP başına 30 hatalı deneme / 15 dk; kurbanın hesabı başkası tarafından kilitlenemez | ✓ |
+| Spam | IP başına saatte 5 kayıt, firma başına günde 30 davet | ✓ |
+| SQL enjeksiyonu | Tüm sorgular hazırlanmış ifade (PDO), kimlikler tamsayı doğrulamalı | ✓ |
+| CSRF | Her POST'ta belirteç + Origin kontrolü, CORS izni yok | ✓ |
+| Yetki (IDOR) | Proje/sürüm/yedek/firma işlemleri sahiplik veya firma üyeliğiyle sınırlı | ✓ |
+| Dosya yükleme | Uzantı beyaz listesi, gerçek MIME + dosya imzası, çift uzantı/PHP gömülü dosya reddi, rastgele ad, web'den erişilemez depo | ✓ |
+| XSS | Tüm çıktılar kaçışlı; dışarıdan gelen proje dosyaları beyaz listeyle temizlenir; CSP inline betikleri engeller | ✓ |
+| Başlıklar | CSP, HSTS (HTTPS'te), X-Frame-Options, nosniff, Referrer-Policy, COOP; X-Powered-By kaldırılır | ✓ |
+| Hata sızıntısı | Hata ayrıntısı kullanıcıya gösterilmez, sunucu günlüğüne yazılır | ✓ |
+
+Testleri yeniden çalıştırmak için: `php tests/php/run.php` (API/güvenlik birim testleri) ve yalnızca **test/hazırlık ortamında** `AYAZ_URL=… AYAZ_ROOT=… php tests/security/attack.php` (sahte hesap oluşturur, canlı sitede çalıştırmayın).
+
+### Canlıya geçiş güvenlik kontrol listesi
+
+1. `https://www.ayaz.org/app/config/config.php` adresi **403** dönmeli (`.htaccess` etkin).
+2. `config.php` dosya izni `640` veya `600`; veritabanı kullanıcısı yalnızca bu uygulamanın veritabanına yetkili olmalı.
+3. `upload_dir` ve `backup_dir` mümkünse `public_html` dışında olmalı.
+4. Yönetici (cPanel) hesabında iki adımlı doğrulama açık olmalı; cPanel yedekleri düzenli alınmalı.
+5. Yeni üye kaydı istenmiyorsa `allow_registration => false`.
+6. PHP sürümü güncel tutulmalı (8.1+; güvenlik güncellemeleri).
 
 ## Bilinen sınırlar
 

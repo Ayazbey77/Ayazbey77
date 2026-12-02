@@ -8,6 +8,11 @@ namespace Ayaz;
 
 const APP_ROOT = __DIR__ . '/..';
 
+// Üretimde hata ayrıntıları kullanıcıya gösterilmez, yalnızca sunucu günlüğüne yazılır
+ini_set('display_errors', '0');
+ini_set('log_errors', '1');
+ini_set('expose_php', '0');
+
 final class Config
 {
     private static ?array $cfg = null;
@@ -118,6 +123,11 @@ final class Http
         header('Referrer-Policy: same-origin');
         header('X-Frame-Options: SAMEORIGIN');
         header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
+        header('Cross-Origin-Opener-Policy: same-origin');
+        if ((!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https')) {
+            header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
+        }
+        header_remove('X-Powered-By');
         if ($html) {
             // wasm-unsafe-eval: yerel OCR (Tesseract WebAssembly) için gereklidir
             header("Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' blob: data:; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'");
@@ -231,8 +241,11 @@ final class Auth
     public static function tooManyAttempts(string $email): bool
     {
         $since = gmdate('Y-m-d H:i:s', time() - 15 * 60);
-        $r = Db::one('SELECT COUNT(*) AS c FROM login_attempts WHERE (ip = ? OR email = ?) AND success = 0 AND attempted_at > ?', [Http::clientIp(), $email, $since]);
-        return (int) ($r['c'] ?? 0) >= 8;
+        // IP + e-posta çifti için 8, tek IP için 30 hatalı deneme / 15 dk. Yalnızca e-postaya göre kilitlemek,
+        // saldırganın kurbanın hesabını kasıtlı kilitlemesine (DoS) yol açacağından uygulanmaz.
+        $pair = Db::one('SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND email = ? AND success = 0 AND attempted_at > ?', [Http::clientIp(), $email, $since]);
+        $ip = Db::one('SELECT COUNT(*) AS c FROM login_attempts WHERE ip = ? AND success = 0 AND attempted_at > ?', [Http::clientIp(), $since]);
+        return (int) ($pair['c'] ?? 0) >= 8 || (int) ($ip['c'] ?? 0) >= 30;
     }
 
     public static function logAttempt(string $email, bool $ok): void

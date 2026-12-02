@@ -58,7 +58,46 @@ export function migrate(p) {
   out.zoning = { ...base.zoning, ...(p.zoning || {}) };
   out.design = { ...base.design, ...(p.design || {}) };
   out.schema = SCHEMA_VERSION;
-  return out;
+  return sanitizeProject(out);
+}
+
+/**
+ * Güvenlik: içe aktarılan, sunucudan açılan veya firma üyesinin paylaştığı proje dosyası güvenilmez kabul edilir.
+ * Arayüzde HTML'e giren tanımlayıcı/enum alanları beyaz listeyle sınırlanır (ikinci savunma katmanı; CSP birincisidir).
+ */
+const ID_RE = /^[\w.:|+-]{1,80}$/;
+const TYPE_RE = /^[0-9A-Za-z+-]{1,12}$/;
+const COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const THUMB_RE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
+export function sanitizeProject(p) {
+  const str = (v, max = 160) => (typeof v === 'string' ? v.slice(0, max) : v == null ? null : String(v).slice(0, max));
+  p.name = str(p.name) || 'Adsız proje';
+  p.id = ID_RE.test(String(p.id)) ? p.id : uid('prj');
+  if (!['apartman', 'villa', 'ticari'].includes(p.buildingType)) p.buildingType = 'apartman';
+  p.documents = (Array.isArray(p.documents) ? p.documents : []).slice(0, 50).map((d) => ({
+    ...d,
+    id: ID_RE.test(String(d.id)) ? d.id : uid('doc'),
+    name: str(d.name, 200) || 'belge',
+    method: ['pdf-text', 'ocr', 'manual-text', 'geojson', 'kml', 'coords'].includes(d.method) ? d.method : 'manual-text',
+    thumb: typeof d.thumb === 'string' && THUMB_RE.test(d.thumb) && d.thumb.length < 400000 ? d.thumb : null,
+    size: Number(d.size) || 0,
+    text: str(d.text, 60000),
+    warnings: Array.isArray(d.warnings) ? d.warnings.map((w) => str(w, 500)) : [],
+  }));
+  const mix = (m) => (Array.isArray(m) ? m.filter((t) => typeof t === 'string' && TYPE_RE.test(t)).slice(0, 8) : null);
+  p.design.typicalMix = mix(p.design.typicalMix) || [];
+  p.design.groundMix = mix(p.design.groundMix);
+  if (p.design.selectedAlt && !ID_RE.test(String(p.design.selectedAlt))) p.design.selectedAlt = null;
+  if (!['konut', 'ticari'].includes(p.design.groundUse)) p.design.groundUse = 'konut';
+  if (p.design.facade && typeof p.design.facade === 'object') {
+    const f = p.design.facade;
+    for (const k of ['wall', 'accent', 'frame']) if (f[k] !== undefined && !COLOR_RE.test(f[k])) delete f[k];
+    for (const [k, allowed] of [['style', ['modern', 'minimalist', 'klasik', 'luks', 'cagdas', 'akdeniz']], ['cladding', ['siva', 'tas', 'kompozit', 'ahsap', 'tugla']], ['railing', ['cam', 'metal', 'beton']], ['roof', ['flat', 'hip', 'gable']]]) if (f[k] !== undefined && !allowed.includes(f[k])) delete f[k];
+  }
+  if (p.extraction && typeof p.extraction === 'object' && p.extraction.fields) {
+    for (const f of Object.values(p.extraction.fields)) if (f && !['missing', 'conflict', 'unverified', 'verified'].includes(f.status)) f.status = 'unverified';
+  }
+  return p;
 }
 
 export class Store {

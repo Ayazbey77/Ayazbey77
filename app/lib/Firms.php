@@ -46,6 +46,8 @@ final class Firms
         $lim = self::planLimits($u);
         $count = (int) (Db::one('SELECT COUNT(*) AS c FROM users WHERE firm_id = ?', [$u['firm_id']])['c'] ?? 0);
         if ($lim['members'] !== null && $count >= $lim['members']) throw new HttpError(402, "Plan üye sınırına ulaşıldı ({$lim['members']}).");
+        $day = (int) (Db::one('SELECT COUNT(*) AS c FROM firm_invites WHERE firm_id = ? AND created_at > ?', [$u['firm_id'], gmdate('Y-m-d H:i:s', time() - 86400)])['c'] ?? 0);
+        if ($day >= 30) throw new HttpError(429, 'Günlük davet sınırına ulaşıldı.');
         $email = isset($b['email']) && $b['email'] !== '' ? V::email($b['email']) : null;
         $code = strtoupper(bin2hex(random_bytes(8)));
         Db::exec('INSERT INTO firm_invites (firm_id, code, email, created_by, created_at) VALUES (?, ?, ?, ?, ?)', [$u['firm_id'], $code, $email, $u['id'], Db::now()]);
