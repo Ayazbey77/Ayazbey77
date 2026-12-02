@@ -1,5 +1,5 @@
 import { esc, fmt, toast } from '../ui/dom.js';
-import { computeZoning, computePlan, selectedAlternative, rulesFor } from '../engine.js';
+import { computeZoning, computePlan, selectedAlternative, rulesFor, floorRooms } from '../engine.js';
 import { drawFloor } from '../ui/draw.js';
 import { sectionHead, notesHtml } from './common.js';
 import { suggestMixes, mixLabel } from '../core/advisor.js';
@@ -73,10 +73,11 @@ function altCard(a, selected, i) {
       <div>Alan verimliliği ${bar(a.sub.eff)}</div>
       <div>Hedef alana uyum ${bar(a.sub.fit)}</div>
       <div>Cephe kullanımı ${bar(a.sub.facade)}</div>
-      <div>Oda ergonomisi (biçim) ${bar(a.sub.shape)}</div>
+      <div>Daire biçimi ${bar(a.sub.shape)}</div>
+      ${a.sub.rooms !== undefined ? `<div>Oda ergonomisi ${bar(a.sub.rooms)}</div><div>Islak hacim düzeni ${bar(a.sub.wet)}</div><div>Tefrişat uyumu ${bar(a.sub.furniture)}</div><div>Dolaşım (erişim) ${bar(100)}</div>` : ''}
     </div>
     <div class="alt-meta">${typ.units.map((u) => `<span class="mini t-${u.type.replace('+', '')}">${esc(u.type)} · ${fmt(u.gross, 0)} m²</span>`).join('')}</div>
-    <div class="muted">Kat verimi %${fmt(typ.eff * 100, 1)} · ${a.unitCount} daire${a.shopCount ? ' · ' + a.shopCount + ' dükkan' : ''}${a.warnings.length ? ` · <span class="warn-t">${a.warnings.length} uyarı</span>` : ''}</div>
+    <div class="muted">Kat verimi %${fmt(typ.eff * 100, 1)} · ${a.unitCount} daire${a.shopCount ? ' · ' + a.shopCount + ' dükkan' : ''}${a.warnings.length ? ` · <span class="warn-t">${a.warnings.length} uyarı</span>` : ''}${a.roomIssues && a.roomIssues.length ? ` · <span class="warn-t" title="${esc(a.roomIssues.join(' | '))}">${a.roomIssues.length} oda notu</span>` : ''}</div>
   </article>`;
 }
 
@@ -133,7 +134,7 @@ export function draw(ctx, v) {
   const z = computeZoning(p).results;
   const idx = Math.min(Number(ctx.route.params.kat || (z.floors > 1 ? 1 : 0)), alt.floors.length - 1);
   const f = alt.floors[idx];
-  const res = drawFloor(v, f, alt.core, { selectedUnit: ctx.ui.selectedUnit });
+  const res = drawFloor(v, f, alt.core, { selectedUnit: ctx.ui.selectedUnit, rooms: f.commercial ? null : floorRooms(p, alt, idx) });
   return { bounds: res.bounds, title: `${f.name} – ${STRATEGY_LABEL[alt.id]} (${res.doors} kapı, ${res.windows} pencere)`, fitKey: `floor:${f.W}x${f.D}` };
 }
 

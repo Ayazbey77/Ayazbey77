@@ -150,7 +150,8 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
     if (stacked && core.hallDepth < 2 * DOOR + 0.3 - 1e-9) continue;
     const yhCandidates = [];
     if (fixed) yhCandidates.push(fixed.yh);
-    else if (!stacked) yhCandidates.push(R2(D - cd - hd));
+    // Tek sıra dairelerde çekirdek derinlikte ortalanır: önde/arkada kalan kolon parçaları oda ölçeğinde olur
+    else if (!stacked) yhCandidates.push(n === 1 ? R2(D - cd - hd) : R2((D - cd - hd) / 2));
     else for (let yh = 0; yh <= D - cd - hd + 1e-9; yh += 0.1) yhCandidates.push(R2(yh));
     for (const perm of perms) {
       const tmap = {}; flat.forEach((s, i) => { tmap[s] = perm[i]; });

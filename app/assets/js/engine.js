@@ -6,14 +6,23 @@ import { analyzeZoning } from './core/zoning.js';
 import { planBuilding } from './core/floorplan.js';
 import { createRuleSet } from './core/rules.js';
 import { num, val } from './core/fields.js';
+import { layoutRooms, addBalcony } from './core/rooms.js';
+import { furnishRoom } from './core/furniture.js';
 
 let baseRules = null;
+let furnitureCatalog = null;
 export async function loadRules(url) {
   const res = await fetch(url, { cache: 'no-cache' });
   if (!res.ok) throw new Error('Mevzuat parametre dosyası yüklenemedi');
   baseRules = await res.json();
+  const fr = await fetch(url.replace('rules-tr.json', 'furniture-tr.json'), { cache: 'no-cache' });
+  if (!fr.ok) throw new Error('Mobilya kataloğu yüklenemedi');
+  furnitureCatalog = await fr.json();
   return baseRules;
 }
+export const getCatalog = () => furnitureCatalog;
+export function setCatalogForTests(c) { furnitureCatalog = c; }
+export function setRulesForTests(r) { baseRules = r; }
 export const getBaseRules = () => baseRules;
 export function rulesFor(project) { return createRuleSet(baseRules, project.ruleOverrides || {}); }
 
@@ -51,9 +60,82 @@ export function computePlan(p) {
     zoning: { elevatorRequired: r.elevatorRequired, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
   const key = JSON.stringify([inp, p.ruleOverrides]);
-  if (cache.pKey !== key) { cache.plan = planBuilding(inp, rulesFor(p)); cache.pKey = key; }
+  if (cache.pKey !== key) {
+    const rules = rulesFor(p);
+    const plan = planBuilding(inp, rules);
+    if (plan.ok && furnitureCatalog) rankWithRooms(plan, rules);
+    cache.plan = plan; cache.pKey = key; cache.rooms = new Map();
+  }
   return cache.plan;
 }
+
+/**
+ * Oda ve tefrişat sonuçlarını alternatif puanına katar (oda ergonomisi, ıslak hacim düzeni, tefrişat uyumu).
+ * Puan = 0,7 × kat planı puanı + 0,3 × (0,5 oda + 0,25 ıslak hacim + 0,25 tefrişat).
+ */
+function rankWithRooms(plan, rules) {
+  for (const a of plan.alternatives) {
+    const f = a.floors.find((x, i) => i > 0 && !x.commercial) || a.floors.find((x) => !x.commercial);
+    if (!f) continue;
+    let rs = 0, ws = 0, placed = 0, missing = 0, n = 0;
+    const issues = [];
+    for (const u of f.units) {
+      const res = unitRooms(u, f, rules, 0);
+      if (!res.ok) { issues.push(`Daire ${u.no}: ${res.issues[0]}`); n++; continue; }
+      rs += res.score.rooms; ws += res.score.wet; n++;
+      placed += res.furn.placed; missing += res.furn.missing;
+      for (const t of res.issues.slice(0, 2)) issues.push(`Daire ${u.no} – ${t}`);
+    }
+    if (!n) continue;
+    const roomS = rs / n, wetS = ws / n, furnS = placed + missing ? (placed / (placed + missing)) * 100 : 100;
+    a.sub = { ...a.sub, rooms: roomS, wet: wetS, furniture: furnS };
+    a.planScore = a.score;
+    a.score = Math.round((0.7 * a.score + 0.3 * (0.5 * roomS + 0.25 * wetS + 0.25 * furnS)) * 100) / 100;
+    a.roomIssues = issues;
+  }
+  plan.alternatives.sort((x, y) => y.score - x.score);
+}
+
+/** Bir dairenin odaları + tefrişatı (kullanıcı düzenlemeleri dahil) */
+export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null) {
+  const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
+  const res = addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex });
+  let placed = 0, missing = 0;
+  if (res.ok && furnitureCatalog) {
+    let diningInKitchen = false;
+    for (const r of res.rooms) {
+      const fr = furnishRoom(r, furnitureCatalog, { variant: variants ? variants[r.id] || 0 : 0, overrides: overrides || null });
+      r.furniture = fr.items; r.missing = fr.missing; r.conflicts = fr.conflicts;
+      if (r.kind === 'mutfak' && fr.items.some((it) => it.key === 'dining4')) diningInKitchen = true;
+    }
+    for (const r of res.rooms) {
+      if (r.kind === 'salon' && diningInKitchen) r.missing = r.missing.filter((m) => !m.startsWith('Yemek masası'));
+      else if (r.kind === 'salon') r.missing = r.missing.map((m) => (m.startsWith('Yemek masası') ? 'Yemek masası' : m));
+      placed += r.furniture.filter((i) => !i.deco).length; missing += r.missing.length;
+    }
+  }
+  res.furn = { placed, missing };
+  return res;
+}
+
+/** Seçili alternatifteki bir katın tüm dairelerinin odaları (önbellekli) */
+export function floorRooms(p, alt, floorIndex) {
+  const rules = rulesFor(p);
+  const f = alt.floors[floorIndex];
+  const out = {};
+  for (const u of f.units) {
+    if (u.commercial) continue;
+    const key = unitKey(alt, floorIndex, u);
+    const ov = (p.design.furniture || {})[key] || null;
+    const vr = (p.design.roomVariants || {})[key] || null;
+    const ck = JSON.stringify([key, ov, vr, cache.pKey]);
+    if (!cache.rooms) cache.rooms = new Map();
+    if (!cache.rooms.has(ck)) cache.rooms.set(ck, unitRooms(u, f, rules, floorIndex, ov, vr));
+    out[u.no] = cache.rooms.get(ck);
+  }
+  return out;
+}
+export const unitKey = (alt, floorIndex, u) => `${alt.id}|${floorIndex}|${u.no}`;
 
 export function selectedAlternative(p) {
   const plan = computePlan(p);

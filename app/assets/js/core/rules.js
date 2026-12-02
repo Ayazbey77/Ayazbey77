@@ -19,6 +19,7 @@ export function createRuleSet(base, overrides = {}) {
     unitType: (t) => base.unitTypes[t],
     unitTypes: base.unitTypes,
     room: (r) => base.rooms[r],
+    program: (t) => (base.programs || {})[t] || [],
     rooms: base.rooms,
     keys: () => Object.keys(base.params),
     base,

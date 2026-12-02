@@ -207,11 +207,14 @@ export function drawFloor(v, floor, core, o = {}) {
   const fs = Math.max(0.42, Math.max(W, D) / 30);
   grid(v, { minX: 0, minY: 0, maxX: W, maxY: D }, 1);
   const LU = v.layer('daire', 'Daireler / dükkanlar');
+  if (o.rooms) v.layer('oda', 'Oda bölmeleri');
   const LC = v.layer('cekirdek', 'Çekirdek');
   const LH = v.layer('dolasim', 'Dolaşım');
+  if (o.rooms) v.layer('mobilya', 'Mobilya');
   const LW = v.layer('duvar', 'Duvarlar');
   const LK = v.layer('kapi', 'Kapı ve pencereler');
   const LT = v.layer('etiket', 'Alan etiketleri');
+  if (o.rooms) v.layer('oda-etiket', 'Oda etiketleri');
   const LD = v.layer('olcu', 'Ölçüler');
 
   for (const u of floor.units) {
@@ -262,8 +265,10 @@ export function drawFloor(v, floor, core, o = {}) {
       // Kapı yönü: dolaşımdan daireye. sharedSegments 'into' a→b (daire→dolaşım) tersidir
       door(v, LK, { a: best.a, b: best.b, into: G.mul(best.into, 1) }, 0.9); doors++;
     }
-    windows += windowsOnFacade(v, LK, u.pieces, W, D);
+    if (!(o.rooms && o.rooms[u.no] && o.rooms[u.no].ok)) windows += windowsOnFacade(v, LK, u.pieces, W, D);
+    else windows += o.rooms[u.no].rooms.reduce((s, r) => s + (r.windows || []).length, 0);
   }
+  if (o.rooms) drawRooms(v, o.rooms, { fs: fs * 0.55, selectedUnit: o.selectedUnit, selectedRoom: o.selectedRoom, selectedItem: o.selectedItem, editable: o.editable, showFurniture: o.showFurniture });
   // Bina giriş kapısı
   const ent = floor.circulation.find((c) => c.kind === 'entrance');
   if (ent) {
@@ -281,6 +286,13 @@ export function drawFloor(v, floor, core, o = {}) {
     const biggest = u.pieces.slice().sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
     const c = [(biggest[0] + biggest[2]) / 2, (biggest[1] + biggest[3]) / 2];
     const title = u.commercial ? `DÜKKAN ${u.no}` : `DAİRE ${u.no}`;
+    if (o.rooms && o.rooms[u.no] && o.rooms[u.no].ok) {
+      // Odalı görünümde daire etiketi küçük rozet olarak giriş kapısı yakınında
+      const ent = o.rooms[u.no].rooms.find((r) => r.entrance);
+      const p0 = ent ? [(ent.entrance.a[0] + ent.entrance.b[0]) / 2, (ent.entrance.a[1] + ent.entrance.b[1]) / 2] : c;
+      v.text(LT, [p0[0], p0[1] + fs * 0.9], `${title} · ${u.type}`, { 'font-size': fs * 0.5, fill: '#8a6a2a', 'font-weight': 800, 'paint-order': 'stroke', stroke: '#fff', 'stroke-width': fs * 0.2, 'pointer-events': 'none' });
+      continue;
+    }
     v.text(LT, [c[0], c[1] + fs * 1.1], title, { 'font-size': fs * 0.85, fill: NAVY, 'font-weight': 800, 'letter-spacing': fs * 0.04 });
     if (!u.commercial) v.text(LT, [c[0], c[1] + fs * 0.05], u.type, { 'font-size': fs * 1.05, fill: '#8a6a2a', 'font-weight': 700 });
     v.text(LT, [c[0], c[1] - fs * 1.0], `Brüt ${fmt(u.gross, 1)} m²`, { 'font-size': fs * 0.62, fill: '#33415c' });
@@ -303,4 +315,82 @@ export function drawFloor(v, floor, core, o = {}) {
   v.text(LD, [W / 2, D + fs * 1.4], 'ARKA CEPHE', { 'font-size': fs * 0.6, fill: '#5b6b85', 'letter-spacing': fs * 0.08 });
   const pad = fs * 7;
   return { bounds: { minX: -pad, minY: -pad, maxX: W + pad * 0.7, maxY: D + pad * 0.5 }, doors, windows };
+}
+
+/* ------------------------------------------------------------------ */
+/*  Odalar ve tefrişat                                                  */
+/* ------------------------------------------------------------------ */
+const ROOM_FILL = { salon: '#fbf8f1', mutfak: '#f3f6f1', yatak: '#f6f4fb', yatak2: '#f6f4fb', banyo: '#eaf3f8', wc: '#eaf3f8', antre: '#f4f1ea', hol: '#f4f1ea', depo: '#efedea', balkon: '#f1f6ee' };
+
+/** Daire odalarını, iç kapıları, balkonu ve mobilyaları çizer */
+export function drawRooms(v, unitRooms, o = {}) {
+  const LR = v.layer('oda', 'Oda bölmeleri');
+  const LF = v.layer('mobilya', 'Mobilya');
+  const LT = v.layer('oda-etiket', 'Oda etiketleri');
+  const LK = v.layer('kapi', 'Kapı ve pencereler');
+  const fs = o.fs || 0.4;
+  for (const [no, res] of Object.entries(unitRooms)) {
+    if (!res || !res.ok) continue;
+    for (const r of res.rooms) {
+      const sel = o.selectedRoom && o.selectedRoom === r.id && o.selectedUnit === no;
+      for (const p of r.pieces) v.rect(LR, p, { fill: ROOM_FILL[r.kind] || '#fff', stroke: r.outside ? '#5b6b85' : NAVY, 'stroke-width': r.outside ? 1 : 1.3, 'stroke-dasharray': r.outside ? '4 3' : null, 'data-room': r.id, 'data-unit': no, class: 'hit-room' });
+      if (sel) for (const p of r.pieces) v.rect(LR, p, { fill: 'none', stroke: ACCENT, 'stroke-width': 3.5 });
+      if (!r.checks || !r.checks.ok) for (const p of r.pieces) v.rect(LR, p, { fill: 'rgba(192,57,43,0.06)', stroke: 'none' });
+    }
+  }
+  for (const [no, res] of Object.entries(unitRooms)) {
+    if (!res || !res.ok) continue;
+    for (const r of res.rooms) {
+      for (const d of r.doors || []) door(v, LK, { a: d.a, b: d.b, into: d.into }, d.width);
+      for (const w of r.windows || []) {
+        v.line(LK, w.a, w.b, { stroke: '#fff', 'stroke-width': 4.5 });
+        v.line(LK, w.a, w.b, { stroke: '#3b6ea8', 'stroke-width': 1.4 });
+      }
+      if (o.showFurniture !== false) for (const it of r.furniture || []) furnitureGlyph(v, LF, it, { selected: o.selectedItem === it.id, conflict: (r.conflicts || []).some((c) => c.item === it.id || c.other === it.id), editable: !!o.editable });
+      const big = r.pieces.slice().sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
+      const c = [(big[0] + big[2]) / 2, (big[1] + big[3]) / 2];
+      const small = Math.min(big[2] - big[0], big[3] - big[1]);
+      const f = Math.min(fs, small / 4.2);
+      if (r.kind === 'hol' && small < 1.5) continue;
+      v.text(LT, [c[0], c[1] + f * 0.55], r.label, { 'font-size': f, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.35, 'pointer-events': 'none' });
+      v.text(LT, [c[0], c[1] - f * 0.65], `${fmt(r.net, 1)} m²`, { 'font-size': f * 0.85, fill: '#5b6b85', 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.3, 'pointer-events': 'none' });
+    }
+  }
+}
+
+function furnitureGlyph(v, L, it, { selected, conflict, editable }) {
+  const b = it.body;
+  const stroke = conflict ? RED : selected ? ACCENT : '#6b7a93';
+  const g = v.el(L, 'g', { 'data-furn': it.id, class: editable && !it.deco ? 'hit-furn' : '' });
+  v.rect(g, b, { fill: conflict ? 'rgba(192,57,43,.12)' : '#ffffff', stroke, 'stroke-width': selected ? 2.4 : 0.9, rx: 0.04 });
+  const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2, w = b[2] - b[0], d = b[3] - b[1];
+  const r = ((it.rot % 360) + 360) % 360;
+  // "arka" (duvar) tarafı: rot 0 → y0, 180 → y1, 270 → x0, 90 → x1
+  const back = (k) => (r === 0 ? [b[0], b[1], b[2], b[1] + k] : r === 180 ? [b[0], b[3] - k, b[2], b[3]] : r === 270 ? [b[0], b[1], b[0] + k, b[3]] : [b[2] - k, b[1], b[2], b[3]]);
+  const st = { fill: 'none', stroke, 'stroke-width': 0.7 };
+  switch (it.key) {
+    case 'bed2': case 'bed1': {
+      const p = back(0.32);
+      const n = it.key === 'bed2' ? 2 : 1;
+      if (r === 0 || r === 180) for (let i = 0; i < n; i++) { const pw = w / n; v.rect(g, [p[0] + i * pw + 0.06, p[1] + 0.05, p[0] + (i + 1) * pw - 0.06, p[3] - 0.05], { ...st, rx: 0.05 }); }
+      else for (let i = 0; i < n; i++) { const ph = d / n; v.rect(g, [p[0] + 0.05, p[1] + i * ph + 0.06, p[2] - 0.05, p[1] + (i + 1) * ph - 0.06], { ...st, rx: 0.05 }); }
+      const fold = r === 0 ? [[b[0], b[1] + d * 0.55], [b[2], b[1] + d * 0.55]] : r === 180 ? [[b[0], b[3] - d * 0.55], [b[2], b[3] - d * 0.55]] : r === 270 ? [[b[0] + w * 0.55, b[1]], [b[0] + w * 0.55, b[3]]] : [[b[2] - w * 0.55, b[1]], [b[2] - w * 0.55, b[3]]];
+      v.line(g, fold[0], fold[1], st);
+      break;
+    }
+    case 'sofa': case 'armchair': v.rect(g, back(0.22), st); break;
+    case 'sink': v.el(g, 'ellipse', { cx: cx, cy: -cy, rx: Math.min(w, d) * 0.3, ry: Math.min(w, d) * 0.24, ...st, 'vector-effect': 'non-scaling-stroke' }); break;
+    case 'hob': for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) v.circle(g, [cx + dx * w * 0.22, cy + dy * d * 0.22], Math.min(w, d) * 0.12, { ...st, 'vector-effect': 'non-scaling-stroke' }); break;
+    case 'wc': v.el(g, 'ellipse', { cx: cx, cy: -cy, rx: w * 0.42, ry: d * 0.34, ...st, 'vector-effect': 'non-scaling-stroke' }); v.rect(g, back(0.16), st); break;
+    case 'basin': case 'basinS': v.el(g, 'ellipse', { cx: cx, cy: -cy, rx: w * 0.36, ry: d * 0.3, ...st, 'vector-effect': 'non-scaling-stroke' }); break;
+    case 'shower': v.line(g, [b[0], b[1]], [b[2], b[3]], st); v.line(g, [b[0], b[3]], [b[2], b[1]], st); break;
+    case 'washer': case 'dishw': v.circle(g, [cx, cy], Math.min(w, d) * 0.3, { ...st, 'vector-effect': 'non-scaling-stroke' }); break;
+    case 'fridge': v.line(g, [b[0], b[1]], [b[2], b[3]], st); break;
+    case 'wardrobe': case 'wardrobeS': case 'coat': { const p = r === 0 || r === 180 ? [[b[0], cy], [b[2], cy]] : [[cx, b[1]], [cx, b[3]]]; v.line(g, p[0], p[1], { ...st, 'stroke-dasharray': '3 2' }); break; }
+    case 'tv': v.rect(g, back(0.06), { ...st, fill: '#6b7a93' }); break;
+    case 'dining6': case 'dining4': break;
+    default: break;
+  }
+  if (it.deco) g.setAttribute('pointer-events', 'none');
+  return g;
 }
