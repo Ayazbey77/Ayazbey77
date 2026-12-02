@@ -228,6 +228,35 @@ export async function extractText(file, onProgress = () => {}, opts = {}) {
   throw new Error('Desteklenmeyen dosya türü. PDF, JPG, PNG veya TXT yükleyiniz.');
 }
 
+/**
+ * Paftadan parsel çıkarmak için belgenin ilk sayfasını yüksek çözünürlükte görüntüye çevirir.
+ * Dönüş: { canvas, w, h, pxPerMm (PDF'de kağıt ölçüsü biliniyor; fotoğrafta null) }
+ */
+export async function renderPlanPage(file, pageNo = 1) {
+  const name = file.name.toLowerCase();
+  if (file.type === 'application/pdf' || name.endsWith('.pdf')) {
+    const lib = await pdfjs();
+    const doc = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, disableFontFace: true }).promise;
+    const page = await doc.getPage(Math.min(pageNo, doc.numPages));
+    const vp0 = page.getViewport({ scale: 1 });
+    const scale = Math.min(300 / 72, 3600 / Math.max(vp0.width, vp0.height));
+    const vp = page.getViewport({ scale });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await page.render({ canvasContext: g, viewport: vp }).promise;
+    return { canvas: c, w: c.width, h: c.height, pxPerMm: scale * 72 / 25.4 };
+  }
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+  const k = Math.min(1, 4000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(bmp, 0, 0, c.width, c.height);
+  if (bmp.close) bmp.close();
+  return { canvas: c, w: c.width, h: c.height, pxPerMm: null };
+}
+
 /** Küçük görsel önizleme (veri URL) */
 export async function thumbnail(file) {
   const name = file.name.toLowerCase();

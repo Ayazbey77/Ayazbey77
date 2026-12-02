@@ -97,7 +97,7 @@ export const FIELD_DEFS = [
     { re: 'T\\.?\\s?A\\.?\\s?K\\.?\\s?S\\.?|TABAN\\s*ALANI\\s*KATSAYISI|TABAN\\s*ALANI\\s*ORANI', w: 1 },
   ] },
   { key: 'kaks', label: 'KAKS / Emsal', kind: 'ratio', range: [0.05, 20], labels: [
-    { re: 'K\\.?\\s?A\\.?\\s?K\\.?\\s?S\\.?|KAT\\s*ALANI\\s*KATSAYISI|EMSAL(?:\\s*DEĞERİ)?|İNŞAAT\\s*ALANI\\s*KATSAYISI', w: 1 },
+    { re: 'K\\.?\\s?A\\.?\\s?K\\.?\\s?S\\.?|KAT\\s*ALANI\\s*KATSAYISI|(?:İNŞAAT\\s*)?EMSAL(?:İ|\\s*DEĞERİ)?|İNŞAAT\\s*ALANI\\s*KATSAYISI', w: 1 },
     { re: 'E', w: 0.75, strict: true },
   ] },
   { key: 'hmax', label: 'Yençok / Hmax (m)', kind: 'length', range: [2.5, 400], labels: [
@@ -132,7 +132,7 @@ export const FIELD_DEFS = [
     { re: 'PARSEL\\s*DERİNLİĞİ|PARSEL\\s*BOYU|DERİNLİK', w: 0.8 },
   ] },
   { key: 'nizam', label: 'Yapı nizamı', kind: 'enum', labels: [], map: { 'AYRIK': 'ayrik', 'BİTİŞİK': 'bitisik', 'İKİZ': 'ikiz', 'BLOK': 'blok', 'SERBEST': 'serbest', 'A': 'ayrik', 'B': 'bitisik', 'BL': 'blok', 'İ': 'ikiz', 'İK': 'ikiz' } },
-  { key: 'use', label: 'Kullanım amacı', kind: 'text', labels: [{ re: 'KULLANIM\\s*(?:AMACI|KARARI|ALANI|TÜRÜ)|PLAN\\s*(?:FONKSİYONU|KARARI|KULLANIMI)|FONKSİYON(?:U)?|İMAR\\s*DURUMU\\s*\\(?KULLANIM\\)?|ALAN\\s*KULLANIMI|LEJANT', w: 0.9 }] },
+  { key: 'use', label: 'Kullanım amacı', kind: 'text', labels: [{ re: 'PLANDAKİ\\s*KONUMU|PLAN(?:DAKİ)?\\s*KULLANIM(?:I)?|KULLANIM\\s*(?:AMACI|KARARI|ALANI|TÜRÜ)|PLAN\\s*(?:FONKSİYONU|KARARI|KULLANIMI)|FONKSİYON(?:U)?|İMAR\\s*DURUMU\\s*\\(?KULLANIM\\)?|ALAN\\s*KULLANIMI|LEJANT', w: 0.9 }] },
 ];
 const DEF = Object.fromEntries(FIELD_DEFS.map((d) => [d.key, d]));
 
@@ -358,7 +358,7 @@ function collectSpecial(ctx, add) {
       if (m[1]) add('basements', { v: +m[1], score: 0.8, strat: 'Z+n', li, col: m.index });
     }
     // "5 KAT", "5 KATLI", "(5) KAT" – kat adedi yazısız
-    const reK = /(?<![\d.,])\(?(\d{1,2})\)?\s*(?:\([${L}]+\)\s*)?KAT(?:LI)?(?![${L}])(?!\s*(?:ADED|SAYI|ALAN|YÜKSEK|KARŞILI|MÜLKİY|İRTİFAK|BAHÇE|PLANI|NİZAM))/g;
+    const reK = /(?<![\d.,])\(?(\d{1,2})\)?\s*(?:\([A-ZÇĞİÖŞÜ]+\)\s*)?KAT(?:LI)?(?![A-ZÇĞİÖŞÜ])(?!\s*(?:ADED|SAYI|ALAN|YÜKSEK|KARŞILI|MÜLKİY|İRTİFAK|BAHÇE|PLANI|NİZAM))/g;
     while ((m = reK.exec(line)) !== null) {
       const before = line.slice(Math.max(0, m.index - 12), m.index);
       if (/BODRUM|\+\s*$/.test(before)) continue;
@@ -368,7 +368,7 @@ function collectSpecial(ctx, add) {
     const reB = /(\d)\s*(?:ADET\s*)?BODRUM\s*KAT/g;
     while ((m = reB.exec(line)) !== null) add('basements', { v: +m[1], score: 0.75, strat: 'kalıp', li, col: m.index });
     // Plan lejantı: "A-4", "B-3", "BL-5", "AYRIK 4 KAT"
-    const reLeg = /(?<![${L}0-9])(A|B|BL|İ|İK)\s*-\s*(\d{1,2})(?![\d.,${L}])/g;
+    const reLeg = /(?<=^|\s)(A|B|BL|İ|İK)\s*-\s*(\d{1,2})(?=\s|$)/g;
     while ((m = reLeg.exec(line)) !== null) {
       if (/PAFTA|ADA|PARSEL|SOKAK|CADDE|NO/.test(line.slice(Math.max(0, m.index - 14), m.index))) continue;
       add('nizam', { v: DEF.nizam.map[m[1]], score: 0.6, strat: 'lejant', li, col: m.index });
@@ -377,7 +377,7 @@ function collectSpecial(ctx, add) {
     // Nizam yazısı
     const reN = /\b(AYRIK|BİTİŞİK|İKİZ|BLOK|SERBEST)\s*(?:NİZAM|DÜZEN)/g;
     while ((m = reN.exec(line)) !== null) add('nizam', { v: DEF.nizam.map[m[1]], score: 1, strat: 'satır', li, col: m.index });
-    const reN2 = /(?:YAPI\s*)?(?:NİZAM(?:I)?|YAPILAŞMA\s*DÜZENİ|DÜZEN(?:İ)?)\s*[:=\-]?\s*(AYRIK|BİTİŞİK|İKİZ|BLOK|SERBEST|A|B|BL)(?![${L}])/g;
+    const reN2 = /(?:YAPI\s*)?(?:NİZAM(?:I)?|YAPILAŞMA\s*DÜZENİ|DÜZEN(?:İ)?)\s*[:=\-]?\s*(AYRIK|BİTİŞİK|İKİZ|BLOK|SERBEST|A|B|BL)(?![A-ZÇĞİÖŞÜ])/g;
     while ((m = reN2.exec(line)) !== null) add('nizam', { v: DEF.nizam.map[m[1]], score: 1, strat: 'satır', li, col: m.index });
     // Nizam tablo: "NİZAM" başlığı altında
     const reN3 = /(?:YAPI\s*)?NİZAM(?:I)?|YAPILAŞMA\s*DÜZENİ/g;
@@ -388,7 +388,7 @@ function collectSpecial(ctx, add) {
       if (cell && DEF.nizam.map[cell.split(' ')[0]] && cell.split(' ')[0].length > 2) add('nizam', { v: DEF.nizam.map[cell.split(' ')[0]], score: 0.9, strat: 'tablo', li: li + 1, col: m.index });
     }
     // Kullanım: tanınan fonksiyon adları
-    const reU = /(?<![${L}])((?:(?:KONUT|TİCARET|TİCARİ)\s*\+\s*(?:KONUT|TİCARET|TURİZM)|TİCARET\s*-\s*KONUT|KONUT\s*-\s*TİCARET|MERKEZİ\s*İŞ|KONUT\s*DIŞI\s*KENTSEL\s*ÇALIŞMA|GELİŞME\s*KONUT|YERLEŞİK\s*KONUT|KONUT|TİCARET|TURİZM(?:\s*\+\s*TİCARET)?|SANAYİ|KÜÇÜK\s*SANAYİ|KARMA\s*KULLANIM|KARMA)\s*(?:ALANI|ALANLARI|BÖLGESİ))(?![${L}])/g;
+    const reU = /(?<![A-ZÇĞİÖŞÜ])((?:(?:KONUT|TİCARET|TİCARİ)\s*\+\s*(?:KONUT|TİCARET|TURİZM)|TİCARET\s*-\s*KONUT|KONUT\s*-\s*TİCARET|MERKEZİ\s*İŞ|KONUT\s*DIŞI\s*KENTSEL\s*ÇALIŞMA|GELİŞME\s*KONUT|YERLEŞİK\s*KONUT|YERLEŞİK\s*MESKUN|MESKUN|KONUT|TİCARET|TURİZM(?:\s*\+\s*TİCARET)?|SANAYİ|KÜÇÜK\s*SANAYİ|KARMA\s*KULLANIM|KARMA)\s*(?:ALANI|ALANLARI|BÖLGESİ))(?![A-ZÇĞİÖŞÜ])/g;
     while ((m = reU.exec(line)) !== null) add('use', { v: titleCaseTr(m[1].replace(/\s+/g, ' ')), score: 0.7, strat: 'fonksiyon', li, col: m.index });
   });
   // Belediye adı: "T.C. KARTAL BELEDİYE BAŞKANLIĞI", "İZMİR BÜYÜKŞEHİR BELEDİYESİ"
@@ -399,7 +399,7 @@ function collectSpecial(ctx, add) {
     if (/ÖRNEK|^İMAR|^FEN/.test(name) || seen.has(name)) continue;
     seen.add(name);
     const li = lineOf(ctx.starts, mb.index + mb[0].length - 1);
-    add('belediye', { v: titleCaseTr(name) + (/BÜYÜKŞEHİR/.test(mb[0]) ? ' Büyükşehir' : '') + ' Belediyesi', score: 0.9, strat: 'başlık', li, col: 0 });
+    add('belediye', { v: titleCaseTr(name) + (/BÜYÜKŞEHİR/.test(mb[0]) ? ' Büyükşehir' : '') + ' Belediyesi', score: seen.size === 1 ? 0.9 : 0.55, strat: 'başlık', li, col: 0 });
   }
 }
 
@@ -430,6 +430,9 @@ export function parseZoningText(rawText, { method = 'pdf-text', learned = null }
 
   const fields = {};
   const baseConf = method === 'ocr' ? 2 : 3;
+  // Kat adedi adayları Hmax ile tutarlı olmalı (kat başına en az 2,4 m)
+  const hm = (all.hmax || []).filter((c) => c.score >= 0.9).map((c) => c.v);
+  if (hm.length && all.maxFloors) all.maxFloors = all.maxFloors.filter((c) => c.v * 2.4 <= Math.max(...hm) + 3.5);
   for (const def of FIELD_DEFS) {
     const cs = all[def.key] || [];
     if (!cs.length) { fields[def.key] = { value: null, status: 'missing', label: def.label }; continue; }
@@ -465,6 +468,13 @@ export function parseZoningText(rawText, { method = 'pdf-text', learned = null }
   for (const [k, re] of [['hmax', /(?:HMAX|HMAKS|YENÇOK)\s*[:=]?\s*SERBEST/], ['kaks', /(?:EMSAL|KAKS)\s*[:=]?\s*SERBEST/], ['maxFloors', /KAT\s*ADED[İI]\s*[:=]?\s*SERBEST/]]) {
     if (fields[k].status === 'missing' && re.test(text)) notes.push(`${DEF[k].label}: belgede "serbest" yazıyor – sayısal sınır yok, ilgili yönetmelik ve plan notlarına göre belirleyiniz.`);
   }
+  // Sayısal olmayan bahçe/çekme ifadeleri
+  for (const [k, re] of [['front', /ÖN\s*BAHÇE[^\n]{0,25}?(RUHSATLI\s*TEŞEKKÜL|MEVCUT\s*(?:DOKU|TEŞEKKÜL|YAPI)|TEŞEKKÜL|YÖNETMELİK|PLAN\s*NOTU)/], ['rear', /ARKA\s*BAHÇE[^\n]{0,25}?(RUHSATLI\s*TEŞEKKÜL|MEVCUT\s*(?:DOKU|TEŞEKKÜL|YAPI)|TEŞEKKÜL|YÖNETMELİK|PLAN\s*NOTU)/], ['side', /YAN\s*BAHÇE[^\n]{0,25}?(RUHSATLI\s*TEŞEKKÜL|MEVCUT|YÖNETMELİK|PLAN\s*NOTU)/]]) {
+    const m = text.match(re);
+    if (m && fields[k].status === 'missing') notes.push(`${DEF[k].label}: belgede "${titleCaseTr(m[1])}" yazıyor – sayısal değer yok. ${/TEŞEKKÜL|MEVCUT/.test(m[1]) ? 'Mesafe, ruhsatlı komşu yapıların oluşturduğu hatta (mevcut doku) göre belirlenir; komşu yapı hattını ölçüp giriniz.' : 'İlgili imar yönetmeliğindeki asgari mesafeyi giriniz.'}`);
+  }
+  if (fields.nizam.value === 'bitisik' && fields.side.status === 'missing') notes.push('Bitişik nizam: yan bahçe mesafesi 0 alınır (komşu parsellere bitişik). Köşe parsel veya plan notu farklı diyorsa düzeltiniz.');
+  if (fields.kaks.status === 'missing' && fields.taks.status === 'missing') notes.push(`Belgede emsal (KAKS) ve TAKS yok${fields.hmax.value ? `; yapılaşma Hmax ${fields.hmax.value} m` : ''}${fields.nizam.value ? `, ${({ ayrik: 'ayrık', bitisik: 'bitişik', blok: 'blok', ikiz: 'ikiz', serbest: 'serbest' })[fields.nizam.value]} nizam` : ''} ve çekme/bina derinliği sınırlarıyla belirlenir. Sistem bu durumda hesabı kat sayısı ve yapılaşma alanına göre yapar; plan notlarında emsal varsa giriniz.`);
   // Yan bahçe formülü: "H/2"
   if (/YAN\s*BAHÇE[^\n]{0,40}H\s*\/\s*2/.test(text)) notes.push('Yan bahçe mesafesi "H/2" formülüyle verilmiş: bina yüksekliğinin yarısı (yönetmelikteki asgari değerden az olmamak üzere). Değeri bina yüksekliğine göre giriniz.');
   for (const f of Object.values(fields)) if (f.fix) notes.push(`${f.label}: "${f.snippet}" satırındaki değer ${f.fix} (${f.value}). Lütfen teyit ediniz.`);
@@ -513,7 +523,22 @@ export function titleCaseTr(s) {
 }
 
 function extractPlanNotes(text) {
-  const i = text.search(/PLAN\s*NOTLARI|ÖZEL\s*HÜKÜMLER|AÇIKLAMALAR|UYGULAMA\s*HÜKÜMLERİ|PLAN\s*HÜKÜMLERİ/);
+  const notLines = [];
+  text.split('\n').forEach((l, idx, arr) => {
+    const t = l.replace(/\s{2,}/g, '  ').trim();
+    const m = t.match(/^NOT\s*\d*\s*[:.]\s*(.+?)(?:\s{2,}|$)/);
+    if (m) {
+      let note = m[1].trim();
+      for (let k = idx + 1; k < Math.min(arr.length, idx + 4); k++) { const n = arr[k].replace(/\s{2,}/g, '  ').trim().split('  ')[0]; if (!n || /^NOT\b/.test(n) || n.length < 6) break; if (/^[A-ZÇĞİÖŞÜ(]/.test(n) && note.length < 400) note += ' ' + n; }
+      if (note.length > 8) notLines.push(note.slice(0, 500));
+    }
+  });
+  const main = planNotesBlock(text);
+  return [...main, ...notLines.filter((n) => !main.some((x) => x.includes(n.slice(0, 30))))].slice(0, 40);
+}
+
+function planNotesBlock(text) {
+  const i = text.search(/(?:^|\n)\s*(?:PLAN\s*NOTLARI|ÖZEL\s*HÜKÜMLER|AÇIKLAMALAR|UYGULAMA\s*HÜKÜMLERİ|PLAN\s*HÜKÜMLERİ)\s*:?\s*(?:\n|$)/);
   if (i < 0) return [];
   const chunk = text.slice(i).split('\n').slice(1, 80);
   const out = [];

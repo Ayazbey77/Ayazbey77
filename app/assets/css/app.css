@@ -414,3 +414,14 @@ body.stage-full .bottombar, body.stage-full .wa-fab { display: none !important; 
 .alt-picks { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
 .muted.xs, .xs { font-size: 11.5px; }
 @media (pointer: coarse) { .review-tbl .inp-sm { font-size: 16px; } }
+
+/* Paftadan parsel çıkarma */
+.plan-box { border-color: var(--gold-600, #b08a3e); }
+.inp-group { display: flex; align-items: center; gap: 6px; }
+.inp-group span { color: var(--muted); font-weight: 600; }
+.inp-group .inp { flex: 1; min-width: 0; }
+.stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.plan-seg { flex-wrap: wrap; }
+.plan-seg .btn { border-radius: 0; flex: 1 1 auto; }
+.shape-box { background: #fbf7ee; }
+.tbl tr.hl td { background: #eaf6ee; }

@@ -1,5 +1,6 @@
 import { esc, fmt, toast } from '../ui/dom.js';
-import { extractText, thumbnail } from '../services/extract.js';
+import { extractText, thumbnail, renderPlanPage } from '../services/extract.js';
+import { extractParcel, ringToMeters, detectScale, toGray } from '../core/planimage.js';
 import { parseZoningText, parseTrNumber, learnLabel, FIELD_DEFS } from '../core/docparse.js';
 import { parseGeoJSON, parseKML, parseCoordinateText, lonLatToLocal } from '../core/geoimport.js';
 import { learnedLabels, addLearned, learnedCount, learnedList, clearLearned } from '../services/docprofiles.js';
@@ -22,6 +23,11 @@ const CONF_CLASS = { 'yüksek': 'ok', orta: 'warn', 'düşük': 'bad' };
 const MAX_SIZE = 20 * 1024 * 1024;
 
 let busy = null; // { name, status, progress }
+const docFiles = new Map(); // docId → File (yalnızca bu oturumda; paftadan parsel çıkarmak için)
+let plan = null; // paftadan parsel çıkarma oturumu
+
+export const stageTitle = 'İmar paftası';
+export const hasStage = () => !!plan;
 let geoCandidates = null;
 
 export function render(ctx) {
@@ -43,6 +49,7 @@ export function render(ctx) {
     <div class="row-end"><button class="btn" id="btnParsePaste">Metni ayrıştır</button></div>
   </details>
 
+  ${plan ? planHtml(p) : ''}
   ${geoCandidates ? geoHtml(geoCandidates) : ''}
   ${ex ? reviewHtml(p, ex) : ''}
 
@@ -53,7 +60,7 @@ export function render(ctx) {
       <div class="doc-info"><b>${esc(d.name)}</b>
         <div class="muted">${esc(methodLabel(d.method))} · ${fmt(d.size / 1024, 0)} KB · ${esc(new Date(d.addedAt).toLocaleString('tr-TR'))}${d.serverId ? ' · sunucuda' : ''}</div>
         ${d.warnings && d.warnings.length ? `<div class="muted warn-t">${d.warnings.map(esc).join(' ')}</div>` : ''}
-        <div class="doc-actions">${d.text ? `<button class="btn btn-xs" data-reparse="${d.id}">Yeniden ayrıştır</button> <button class="btn btn-xs" data-showtext="${d.id}">Metni göster</button>` : ''} <button class="btn btn-xs btn-danger-ghost" data-deldoc="${d.id}">Kaldır</button></div>
+        <div class="doc-actions">${docFiles.has(d.id) && /pdf|ocr/.test(d.method || '') ? `<button class="btn btn-xs" data-plan="${d.id}">Paftadan parsel çıkar</button> ` : ''}${d.text ? `<button class="btn btn-xs" data-reparse="${d.id}">Yeniden ayrıştır</button> <button class="btn btn-xs" data-showtext="${d.id}">Metni göster</button>` : ''} <button class="btn btn-xs btn-danger-ghost" data-deldoc="${d.id}">Kaldır</button></div>
       </div>
     </div>`).join('')}</div>` : '<div class="empty">Henüz belge yüklenmedi. Belgeniz yoksa <a href="#/parsel">parsel</a> ve <a href="#/imar">imar</a> bilgilerini elle girebilirsiniz.</div>'}
   <div class="row-end"><a class="btn btn-primary" href="#/parsel">Parsel geometrisine geç →</a></div>`;
@@ -106,6 +113,9 @@ function reviewHtml(p, ex) {
     ${ex.geoCoordinates && ex.geoCoordinates.length >= 3 ? `<div class="box inner"><b>Belgede ${ex.geoCoordinates.length} enlem/boylam köşe noktası bulundu</b>
       <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Nokta</th><th>Enlem</th><th>Boylam</th></tr></thead><tbody>${ex.geoCoordinates.map((c) => `<tr><td>${esc(c.id)}</td><td>${c.lat.toFixed(7)}</td><td>${c.lon.toFixed(7)}</td></tr>`).join('')}</tbody></table></div>
       <div class="row-end"><button class="btn" id="btnUseGeo">Parsel geometrisi olarak kullan</button></div></div>` : ''}
+    ${!(ex.coordinates && ex.coordinates.length >= 3) && !(ex.geoCoordinates && ex.geoCoordinates.length >= 3) ? `<div class="box inner shape-box"><b>Parselin şekli ve yola konumu</b><br>
+      Belgede koordinat tablosu yok. Parsel şekli imar paftasından çıkarılabilir: paftada parselinizin içine dokunursunuz, sistem sınır çizgilerini izleyip parseli ve yola bakan kenarları bulur.
+      <div class="row-end">${docFiles.has(ex.docId) ? `<button class="btn btn-primary" data-plan="${esc(ex.docId)}">Paftadan parseli çıkar</button>` : '<span class="muted">Paftadan çıkarmak için belgeyi bu oturumda yeniden yükleyin.</span>'}</div></div>` : ''}
     ${!(ex.coordinates && ex.coordinates.length >= 3) && !(ex.geoCoordinates && ex.geoCoordinates.length >= 3) && fr && dp ? `<div class="box inner">Belgede koordinat yok; cephe <b>${fmt(fr)} m</b> × derinlik <b>${fmt(dp)} m</b> okundu. <button class="btn btn-sm" id="btnUseRect">Dikdörtgen parsel oluştur</button></div>` : ''}
     ${ex.planNotes && ex.planNotes.length ? `<details class="box inner"><summary>Plan notları (${ex.planNotes.length}) – otomatik yorumlanmaz, okuyarak değerlendiriniz</summary><ol class="plan-notes">${ex.planNotes.map((n) => `<li>${esc(n)}</li>`).join('')}</ol></details>` : ''}
     ${ex.keywordLines && ex.keywordLines.length ? `<details class="box inner"><summary>Bodrum / çatı / otopark / ticari ile ilgili satırlar (${ex.keywordLines.length})</summary><ul class="plan-notes">${ex.keywordLines.map((n) => `<li>${esc(n)}</li>`).join('')}</ul></details>` : ''}
@@ -145,6 +155,7 @@ async function handleFile(ctx, file) {
     let serverId = null;
     if (ctx.user) { try { const up = await api.uploadDocument(file, ctx.p.serverId, 'imar'); serverId = up.document && up.document.id; } catch (e) { toast('Belge sunucuya yüklenemedi (yerel işleme devam ediyor): ' + e.message, 'warn'); } }
     busy = null;
+    docFiles.set(docId, file);
     ctx.store.update((d) => {
       d.documents.push({ id: docId, name: file.name, size: file.size, type: file.type, method: ext.method, pages: ext.pages, addedAt: new Date().toISOString(), thumb, text: ext.text.slice(0, 60000), warnings: ext.warnings, serverId });
       d.extraction = { docId, docName: file.name, ...parsed };
@@ -204,7 +215,19 @@ export function applyExtraction(d, edits = null, docText = '') {
     n++;
   }
   if (ex.planNotes && ex.planNotes.length) d.zoning.planNotes = ex.planNotes;
-  return { n, learned };
+  // Bitişik nizam belgeden geldiyse ve yan bahçe belgede yoksa eski (ayrık) yan bahçe değeri geçersizdir
+  const nz = d.zoning.nizam && d.zoning.nizam.v;
+  const sideGiven = (edits && parseEdit('side', edits.side) != null) || (ex.fields.side && ex.fields.side.value != null);
+  if (nz === 'bitisik' && !sideGiven && d.zoning.side && d.zoning.side.v) {
+    setPath(d, 'zoning.side', { v: 0, src: SRC.DOC, st: ST.UNVERIFIED, snippet: (ex.fields.nizam && ex.fields.nizam.snippet) || 'Bitişik nizam', docId: ex.docId });
+  }
+  // Belgede bulunamayan ama projede önceden değeri olan temel imar bilgileri: kullanıcı uyarılır
+  const kept = [];
+  for (const [k, lbl] of [['taks', 'TAKS'], ['kaks', 'KAKS/Emsal'], ['maxFloors', 'Kat adedi'], ['front', 'Ön bahçe'], ['side', 'Yan bahçe'], ['rear', 'Arka bahçe']]) {
+    const f = ex.fields[k]; const e = edits ? parseEdit(k, edits[k]) : undefined;
+    if ((e === undefined || e === null) && (!f || f.status === 'missing') && d.zoning[k] && d.zoning[k].v != null && d.zoning[k].docId !== ex.docId) kept.push(lbl);
+  }
+  return { n, learned, kept };
 }
 
 function useParcel(d, pts, source, props = {}) {
@@ -230,9 +253,20 @@ export function mount(ctx, el) {
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) handleFile(ctx, f); });
   fileIn.addEventListener('change', () => { const f = fileIn.files[0]; if (f) handleFile(ctx, f); });
+  el.addEventListener('change', (e) => {
+    if (!plan) return;
+    if (e.target.id === 'planScale') { const v = Number(e.target.value); if (v >= 100 && v <= 20000) { plan.scaleDen = v; plan.ppm = planPpm(); if (plan.seeds.length) runPlan(ctx); else ctx.rerender(); } }
+    if (e.target.id === 'planArea') { const v = parseTrNumber(e.target.value, 'area'); plan.trueArea = v && v > 1 ? v : null; ctx.rerender(); }
+    if (e.target.id === 'planAdd') plan.addMode = e.target.checked;
+  });
   el.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
+    if (t.dataset.plan) { startPlan(ctx, t.dataset.plan); return; }
+    if (t.id === 'planClose') { plan = null; ctx.rerender(); return; }
+    if (t.id === 'planUse') { usePlan(ctx); return; }
+    if (t.id === 'planReset') { plan.seeds = []; plan.result = null; plan.msg = null; ctx.rerender(); return; }
+    if (t.dataset.planmode) { plan.useImar = t.dataset.planmode === 'imar'; ctx.rerender(); return; }
     if (t.dataset.pick) { const inp = el.querySelector(`[data-exf="${t.dataset.pick}"]`); if (inp) { inp.value = t.dataset.val; inp.focus(); } return; }
     if (t.id === 'btnApply') {
       const edits = {};
@@ -242,6 +276,7 @@ export function mount(ctx, el) {
       let res = { n: 0, learned: [] };
       ctx.store.update((d) => { res = applyExtraction(d, edits, doc && doc.text ? doc.text : ''); }, { label: 'belgeden aktar' });
       toast(`${res.n} bilgi projeye aktarıldı; imar hesabı güncellendi.${res.learned.length ? ` Öğrenilen belediye etiketi: ${res.learned.join(', ')}.` : ''}`, 'ok', 6000);
+      if (res.kept && res.kept.length) setTimeout(() => toast(`Belgede bulunamadı, projedeki önceki değer korundu: ${res.kept.join(', ')}. İmar hesabında kontrol edin veya silin.`, 'warn', 9000), 400);
       ctx.go('imar');
       return;
     }
@@ -300,4 +335,143 @@ export function mount(ctx, el) {
     }
     if (t.dataset.deldoc) ctx.store.update((d) => { d.documents = d.documents.filter((x) => x.id !== t.dataset.deldoc); if (d.extraction && d.extraction.docId === t.dataset.deldoc) d.extraction = null; });
   });
+}
+
+
+/* ───────────────────── Paftadan parsel çıkarma ───────────────────── */
+
+function planPpm() {
+  // PDF: kağıt ölçüsü biliniyor → 1 m = (1000/ölçek) mm kağıtta. Fotoğraf: A4 genişliği varsayımı (sonra alanla ölçeklenir)
+  const pxPerMm = plan.pxPerMm || plan.w / 210;
+  return pxPerMm * (1000 / (plan.scaleDen || 1000));
+}
+
+async function startPlan(ctx, docId) {
+  const file = docFiles.get(docId);
+  if (!file) { toast('Belge dosyası bu oturumda yok; yeniden yükleyin.', 'warn'); return; }
+  const doc = ctx.p.documents.find((d) => d.id === docId);
+  toast('Pafta hazırlanıyor…', 'info', 2000);
+  try {
+    const r = await renderPlanPage(file);
+    const g = r.canvas.getContext('2d', { willReadFrequently: true });
+    const gray = toGray(g.getImageData(0, 0, r.w, r.h).data, r.w, r.h);
+    const ex = ctx.p.extraction && ctx.p.extraction.docId === docId ? ctx.p.extraction : null;
+    const docArea = ex ? (ex.fields.netArea && ex.fields.netArea.value) || (ex.fields.parcelArea && ex.fields.parcelArea.value) : null;
+    plan = {
+      docId, name: file.name, w: r.w, h: r.h, gray, pxPerMm: r.pxPerMm,
+      href: r.canvas.toDataURL('image/jpeg', 0.82),
+      scaleDen: detectScale(doc && doc.text) || 1000,
+      seeds: [], result: null, msg: null, useImar: false, addMode: false,
+      trueArea: docArea || null, ada: ex && ex.fields.ada && ex.fields.ada.value, parsel: ex && ex.fields.parsel && ex.fields.parsel.value,
+    };
+    plan.ppm = planPpm();
+    window.__ayazPlan = plan; // tanılama
+    ctx.fittedFor = null;
+    ctx.rerender();
+    window.scrollTo(0, 0);
+  } catch (e) { toast('Pafta açılamadı: ' + e.message, 'error', 6000); }
+}
+
+function runPlan(ctx) {
+  plan.busy = true; plan.msg = null; ctx.rerender();
+  setTimeout(() => {
+    try {
+      const r = extractParcel({ gray: plan.gray, w: plan.w, h: plan.h }, plan.seeds, { pxPerM: plan.ppm });
+      plan.result = r.ok ? r : null;
+      plan.msg = r.ok ? null : r.message;
+      if (!r.ok) plan.seeds = plan.seeds.slice(0, -1);
+    } catch (e) { plan.msg = 'Parsel çıkarılamadı: ' + e.message; }
+    plan.busy = false;
+    ctx.rerender();
+  }, 30);
+}
+
+/** Seçili sonuç (kadastro veya yapılaşma), ölçek düzeltmesi uygulanmış metre koordinatları */
+function planGeometry() {
+  const r = plan.result;
+  if (!r) return null;
+  const src = plan.useImar && r.imar ? r.imar : r;
+  const area0 = src.areaM2;
+  const k = plan.trueArea && plan.calibrate !== false && plan.pxPerMm === null ? Math.sqrt(plan.trueArea / area0) : 1;
+  const pts = ringToMeters(src.ring, plan.ppm).map(([x, y]) => [Math.round(x * k * 1000) / 1000, Math.round(y * k * 1000) / 1000]);
+  return { pts, front: src.frontEdges, area: G.area(pts), k, kind: plan.useImar && r.imar ? 'imar' : (r.source || 'kadastro') };
+}
+
+function planHtml(p) {
+  const r = plan.result;
+  const g = planGeometry();
+  const isPhoto = plan.pxPerMm === null;
+  const hint = plan.ada || plan.parsel ? ` (ada <b>${esc(plan.ada ?? '—')}</b>, parsel <b>${esc(plan.parsel ?? '—')}</b>)` : '';
+  let res = '';
+  if (plan.busy) res = '<div class="progress-label">Parsel sınırları izleniyor…</div>';
+  else if (plan.msg) res = `<ul class="notes"><li class="note note-warn"><span class="note-ic">⚠</span><span>${esc(plan.msg)}</span></li></ul>`;
+  else if (g) {
+    const E = G.edges(g.pts);
+    const docDiff = plan.trueArea && !isPhoto ? (g.area - plan.trueArea) / plan.trueArea : null;
+    res = `
+      ${r.imar ? `<div class="seg plan-seg"><button class="btn btn-sm ${plan.useImar ? '' : 'btn-primary'}" data-planmode="kadastro">Kadastro parseli · ${fmt(r.areaM2 * g.k * g.k, 1)} m²</button><button class="btn btn-sm ${plan.useImar ? 'btn-primary' : ''}" data-planmode="imar">Yapılaşma alanı (plan çizgileri) · ${fmt(r.imar.areaM2 * g.k * g.k, 1)} m²</button></div>` : ''}
+      <div class="stats-row"><div class="stat"><span>Alan</span><b>${fmt(g.area, 1)} m²</b></div><div class="stat"><span>Köşe</span><b>${g.pts.length}</b></div><div class="stat"><span>Yola bakan kenar</span><b>${g.front.length || '—'}</b></div></div>
+      <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Kenar</th><th>Uzunluk</th><th>Konum</th></tr></thead><tbody>${E.map((e, i) => `<tr class="${g.front.includes(i) ? 'hl' : ''}"><td>K${i + 1}–K${((i + 1) % E.length) + 1}</td><td>${fmt(e.length)} m</td><td>${g.front.includes(i) ? '<b class="ok-t">Yol cephesi</b>' : 'Komşu parsel'}</td></tr>`).join('')}</tbody></table></div>
+      ${docDiff !== null ? `<div class="muted">Belgedeki alan ${fmt(plan.trueArea, 1)} m² · fark %${fmt(Math.abs(docDiff) * 100, 1)}${Math.abs(docDiff) > 0.08 ? ' – <b class="bad-t">ölçeği kontrol edin</b>' : ''}</div>` : ''}
+      ${!g.front.length ? '<div class="muted warn-t">Yola bakan kenar bulunamadı; parsel ekranında ön cepheyi kenara dokunarak seçin.</div>' : ''}
+      <div class="row-end"><button class="btn" id="planReset">Yeniden seç</button> <button class="btn btn-primary" id="planUse">Bu parseli kullan</button></div>`;
+  }
+  return `<div class="box review plan-box" id="planBox">
+    <div class="box-head"><h3>Paftadan parsel çıkarma <span class="muted">– ${esc(plan.name)}</span></h3><button class="btn btn-ghost btn-sm" id="planClose">Kapat</button></div>
+    <p>Çizim alanında paftayı yakınlaştırıp <b>kendi parselinizin içine dokunun</b>${hint}. Sistem ince kadastro çizgilerini izler, etiket dairelerini (YMA vb.) ve kalın plan çizgilerini ayırır, yola bakan kenarları bulur. Sonucu kontrol edip onaylayın.</p>
+    <div class="grid2">
+      <label class="lbl">Pafta ölçeği<div class="inp-group"><span>1 /</span><input class="inp" id="planScale" type="number" inputmode="numeric" value="${esc(plan.scaleDen)}" min="100" max="20000"></div></label>
+      <label class="lbl">${isPhoto ? 'Gerçek parsel alanı (ölçek için)' : 'Belgedeki parsel alanı (kontrol)'}<div class="inp-group"><input class="inp" id="planArea" inputmode="decimal" value="${plan.trueArea ? esc(String(plan.trueArea).replace('.', ',')) : ''}" placeholder="${isPhoto ? 'tapu alanı – zorunlu' : 'isteğe bağlı'}"><span>m²</span></div></label>
+    </div>
+    ${isPhoto ? '<div class="muted warn-t">Fotoğrafta kağıt ölçüsü bilinmez: doğru ölçü için tapu/TKGM parsel alanını girin; şekil bu alana göre ölçeklenir.</div>' : ''}
+    <label class="chk"><input type="checkbox" id="planAdd" ${plan.addMode ? 'checked' : ''}> Dokunduğum bölgeyi mevcut seçime ekle (parsel birden çok parçaya bölünmüşse)</label>
+    ${res}
+  </div>`;
+}
+
+function usePlan(ctx) {
+  const g = planGeometry();
+  if (!g) return;
+  if (plan.pxPerMm === null && !plan.trueArea) { toast('Fotoğraftan çıkarılan parsel için gerçek parsel alanını girin.', 'warn', 5000); return; }
+  const name = plan.name;
+  ctx.store.update((d) => {
+    useParcel(d, g.pts, `İmar paftasından çıkarıldı (${name}, 1/${plan.scaleDen}${g.kind === 'imar' ? ', yapılaşma alanı' : ''})`);
+    d.parcel.frontEdges = g.front.length ? g.front : [0];
+  }, { label: 'paftadan parsel' });
+  plan = null;
+  toast(`Parsel paftadan oluşturuldu: ${fmt(g.area, 1)} m², ${g.front.length || 'seçilmemiş'} yol cephesi.`, 'ok', 5000);
+  ctx.go('parsel');
+}
+
+export function draw(ctx, v) {
+  if (!plan) return null;
+  v.clear();
+  const W = plan.w / plan.ppm, H = plan.h / plan.ppm;
+  v.el('pafta', 'image', { href: plan.href, x: 0, y: 0, width: W, height: H, preserveAspectRatio: 'none' });
+  const toW = ([x, y]) => [x / plan.ppm, -y / plan.ppm];
+  const r = plan.result;
+  if (r) {
+    const src = plan.useImar && r.imar ? r.imar : r;
+    const pts = src.ring.map(toW);
+    v.poly('secim', pts, { fill: 'rgba(200,162,90,0.28)', stroke: '#b3261e', 'stroke-width': 3 });
+    src.frontEdges.forEach((i) => v.line('secim', pts[i], pts[(i + 1) % pts.length], { stroke: '#1f9d55', 'stroke-width': 6 }));
+    if (r.imar && !plan.useImar) v.poly('secim', r.imar.ring.map(toW), { fill: 'none', stroke: '#2563eb', 'stroke-width': 1.5, 'stroke-dasharray': '6 4' });
+  }
+  for (const s of plan.seeds) v.circle('secim', toW([s.x, s.y]), 0.6, { fill: '#b3261e' });
+  let bounds = { minX: 0, minY: -H, maxX: W, maxY: 0 };
+  if (r) {
+    const pts = (plan.useImar && r.imar ? r.imar : r).ring.map(toW);
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    bounds = { minX: Math.min(...xs) - 25, minY: Math.min(...ys) - 25, maxX: Math.max(...xs) + 25, maxY: Math.max(...ys) + 25 };
+  }
+  return { bounds, title: r ? 'İmar paftası – seçilen parsel (yeşil: yol cephesi)' : 'İmar paftası – parselinizin içine dokunun', fitKey: 'pafta:' + plan.docId + ':' + (r ? r.ring.length + ':' + r.areaPx : 'yok') };
+}
+
+export function onClick(ctx, e, v) {
+  if (!plan || plan.busy) return;
+  const [wx, wy] = v.toWorld(e.clientX, e.clientY);
+  const x = wx * plan.ppm, y = -wy * plan.ppm;
+  if (x < 0 || y < 0 || x >= plan.w || y >= plan.h) return;
+  plan.seeds = plan.addMode && plan.result ? [...plan.seeds, { x, y }] : [{ x, y }];
+  runPlan(ctx);
 }

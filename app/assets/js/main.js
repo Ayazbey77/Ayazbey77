@@ -123,7 +123,7 @@ function render() {
   if (focusId) { const el = document.getElementById(focusId); if (el && el !== active) { el.focus(); } }
   else if (focusPath) { const el = panel.querySelector(`[data-path="${focusPath}"]`); if (el) el.focus(); }
   const stage = $('#stage');
-  const hasStage = !!V.draw;
+  const hasStage = !!V.draw && (!V.hasStage || V.hasStage(ctx));
   document.body.classList.toggle('no-stage', !hasStage);
   stage.hidden = !hasStage;
   if (hasStage) drawStage(lastView !== route.view);
