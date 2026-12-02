@@ -7,3 +7,4 @@ app/storage/logs/*
 app/storage/*.sqlite
 *.log
 .DS_Store
+dist/
