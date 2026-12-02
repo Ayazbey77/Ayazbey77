@@ -627,6 +627,7 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   h3.hidden = false;
   v.svg.style.display = 'none';
   if (!v3) v3 = new View3D(h3);
+  ctx.v3 = v3; // tanılama/test erişimi
   const cut = ctx.route.params.cut;
   const model = {
     parcel: ctx.p.parcel.points, buildable: r.buildablePolygons, origin: r.footprint.world[0], angle: r.footprint.frameAngle,

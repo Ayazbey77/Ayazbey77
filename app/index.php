@@ -76,6 +76,7 @@ $company = (string) Ayaz\Config::get('contact.company', 'Ayaz İnşaat');
             <button class="icon-btn" id="zoomIn" title="Yakınlaştır" aria-label="Yakınlaştır">＋</button>
             <button class="icon-btn" id="zoomOut" title="Uzaklaştır" aria-label="Uzaklaştır">－</button>
             <button class="icon-btn" id="zoomFit" title="Sığdır" aria-label="Çizimi sığdır">⤢</button>
+            <button class="icon-btn" id="fullBtn" title="Tam ekran çizim" aria-label="Tam ekran çizim">⛶</button>
             <div class="dropdown"><button class="btn btn-sm" id="layersBtn" aria-haspopup="true">Katmanlar</button><div class="menu" id="layerMenu" role="menu"></div></div>
             <button class="btn btn-sm" id="exportSvg" title="SVG çizim olarak indir (1:100)">SVG</button>
             <button class="btn btn-sm" id="exportPng" title="PNG görsel olarak indir">PNG</button>

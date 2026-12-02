@@ -331,7 +331,8 @@ body[data-view="imar"] .cols { grid-template-columns: 1fr; }
   .save-state { display: none; }
   .workspace { flex-direction: column; }
   .panel, body.no-stage .panel { width: 100%; flex: none; border-right: none; padding: 16px 14px 32px; overflow: visible; }
-  .stage { order: -1; height: 58vh; flex: none; position: sticky; top: var(--top-h); z-index: 30; border-bottom: 1px solid var(--line); }
+  .stage { order: -1; height: 62vh; flex: none; position: relative; border-bottom: 1px solid var(--line); }
+  body.has-bottom .panel { padding-bottom: 96px; }
   .stage-status .muted { display: none; }
   .grid3 { grid-template-columns: 1fr 1fr; }
   .hero { grid-template-columns: 1fr; }
@@ -341,8 +342,10 @@ body[data-view="imar"] .cols { grid-template-columns: 1fr; }
 @media (max-width: 520px) {
   .grid2, .grid3 { grid-template-columns: 1fr; }
   .alt-sub { grid-template-columns: 1fr; }
-  .stage { height: 48vh; }
+  .stage { height: 56vh; }
   .tools .btn { padding: 5px 8px; }
+  .stage-toolbar { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tools { flex: 0 0 auto; }
 }
 
 /* ---------- yazdırma ---------- */
@@ -389,3 +392,17 @@ body.has-bottom .wa-fab { bottom: 86px; }
 @media (max-width: 520px) { .sc-grid { grid-template-columns: 1fr 1fr; } }
 .hit-wall-y { cursor: row-resize; }
 .area-inp { width: 78px; padding: 3px 6px; }
+
+/* Dokunmatik cihazlar: parmakla rahat tutulabilen tutamaçlar ve kontroller */
+@media (pointer: coarse) {
+  .hit-wall line:first-child { stroke-width: 34px; }
+  .hit-wall circle { r: 0.28px; }
+  .area-inp { width: 92px; font-size: 16px; padding: 6px 8px; } /* iOS'ta odaklanınca yakınlaştırmayı önler */
+  .inp, .field input, .field select { font-size: 16px; }
+  .icon-btn { width: 42px; height: 42px; }
+  .tab, .btn-sm, .btn-xs { min-height: 36px; }
+}
+
+/* Tam ekran çizim (özellikle telefon/tablet) */
+body.stage-full .stage { position: fixed !important; inset: 0 !important; height: 100% !important; z-index: 95; order: 0; }
+body.stage-full .bottombar, body.stage-full .wa-fab { display: none !important; }

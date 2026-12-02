@@ -84,7 +84,8 @@ export class View3D {
       if (!hit) return;
       const h = hit.object.userData.handle;
       this.controls.enabled = false;
-      this.hdrag = { mesh: hit.object, h, start: planPoint(h), base: hit.object.position.clone(), pos: h.wall.pos };
+      const vis = hit.object.userData.visual || hit.object;
+      this.hdrag = { mesh: vis, h, start: planPoint(h), base: vis.position.clone(), pos: h.wall.pos };
       el.setPointerCapture(e.pointerId);
       e.stopImmediatePropagation(); // kamera döndürme başlamasın
     }, { capture: true });
@@ -412,7 +413,11 @@ export class View3D {
           const w = h.wall, t2 = 0.09;
           const r = w.axis === 'x' ? [w.pos - t2, w.span[0] + 0.15, w.pos + t2, w.span[1] - 0.15] : [w.span[0] + 0.15, w.pos - t2, w.span[1] - 0.15, w.pos + t2];
           const m = this.box(bld, r[0], r[1], r[2], r[3], z + 0.25, z + 1.65, hm, false);
-          if (m) { m.userData.handle = { ...h, bld, z: z + 1.0 }; (this.handles = this.handles || []).push(m); }
+          // Dokunmatikte parmakla tutulabilsin diye görünmez, daha geniş seçim hacmi
+          const pad = 0.35;
+          const pr = w.axis === 'x' ? [w.pos - pad, r[1], w.pos + pad, r[3]] : [r[0], w.pos - pad, r[2], w.pos + pad];
+          const pm = this.box(bld, pr[0], pr[1], pr[2], pr[3], z + 0.25, z + 2.2, this._pickM = this._pickM || new this.T.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false }), false);
+          if (m && pm) { const hd = { ...h, bld, z: z + 1.0 }; m.userData.handle = hd; pm.userData.handle = hd; pm.userData.visual = m; (this.handles = this.handles || []).push(pm); }
         }
       }
       // Kesit katında iç bölmeler ve mobilya

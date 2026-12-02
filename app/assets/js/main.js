@@ -231,6 +231,11 @@ function bindGlobal() {
   $('#zoomIn').addEventListener('click', () => ensureView().zoomCenter(1 / 1.3));
   $('#zoomOut').addEventListener('click', () => ensureView().zoomCenter(1.3));
   $('#zoomFit').addEventListener('click', () => ensureView().fit(ctx.stageBounds));
+  $('#fullBtn').addEventListener('click', () => {
+    document.body.classList.toggle('stage-full');
+    setTimeout(() => { if (ctx.view) ctx.view.fit(ctx.stageBounds); if (ctx.v3) ctx.v3.resize(); }, 60);
+  });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('stage-full')) $('#fullBtn').click(); });
   $('#layersBtn').addEventListener('click', (e) => { e.stopPropagation(); $('#layerMenu').classList.toggle('open'); });
   document.addEventListener('click', (e) => { if (!e.target.closest('#layerMenu') && !e.target.closest('#layersBtn')) $('#layerMenu').classList.remove('open'); });
   $('#layerMenu').addEventListener('change', (e) => {
