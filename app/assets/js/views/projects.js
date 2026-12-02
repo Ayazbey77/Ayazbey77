@@ -3,6 +3,7 @@ import { esc, toast, modal, download, slug } from '../ui/dom.js';
 import { api } from '../services/api.js';
 import * as G from '../core/geometry.js';
 import { field, SRC } from '../core/fields.js';
+import { waContactUrl, waCompany } from '../services/whatsapp.js';
 
 export const requiresProject = false;
 
@@ -20,6 +21,7 @@ export function render(ctx) {
       <div class="hero-actions">
         <button class="btn btn-primary btn-lg" data-act="new">+ Yeni proje</button>
         <button class="btn btn-lg" data-act="demo">Örnek proje ile dene</button>
+        ${waContactUrl() ? `<a class="btn btn-lg btn-wa" href="${waContactUrl()}" target="_blank" rel="noopener">WhatsApp ile ${esc(waCompany())}'a yazın</a>` : ''}
         <label class="btn btn-lg btn-ghost">Proje dosyası aç (.json)<input type="file" accept=".json,application/json" data-act="import" hidden></label>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } fro
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
 import { PRESETS, CLADDING, RAILING, ROOF, resolveFacade, facadeOpenings } from '../core/facade.js';
 import { View3D } from '../ui/view3d.js';
+import { waContactUrl, waShareUrl, waCompany } from '../services/whatsapp.js';
 import * as Villa from './villa.js';
 import { computeVillas } from '../engine.js';
 import { sectionHead, kv, notesHtml } from './common.js';
@@ -500,9 +501,11 @@ export async function share(ctx) {
   const act = await modal({
     title: 'Paylaş',
     body: `<p>Projeyi başka bir kullanıcıyla paylaşmak için proje dosyasını gönderebilir veya özet metnini kopyalayabilirsiniz. Bağlantı ile paylaşım (sunucu tarafı) ileri aşamada eklenecektir.</p><pre class="doc-text">${esc(lines)}</pre>`,
-    actions: [{ label: 'Kapat', value: null }, { label: 'Özeti kopyala', value: 'copy' }, { label: 'Proje dosyasını indir', value: 'file', primary: true }],
+    actions: [{ label: 'Kapat', value: null }, { label: 'Özeti kopyala', value: 'copy' }, { label: 'WhatsApp ile paylaş', value: 'wa' }, ...(waContactUrl() ? [{ label: `${waCompany()}'a WhatsApp ile danış`, value: 'wa-co' }] : []), { label: 'Proje dosyasını indir', value: 'file', primary: true }],
   });
   if (act === 'copy') { try { await navigator.clipboard.writeText(lines); toast('Özet panoya kopyalandı.', 'ok'); } catch { toast('Panoya erişilemedi.', 'error'); } }
+  if (act === 'wa') window.open(waShareUrl(lines), '_blank', 'noopener');
+  if (act === 'wa-co') window.open(waContactUrl(`Merhaba, AYAZ STUDIO'da hazırladığım ön etüt hakkında görüşmek istiyorum.\n\n${lines}`), '_blank', 'noopener');
   if (act === 'file') download(`${slug(p.name)}.ayazstudio.json`, JSON.stringify(p, null, 2), 'application/json');
 }
 void TYPE_COLOR;

@@ -80,9 +80,10 @@ tests/
 4. **Yapılandırma:** `app/config/config.sample.php` dosyasını `app/config/config.php` olarak kopyalayın, `dsn`, `user`, `pass` değerlerini girin. Mümkünse `upload_dir` için `public_html` dışında bir klasör verin (ör. `/home/KULLANICI/ayazstudio_uploads`).
 5. **PHP sürümü:** cPanel → *MultiPHP Manager* → `/app` için PHP 8.1 veya üzeri; `pdo_mysql`, `fileinfo` eklentileri açık olmalı.
 6. **SSL:** cPanel → *SSL/TLS Status* → AutoSSL. `.htaccess` HTTP isteklerini HTTPS'e yönlendirir.
-7. **Cron (arka plan görevleri):** cPanel → *Cron Jobs* → her 5 dakikada bir: `/usr/local/bin/php /home/KULLANICI/public_html/app/cron/worker.php >/dev/null 2>&1`. E-posta bildirimi için `config.php` içinde `mail.enabled = true`.
-8. **Kontrol:** `https://www.ayaz.org/app/api/?r=health` → `{"ok":true,...,"db":true}`.
-9. **Yedekleme:** cPanel → *Yedekleme* ile veritabanı ve `storage/` (veya `upload_dir`) düzenli yedeklenmelidir.
+7. **WhatsApp iletişim:** `config.php` içinde `contact.whatsapp` alanına numarayı ülke koduyla yazın (ör. `905321234567`). Sağ altta WhatsApp butonu, Projeler ekranında "WhatsApp ile yazın" ve Paylaş penceresinde "danış" seçeneği görünür. Numara boşken yalnızca "WhatsApp ile paylaş" çalışır. Sadece `wa.me` bağlantısı kullanılır; API veya anahtar gerekmez.
+8. **Cron (arka plan görevleri):** cPanel → *Cron Jobs* → her 5 dakikada bir: `/usr/local/bin/php /home/KULLANICI/public_html/app/cron/worker.php >/dev/null 2>&1`. E-posta bildirimi için `config.php` içinde `mail.enabled = true`.
+9. **Kontrol:** `https://www.ayaz.org/app/api/?r=health` → `{"ok":true,...,"db":true}`.
+10. **Yedekleme:** cPanel → *Yedekleme* ile veritabanı ve `storage/` (veya `upload_dir`) düzenli yedeklenmelidir.
 
 ### Ana siteye bağlantı
 

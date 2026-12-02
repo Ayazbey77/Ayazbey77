@@ -26,6 +26,12 @@ return [
         'standart' => ['projects' => 200, 'members' => 10],
         'kurumsal' => ['projects' => null, 'members' => null],
     ],
+    // İletişim: WhatsApp numarası ülke koduyla, yalnızca rakam (ör. 905321234567). Boşsa "bize yazın" butonu gizlenir.
+    'contact' => [
+        'whatsapp' => '',
+        'whatsapp_message' => 'Merhaba, AYAZ STUDIO üzerinden ulaşıyorum.',
+        'company' => 'Ayaz İnşaat',
+    ],
     // E-posta bildirimi (PHP mail(); cPanel'de genellikle hazırdır)
     'mail' => [
         'enabled' => false,

@@ -8,6 +8,7 @@ import { $, $$, on, esc, toast, download, slug } from './ui/dom.js';
 import { userEdit, confirm as confirmField } from './core/fields.js';
 import { getPath, setPath } from './views/common.js';
 import { api } from './services/api.js';
+import { initFab } from './services/whatsapp.js';
 
 import * as Projects from './views/projects.js';
 import * as Documents from './views/documents.js';
@@ -288,6 +289,7 @@ async function boot() {
   try { await loadRules(base + 'rules/rules-tr.json'); }
   catch (e) { $('#panel').innerHTML = `<div class="fatal">Mevzuat parametreleri yüklenemedi: ${esc(e.message)}</div>`; return; }
   bindGlobal();
+  initFab();
   store.subscribe((p, reason) => {
     if (reason === 'saved-local') { renderTopbar(); return; }
     render();

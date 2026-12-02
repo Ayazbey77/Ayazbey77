@@ -368,3 +368,10 @@ body[data-view="imar"] .cols { grid-template-columns: 1fr; }
 .style-b.active { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(200,162,90,.2); }
 .sw { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0,0,0,.15); }
 .inp.color { padding: 2px; height: 36px; }
+
+/* WhatsApp */
+.wa-fab { position: fixed; right: 18px; bottom: 18px; width: 56px; height: 56px; border-radius: 50%; background: #25d366; display: grid; place-items: center; box-shadow: 0 6px 20px rgba(0,0,0,.25); z-index: 90; transition: transform .15s; }
+.wa-fab:hover { transform: scale(1.06); }
+body.has-bottom .wa-fab { bottom: 86px; }
+.btn-wa, .hero .btn-wa { background: #25d366; border-color: #25d366; color: #fff; }
+@media print { .wa-fab { display: none !important; } }
