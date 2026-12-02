@@ -58,9 +58,14 @@ export function sharedSegments(A, B) {
 }
 
 /** Programı daire net alanına ölçekler */
-function scaledProgram(type, rules, netArea, holArea) {
-  const prog = rules.program(type).map((r, i) => ({ ...r, id: `${r.kind}${i}` }));
+function scaledProgram(type, rules, netArea, holArea, compact = false) {
+  let prog = rules.program(type).map((r, i) => ({ ...r, id: `${r.kind}${i}` }));
   if (!prog.length) return prog;
+  if (compact) {
+    const k = prog.find((r) => r.kind === 'mutfak'), sal = prog.find((r) => r.kind === 'salon');
+    if (k && sal) { sal.target += k.target * 0.6; sal.label = 'Salon + açık mutfak'; sal.openKitchen = true; prog = prog.filter((r) => r !== k); }
+    if (prog.some((r) => r.kind === 'banyo')) prog = prog.filter((r) => r.kind !== 'wc');
+  }
   const sum = prog.reduce((s, r) => s + r.target, 0);
   const avail = Math.max(10, netArea - holArea);
   const k = avail / sum;
@@ -75,6 +80,65 @@ function scaledProgram(type, rules, netArea, holArea) {
 
 /* ---------------- yerleşim adayı değerlendirme ---------------- */
 const T_PART = 0.10; // iç bölme duvarı (oda ölçüleri duvar ekseninden)
+
+/**
+ * Bant uzunluğunu odalara paylaştırır: hedef alana orantılı, ancak her odaya asgari dar kenar,
+ * asgari alan ve azami en-boy oranını sağlayan en küçük genişlik güvence altındadır.
+ * Fazla genişlik, asgarisinin üzerinde kalan odalardan orantılı olarak alınır. Sığmıyorsa null.
+ */
+function allocate(total, rooms, depth, rules) {
+  const maxAsp = rules.get('unit.maxRoomAspect');
+  const net = Math.max(0.5, depth - T_PART);
+  const mins = rooms.map((r) => {
+    const sp = rules.room(r.kind) || {};
+    const byWidth = (sp.minWidth || 0) + T_PART;
+    const byArea = sp.minArea ? sp.minArea / net + T_PART + 0.05 : 0;
+    const byAspect = HAB.has(r.kind) ? depth / (maxAsp - 0.05) : 0;
+    return Math.max(byWidth, byArea, byAspect, 1.0);
+  });
+  if (mins.reduce((a, b) => a + b, 0) > total + 1e-9) return null;
+  const tsum = rooms.reduce((a, r) => a + (r.t || 1), 0);
+  let lens = rooms.map((r) => (total * (r.t || 1)) / tsum);
+  for (let it = 0; it < 10; it++) {
+    let deficit = 0;
+    lens = lens.map((l, i) => { if (l < mins[i]) { deficit += mins[i] - l; return mins[i]; } return l; });
+    if (deficit < 1e-9) break;
+    const slack = lens.map((l, i) => Math.max(0, l - mins[i]));
+    const sl = slack.reduce((a, b) => a + b, 0);
+    if (sl < deficit - 1e-9) return null;
+    lens = lens.map((l, i) => l - (deficit * slack[i]) / sl);
+  }
+  return lens;
+}
+
+/**
+ * Hol şeridini yalnızca gereken uzunluğa kısaltır: her oda holle en az 1,0 m temas etmeli ve giriş holde kalmalı.
+ * Artan uç parçalar, üstündeki pencereli (P bandı) odaya eklenir – boşa giden koridor alanı odalara döner.
+ */
+function trimHol(rooms, L, a, h, door, antreIn, du) {
+  const hol = rooms.find((r) => r.kind === 'hol');
+  if (!hol) return;
+  const need = 1.0;
+  const others = rooms.filter((r) => r !== hol);
+  let u0 = Math.min(...others.map((r) => r.c[2] - need)), u1 = Math.max(...others.map((r) => r.c[0] + need));
+  if (antreIn === 'hol') {
+    if (door.side === 'L') u0 = 0;
+    else if (door.side === 'R') u1 = L;
+    else { u0 = Math.min(u0, du - 0.6); u1 = Math.max(u1, du + 0.6); }
+  }
+  u0 = Math.max(0, u0); u1 = Math.min(L, u1);
+  if (u1 - u0 < 1.2) return;
+  const pBand = others.filter((r) => r.c[1] < 1e-6 && Math.abs(r.c[3] - a) < 1e-6);
+  const give = (lo, hi) => {
+    if (hi - lo < 0.3) return false;
+    const host = pBand.find((r) => r.c[0] <= lo + 1e-6 && r.c[2] >= hi - 1e-6 && ['salon', 'yatak', 'yatak2', 'mutfak', 'ofis'].includes(r.kind));
+    if (!host) return false;
+    (host.extra = host.extra || []).push([lo, a, hi, a + h]);
+    return true;
+  };
+  if (u0 > 0.3 && give(0, u0)) hol.c[0] = u0;
+  if (L - u1 > 0.3 && give(u1, L)) hol.c[2] = u1;
+}
 function evaluate(rooms, rules) {
   let cost = 0;
   const maxAsp = rules.get('unit.maxRoomAspect');
@@ -100,7 +164,16 @@ function evaluate(rooms, rules) {
  * Bir dairenin odalarını oluşturur.
  * unit: { pieces, type }, ctx: { W, D, circulation: [rects], rules }
  */
-export function layoutRooms(unit, { W, D, circulation, rules }) {
+export function layoutRooms(unit, ctx) {
+  const res = layoutRoomsCore(unit, ctx, false);
+  if (res.ok || unit.commercial || !ctx.rules.program(unit.program || unit.type).some((r) => r.kind === 'mutfak' || r.kind === 'wc')) return res;
+  // Yedek: alan yetmiyorsa açık mutfak (salonla birleşik) ve tek ıslak hacimle yeniden dene
+  const res2 = layoutRoomsCore(unit, ctx, true);
+  if (res2.ok) res2.issues.unshift('Daire alanı tam program için yetersiz: açık (Amerikan) mutfak ve tek ıslak hacim uygulandı.');
+  return res2.ok ? res2 : res;
+}
+
+function layoutRoomsCore(unit, { W, D, circulation, rules }, compact) {
   const issues = [];
   if (unit.commercial) return { ok: true, rooms: [], issues, commercial: true };
   const h = rules.get('unit.hallWidth');
@@ -130,7 +203,7 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
   const tPart = T_PART;
   const net = rA(main) * 0.93;
   let best = null;
-  for (const P of cands.slice(0, 2)) {
+  for (const P of cands) {
     const F = frameFor(main, P);
     const { L, T } = F;
     const Q = fs[F.sideMap.Q], Ls = fs[F.sideMap.Ls], Rs = fs[F.sideMap.Rs];
@@ -142,7 +215,7 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
     else if (Math.abs(ea[0] - L) < 1e-4 && Math.abs(eb[0] - L) < 1e-4) door = { side: 'R', lo: Math.min(ea[1], eb[1]), hi: Math.max(ea[1], eb[1]) };
     else continue; // giriş P cephesinde – bu yön uygun değil
     const du = door.side === 'Q' ? (door.lo + door.hi) / 2 : door.side === 'L' ? 0 : L;
-    const prog = scaledProgram(unit.program || unit.type, rules, net, L * h);
+    const prog = scaledProgram(unit.program || unit.type, rules, net, L * h, compact);
     const habs = prog.filter((r) => HAB.has(r.kind));
     const wets = prog.filter((r) => !HAB.has(r.kind));
     const fromDoorEnd = du <= L / 2; // gündüz odaları giriş tarafında
@@ -182,8 +255,11 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
         const antreP = frontItems.find((x) => x.kind === 'antre');
         const wetP = frontItems.filter((x) => x.kind !== 'antre');
         if (antreP && antreP.fixedEnd === 'start') seq.push(antreP);
-        if (fromDoorEnd) seq.push(...ordered.map((r) => ({ ...r, len: (habLenTotal * r.t) / habT })), ...wetP);
-        else seq.push(...wetP, ...ordered.map((r) => ({ ...r, len: (habLenTotal * r.t) / habT })));
+        const lens = allocate(habLenTotal, ordered, a, rules);
+        if (!lens) continue;
+        const habSeq = ordered.map((r, k) => ({ ...r, len: lens[k] }));
+        if (fromDoorEnd) seq.push(...habSeq, ...wetP);
+        else seq.push(...wetP, ...habSeq);
         if (antreP && antreP.fixedEnd === 'end') seq.push(antreP);
         let u = 0;
         for (const it of seq) { rooms.push({ ...it, c: [u, 0, u + it.len, a], window: true }); u += it.len; }
@@ -199,7 +275,8 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
           const wq = wets.map((w) => ({ ...w, len: wetLen(w) }));
           // Islak hacimler kümelenir (tesisat): antrenin bir yanında
           const wetBlock = wq;
-          const habBack = backHabs.map((r) => ({ ...r, len: Math.max(((rules.room(r.kind) || {}).minWidth || 2.4) + T_PART, r.t / bb) }));
+          const maxAsp = rules.get('unit.maxRoomAspect');
+          const habBack = backHabs.map((r) => ({ ...r, len: Math.max(((rules.room(r.kind) || {}).minWidth || 2.4) + T_PART, r.t / bb, bb / maxAsp, Math.sqrt(((rules.room(r.kind) || {}).minArea || 0)) > 0 ? ((rules.room(r.kind) || {}).minArea + 0.5) / Math.max(0.5, bb - T_PART) + T_PART : 0) }));
           const used = [...mid, ...wetBlock, ...habBack].reduce((s, it) => s + it.len, 0);
           if (used > L + EPS) continue;
           // Yerleşim sırası: pencereli uçlar yaşam odalarına
@@ -246,7 +323,7 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
           // 'merge' ilk öğeyse sonraki odaya kat
           if (full[0] && full[0].kind === 'merge') { const firstBack = rooms.find((r) => r.c[1] >= v0 - EPS); if (firstBack) firstBack.c[0] = 0; }
         }
-        // Arka cephe pencereleri: Q cephesi varsa arka bant odaları pencerelidir (yukarıda)
+        trimHol(rooms, L, a, h, door, antreIn, du);
         const cost = evaluate(rooms, rules) + (noBack ? 2 : 0);
         if (!best || cost < best.cost - 1e-9) best = { cost, rooms, F, P, a, door, antreIn };
       }
@@ -257,7 +334,8 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
   // Dünya koordinatlarına dönüştür
   const rooms = best.rooms.map((r, i) => {
     const rect = best.F.toWorld(r.c).map((v) => Math.round(v * 1e4) / 1e4);
-    return { id: `${r.kind}-${i}`, kind: r.kind, label: r.label || (rules.room(r.kind) || {}).label || r.kind, rect, pieces: [rect], target: r.t || null, openKitchen: !!r.openKitchen };
+    const extra = (r.extra || []).map((c) => best.F.toWorld(c).map((v) => Math.round(v * 1e4) / 1e4));
+    return { id: `${r.kind}-${i}`, kind: r.kind, label: r.label || (rules.room(r.kind) || {}).label || r.kind, rect, pieces: [rect, ...extra], target: r.t || null, openKitchen: !!r.openKitchen };
   });
   // Ek parçalar
   for (const ex of extras) {
@@ -270,13 +348,18 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
     const exFacade = Object.values(facadeSides(ex, W, D)).some(Boolean);
     const anyC = rooms.filter((r) => contact(r) > EPS).sort((a, b) => contact(b) - contact(a));
     const depoC = rooms.filter((r) => r.kind === 'depo' && contact(r) >= 1.0).sort((a, b) => contact(b) - contact(a));
-    if (habC.length) habC[0].pieces.push(ex);
+    const thin = Math.min(ex[2] - ex[0], ex[3] - ex[1]) < 2.0;
+    const svcC = anyC.filter((r) => ['hol', 'depo', 'antre'].includes(r.kind) && contact(r) >= 0.9);
+    if (thin && svcC.length) svcC[0].pieces.push(ex); // ince şerit yaşam odasını bozmasın
+    else if (habC.length && (exArea < 6 || !habC[0].target || rA(habC[0].rect) + exArea <= habC[0].target * 1.6)) habC[0].pieces.push(ex);
+    else if (habC.length && exFacade && Math.min(ex[2] - ex[0], ex[3] - ex[1]) >= 2.4) { rooms.push({ id: `ek-${rooms.length}`, kind: 'yatak2', label: 'Ek oda (çalışma)', rect: ex, pieces: [ex] }); issues.push('Plan geometrisi nedeniyle programa ek, pencereli bir çalışma odası oluştu.'); }
+    else if (habC.length) habC[0].pieces.push(ex);
     else if (exArea <= 4 && anyC.length) anyC[0].pieces.push(ex);
     else if (depoC.length) {
       // Komşu depo ile birleşir; cepheye dokunuyorsa pencereli ek odaya dönüşür (hol bağlantısı depodan gelir)
       const r = depoC[0];
       r.pieces.push(ex);
-      if (exFacade && rA(r.rect) + exArea >= 7) { r.kind = 'yatak2'; r.label = 'Ek oda (çalışma)'; issues.push('Plan geometrisi nedeniyle programa ek, pencereli bir çalışma odası oluştu.'); }
+      if (exFacade && rA(r.rect) + exArea >= 7 && Math.min(ex[2] - ex[0], ex[3] - ex[1]) >= 2.4) { r.kind = 'yatak2'; r.label = 'Ek oda (çalışma)'; issues.push('Plan geometrisi nedeniyle programa ek, pencereli bir çalışma odası oluştu.'); }
     }
     else if (exFacade && Math.min(ex[2] - ex[0], ex[3] - ex[1]) >= 2.4) rooms.push({ id: `ek-${rooms.length}`, kind: 'yatak2', label: 'Ek oda (çalışma)', rect: ex, pieces: [ex] });
     else if (anyC.length && exArea <= 8) anyC[0].pieces.push(ex);
@@ -290,7 +373,7 @@ export function layoutRooms(unit, { W, D, circulation, rules }) {
     r.area = r.pieces.reduce((s, p) => s + rA(p), 0);
     r.net = r.pieces.reduce((s, p) => s + Math.max(0, (p[2] - p[0] - tPart)) * Math.max(0, (p[3] - p[1] - tPart)), 0);
     // Çok parçalı (L) odalarda ölçü ve tefrişat en büyük parça üzerinden değerlendirilir
-    if (r.pieces.length > 1) r.rect = r.pieces.slice().sort((a, b) => rA(b) - rA(a))[0];
+    if (r.pieces.length > 1) { const score = (q) => rA(q) * (Math.min(q[2] - q[0], q[3] - q[1]) >= 2.0 ? 1 : 0.1); r.rect = r.pieces.slice().sort((a, b) => score(b) - score(a))[0]; }
     r.w = r.rect[2] - r.rect[0]; r.d = r.rect[3] - r.rect[1];
     r.windows = windowSegments(r, W, D);
     r.doors = [];

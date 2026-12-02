@@ -138,7 +138,7 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
 
   const perms = uniquePerms(types);
   let best = null;
-  const minUnitW = 3.0;
+  const minUnitW = 4.5; // daha dar daire işlevsel oda bölümlemesine izin vermez
   const cxCandidates = [];
   if (fixed) cxCandidates.push(fixed.cx);
   else if (n === 1) { cxCandidates.push(0); }
@@ -315,6 +315,7 @@ function buildCandidate({ W, D, core, rules, units, tmap, circulation, coreOrigi
     const lightDepth = u.facade.total > 0 ? (u.gross / Math.max(u.facade.front + u.facade.rear, u.facade.left + u.facade.right, 0.1)) : 99;
     if (lightDepth > maxDepth) v *= 0.6;
     if (u.pieces.length > 3) v *= 0.85; // çok parçalı (girintili) daire
+    if (Math.min(u.bw, u.bd) < 4.5) v *= 0.25; // 4,5 m'den dar/sığ daire
     return s + v;
   }, 0) / list.length;
   // Tip aralığı dışına taşma: aşım oranıyla orantılı ceza
