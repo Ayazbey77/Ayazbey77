@@ -1,6 +1,8 @@
 import { esc, fmt, toast, modal, download, slug } from '../ui/dom.js';
 import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } from '../engine.js';
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
+import { PRESETS, CLADDING, RAILING, ROOF, resolveFacade, facadeOpenings } from '../core/facade.js';
+import { View3D } from '../ui/view3d.js';
 import { sectionHead, kv, notesHtml } from './common.js';
 import { floorTable } from './design.js';
 import { STRATEGY_LABEL } from '../core/floorplan.js';
@@ -20,8 +22,7 @@ export function render(ctx) {
   const floor = alt ? alt.floors[kat] : null;
   const unitNo = ctx.route.params.daire || (floor && floor.units[0] ? floor.units[0].no : null);
   let body = '';
-  if (tab === 'cephe') body = `<div class="alert alert-info">Bu görünüm, hesaplanan kütleden (bina genişliği, kat sayısı ve kat yükseklikleri, ön cephedeki pencere konumları) türetilen <b>şematik ön cephedir</b>. Malzeme, renk, balkon ve stil seçenekli cephe tasarım modülü ile 3D görünüm <b>Aşama 3</b>'te geliştirilecektir.</div>
-    ${kv([['Bina genişliği (ön cephe)', fmt(r.footprint?.width) + ' m'], ['Bina yüksekliği', fmt(r.buildingHeight) + ' m'], ['Zemin kat yüksekliği', fmt(r.groundHeight) + ' m'], ['Normal kat yüksekliği', fmt(r.typicalHeight) + ' m']])}`;
+  if (tab === 'cephe') body = facadePanel(ctx, alt, r);
   if (tab === 'vaziyet') body = kv([['Parsel alanı', fmt(r.parcelArea) + ' m²'], ['Yaklaşma sınırı içi', fmt(r.buildableArea) + ' m²'], ['Bina oturumu', r.footprint ? `${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m = ${fmt(r.footprintArea)} m²` : '—'], ['Gerçekleşen TAKS', r.footprintArea ? fmt(r.footprintArea / r.parcelArea, 3) : '—'], ['Gerçekleşen emsal', r.plannedTotalArea ? fmt(r.plannedTotalArea / r.parcelArea, 3) : '—']]);
   if (tab === 'kat') body = alt ? `${floorTabs(alt, kat, 'kat')}${floorTable(floor)}` : noPlan();
   if (tab === 'daire' || tab === 'oda') {
@@ -192,6 +193,11 @@ export function mount(ctx, el) {
     if (t.dataset.unitsel) { params.daire = t.dataset.unitsel; delete params.oda; ctx.ui.selItem = null; ctx.go('sonuc', params); return; }
     if (t.dataset.roomsel) { params.oda = t.dataset.roomsel; params.tab = params.tab === 'daire' ? 'oda' : params.tab; ctx.ui.selItem = null; ctx.go('sonuc', params); return; }
     if (t.dataset.furnsel) { ctx.ui.selItem = t.dataset.furnsel; ctx.rerender(); return; }
+    if (t.dataset.cv) { params.cv = t.dataset.cv; ctx.go('sonuc', params); return; }
+    if (t.dataset.cam) { if (v3) v3.setView(t.dataset.cam); return; }
+    if (t.dataset.style) { ctx.store.update((d) => { d.design.facade = { style: t.dataset.style, balcony: d.design.facade ? d.design.facade.balcony : true }; }, { label: 'cephe stili' }); return; }
+    if (t.dataset.act === 'fac-reset') { ctx.store.update((d) => { d.design.facade = { style: (d.design.facade && d.design.facade.style) || 'modern', balcony: d.design.facade ? d.design.facade.balcony : true }; }); return; }
+    if (t.dataset.act === 'shot') { if (v3) v3.snapshot().then((b) => download(`${slug(ctx.p.name)}-3d.png`, b, 'image/png')); return; }
     const act = t.dataset.act;
     if (!act) return;
     const cu = curUnit(ctx);
@@ -226,6 +232,9 @@ export function mount(ctx, el) {
     if (act === 'del-item') { setOverride(ctx, cu.key, sel.item.id, { removed: true }); ctx.ui.selItem = null; }
   });
   el.addEventListener('change', (e) => {
+    const fk = e.target.dataset.fac;
+    if (fk) { const val = e.target.type === 'checkbox' ? e.target.checked : e.target.value; ctx.store.update((d) => { d.design.facade = { ...(d.design.facade || {}), [fk]: val }; }, { label: 'cephe' }); return; }
+    if (e.target.dataset.cut !== undefined) { const params = { ...ctx.route.params, cut: e.target.value }; if (e.target.value === '') delete params.cut; ctx.go('sonuc', params); return; }
     const k = e.target.dataset.fdim;
     if (!k) return;
     const cu = curUnit(ctx);
@@ -284,6 +293,7 @@ export function onClick(ctx, e) {
 
 export function draw(ctx, v) {
   const p = ctx.p;
+  ctxP = p;
   const z = computeZoning(p);
   if (!z.ok) { v.clear(); return { bounds: { minX: 0, minY: 0, maxX: 20, maxY: 20 } }; }
   const r = z.results;
@@ -295,7 +305,13 @@ export function draw(ctx, v) {
   }
   const kat = Math.min(Number(ctx.route.params.kat ?? (r.floors > 1 ? 1 : 0)), alt.floors.length - 1);
   const floor = alt.floors[kat];
-  if (tab === 'cephe') return drawElevation(v, alt, r);
+  if (tab === 'cephe') {
+    const cv = ctx.route.params.cv || 'S';
+    const roomsAll = alt.floors.map((f, i) => (f.commercial ? {} : floorRooms(p, alt, i)));
+    const F = resolveFacade(p.design.facade);
+    if (cv === '3d') return show3D(ctx, v, alt, r, roomsAll, F);
+    return drawElevation(v, alt, r, cv, roomsAll, F);
+  }
   const rooms = floorRooms(p, alt, kat);
   if (tab === 'daire' || tab === 'oda') {
     const u = floor.units.find((x) => x.no === ctx.route.params.daire) || floor.units[0];
@@ -324,45 +340,111 @@ export function draw(ctx, v) {
   return { bounds: res.bounds, title: `${floor.name} – ${STRATEGY_LABEL[alt.id]}`, fitKey: `floor:${floor.W}x${floor.D}` };
 }
 
-/** Şematik ön cephe: hesaplanan kat yükseklikleri ve ön cephe pencere/kapı konumları */
-function drawElevation(v, alt, r) {
+const SIDE_LABEL = { S: 'Ön cephe', N: 'Arka cephe', W: 'Sol yan cephe', E: 'Sağ yan cephe' };
+
+function facadePanel(ctx, alt, r) {
+  if (!alt) return noPlan();
+  const f = ctx.p.design.facade || {};
+  const F = resolveFacade(f);
+  const cv = ctx.route.params.cv || 'S';
+  const cut = ctx.route.params.cut ?? '';
+  const sel = (k, opts) => `<select class="inp" data-fac="${k}">${Object.entries(opts).map(([v, l]) => `<option value="${v}" ${F[k] === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return `<div class="tabs sub">${['S', 'N', 'W', 'E'].map((k) => `<button class="tab ${cv === k ? 'active' : ''}" data-cv="${k}">${SIDE_LABEL[k]}</button>`).join('')}<button class="tab ${cv === '3d' ? 'active' : ''}" data-cv="3d">3D görünüm</button></div>
+  ${cv === '3d' ? `<div class="row-between"><label class="lbl inline">Kesit (iç mekân) <select class="inp" data-cut><option value="">Kapalı – tüm bina</option>${alt.floors.map((fl, i) => `<option value="${i}" ${String(cut) === String(i) ? 'selected' : ''}>${esc(fl.name)}</option>`).join('')}</select></label>
+    <div>${['iso', 'S', 'N', 'W', 'E', 'top'].map((k) => `<button class="btn btn-xs" data-cam="${k}">${{ iso: 'İzometrik', S: 'Ön', N: 'Arka', W: 'Sol', E: 'Sağ', top: 'Üst' }[k]}</button>`).join(' ')}</div></div>` : ''}
+  <h3 class="h3">Cephe stili</h3>
+  <div class="style-grid">${Object.entries(PRESETS).map(([k, pr]) => `<button class="style-b ${F.style === k ? 'active' : ''}" data-style="${k}"><span class="sw" style="background:${pr.wall}"></span><span class="sw" style="background:${pr.accent}"></span><span class="sw" style="background:${pr.frame}"></span><b>${esc(pr.label)}</b></button>`).join('')}</div>
+  <div class="grid3">
+    <label class="lbl">Duvar rengi<input type="color" class="inp color" data-fac="wall" value="${esc(F.wall)}"></label>
+    <label class="lbl">Vurgu / kaplama rengi<input type="color" class="inp color" data-fac="accent" value="${esc(F.accent)}"></label>
+    <label class="lbl">Doğrama rengi<input type="color" class="inp color" data-fac="frame" value="${esc(F.frame)}"></label>
+    <label class="lbl">Cephe kaplaması${sel('cladding', CLADDING)}</label>
+    <label class="lbl">Korkuluk${sel('railing', RAILING)}</label>
+    <label class="lbl">Çatı${sel('roof', ROOF)}</label>
+  </div>
+  <label class="chk"><input type="checkbox" data-fac="balcony" ${F.balcony ? 'checked' : ''}> Salonlara balkon (açık çıkma)</label>
+  <div class="row-between"><button class="btn btn-sm" data-act="fac-reset">Stil varsayılanlarına dön</button>${cv === '3d' ? '<button class="btn btn-sm" data-act="shot">3D görüntüyü PNG indir</button>' : ''}</div>
+  ${kv([['Bina genişliği × derinliği', `${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m`], ['Bina yüksekliği', `${fmt(r.buildingHeight)} m (zemin ${fmt(r.groundHeight)}, normal kat ${fmt(r.typicalHeight)} m)`], ['Çatı / kaplama', `${ROOF[F.roof]} / ${CLADDING[F.cladding]}`]])}
+  <p class="hint">Cephe ve 3D görünüm, kat planındaki gerçek pencere, balkon ve giriş konumlarından üretilir; stil seçimi yalnızca malzeme ve detayı değiştirir. Çatı ve balkon seçimi metraja yansır. Görsel fotogerçekçi değildir.</p>`;
+}
+
+/** Cephe görünüşü: kat yükseklikleri ve plandaki açıklıklardan türetilir */
+function drawElevation(v, alt, r, side, roomsAll, F) {
   v.clear();
-  const W = r.footprint.width;
+  const W = r.footprint.width, D = r.footprint.depth;
+  const { len, openings } = facadeOpenings(alt.floors, roomsAll, side, W, D);
   const L = v.layer('cephe', 'Cephe');
+  const LO = v.layer('acik', 'Açıklıklar');
   const LD = v.layer('olcu', 'Ölçüler');
   const heights = alt.floors.map((f, i) => (i === 0 ? r.groundHeight : r.typicalHeight));
+  const H = heights.reduce((s, h) => s + h, 0);
+  const fs = Math.max(0.35, Math.max(len, H) / 45);
+  v.rect(L, [-4, -0.6, len + 4, 0], { fill: '#d9d4c7', stroke: 'none' });
   let y = 0;
-  const fs = Math.max(0.35, W / 40);
-  v.rect(L, [-3, -0.6, W + 3, 0], { fill: '#d9d4c7', stroke: 'none' });
   alt.floors.forEach((f, i) => {
     const h = heights[i];
-    v.rect(L, [0, y, W, y + h], { fill: i === 0 && f.commercial ? '#efe6d6' : '#f4f2ee', stroke: '#13233f', 'stroke-width': 1.2 });
-    v.rect(L, [0, y + h - 0.3, W, y + h], { fill: '#c9cfd9', stroke: 'none' });
-    // Ön cephe açıklıkları: dairelerin ön cepheye bakan parçaları
-    for (const u of f.units) for (const q of u.pieces) {
-      if (Math.abs(q[1]) > 1e-6) continue;
-      const len = q[2] - q[0];
-      if (u.commercial) {
-        v.rect(L, [q[0] + 0.4, y + 0.3, q[2] - 0.4, y + h - 0.8], { fill: '#9fb8d3', stroke: '#13233f', 'stroke-width': 0.8 });
+    const base = i === 0 && F.base;
+    v.rect(L, [0, y, len, y + h], { fill: base ? F.accent : F.wall, stroke: '#13233f', 'stroke-width': 1.2 });
+    if (F.bands) v.rect(L, [0, y + h - 0.3, len, y + h], { fill: F.accent, stroke: 'none' });
+    if (F.cornice) v.rect(L, [-0.2, y + h - 0.12, len + 0.2, y + h + 0.08], { fill: F.accent, stroke: '#13233f', 'stroke-width': 0.6 });
+    const ops = openings.filter((o) => o.floor === i).sort((a, b) => a.a - b.a);
+    // kaplamalı ayaklar (açıklıklar arası)
+    if (F.cladding !== 'siva' && !base) { let cur = 0; for (const o of ops.filter((x) => x.kind !== 'balcony')) { if (o.a - cur > 0.3) v.rect(L, [cur + 0.05, y + 0.3, o.a - 0.05, y + h - 0.3], { fill: F.accent, stroke: 'none', opacity: 0.85 }); cur = Math.max(cur, o.b); } if (len - cur > 0.3) v.rect(L, [cur + 0.05, y + 0.3, len - 0.05, y + h - 0.3], { fill: F.accent, stroke: 'none', opacity: 0.85 }); }
+    for (const o of ops) {
+      if (o.kind === 'balcony') {
+        v.rect(LO, [o.a, y - 0.1, o.b, y + 0.12], { fill: '#bfbab0', stroke: '#13233f', 'stroke-width': 0.8 });
+        if (F.railing === 'cam') v.rect(LO, [o.a, y + 0.12, o.b, y + 1.12], { fill: 'rgba(143,181,211,.45)', stroke: F.frame, 'stroke-width': 0.8 });
+        else if (F.railing === 'beton') v.rect(LO, [o.a, y + 0.12, o.b, y + 1.12], { fill: F.wall, stroke: '#13233f', 'stroke-width': 0.8 });
+        else { v.line(LO, [o.a, y + 1.1], [o.b, y + 1.1], { stroke: F.frame, 'stroke-width': 2 }); for (let x = o.a; x <= o.b + 1e-6; x += 0.12) v.line(LO, [x, y + 0.12], [x, y + 1.1], { stroke: F.frame, 'stroke-width': 0.5 }); }
         continue;
       }
-      if (len < 1.6) continue;
-      const n = Math.max(1, Math.floor(len / 3.6));
-      const w = Math.min(1.6, len / n - 0.6);
-      for (let k = 0; k < n; k++) {
-        const cx = q[0] + (len / n) * (k + 0.5);
-        v.rect(L, [cx - w / 2, y + 0.9, cx + w / 2, y + 0.9 + 1.5], { fill: '#9fb8d3', stroke: '#13233f', 'stroke-width': 0.8 });
-      }
+      const [v0, v1] = o.kind === 'shop' ? [0.1, h - 0.9] : o.kind === 'wet' ? [1.6, 2.2] : o.kind === 'door' ? [0, 2.2] : o.kind === 'entrance' ? [0, 2.4] : [0.9, 2.4];
+      v.rect(LO, [o.a, y + v0, o.b, y + v1], { fill: o.kind === 'entrance' ? '#6b4f2a' : '#9fb8d3', stroke: F.frame, 'stroke-width': 1.6 });
+      if (o.kind === 'window' && o.b - o.a > 1.2) v.line(LO, [(o.a + o.b) / 2, y + v0], [(o.a + o.b) / 2, y + v1], { stroke: F.frame, 'stroke-width': 1 });
     }
-    for (const c of f.circulation) if (c.kind === 'entrance' && Math.abs(c.rect[1]) < 1e-6) v.rect(L, [(c.rect[0] + c.rect[2]) / 2 - 0.7, y, (c.rect[0] + c.rect[2]) / 2 + 0.7, y + 2.4], { fill: '#6b4f2a', stroke: '#13233f', 'stroke-width': 0.8 });
     v.text(LD, [-fs * 3.2, y + h / 2], f.name, { 'font-size': fs * 0.55, fill: '#5b6b85', 'text-anchor': 'end' });
-    v.dim(LD, [W, y], [W, y + h], -fs * 2, fmt(h), fs * 0.55);
+    v.dim(LD, [len, y], [len, y + h], -fs * 2, fmt(h), fs * 0.55);
     y += h;
   });
-  v.dim(LD, [0, 0], [W, 0], -fs * 2.5, fmt(W) + ' m', fs * 0.7);
-  v.dim(LD, [W, 0], [W, y], -fs * 5.2, fmt(y) + ' m', fs * 0.7);
-  v.text(LD, [W / 2, y + fs * 2], 'ŞEMATİK ÖN CEPHE (kütleden türetilmiştir)', { 'font-size': fs * 0.6, fill: '#8a6a2a', 'font-weight': 700 });
-  return { bounds: { minX: -fs * 7, minY: -fs * 5, maxX: W + fs * 7, maxY: y + fs * 3.5 }, title: 'Şematik ön cephe', fitKey: 'elev' };
+  // çatı
+  const roofC = F.style === 'akdeniz' || F.style === 'klasik' ? '#b4583a' : '#4a4f57';
+  if (F.roof === 'flat') v.rect(L, [0, y, len, y + 1.0], { fill: F.wall, stroke: '#13233f', 'stroke-width': 1 });
+  else {
+    const slope = rulesFor(ctxP).get('qty.roofSlope');
+    const other = side === 'S' || side === 'N' ? D : W;
+    const ridgeAlongView = (W >= D) === (side === 'S' || side === 'N');
+    const rise = (Math.min(W, D) / 2 + 0.5) * slope;
+    if (F.roof === 'gable' && !ridgeAlongView) v.poly(L, [[-0.5, y], [len + 0.5, y], [len / 2, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 });
+    else if (F.roof === 'gable') v.poly(L, [[-0.5, y], [len + 0.5, y], [len + 0.5, y + rise], [-0.5, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 });
+    else { const inset = ridgeAlongView ? Math.min(len / 2, other / 2 + 0.5) : len / 2; v.poly(L, [[-0.5, y], [len + 0.5, y], [len + 0.5 - inset, y + rise], [-0.5 + inset, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 }); }
+  }
+  v.dim(LD, [0, 0], [len, 0], -fs * 2.5, fmt(len) + ' m', fs * 0.7);
+  v.dim(LD, [len, 0], [len, H], -fs * 5.2, fmt(H) + ' m', fs * 0.7);
+  v.text(LD, [len / 2, -fs * 4.6], `${SIDE_LABEL[side].toLocaleUpperCase('tr-TR')} – ${PRESETS[F.style].label}`, { 'font-size': fs * 0.65, fill: '#8a6a2a', 'font-weight': 700 });
+  return { bounds: { minX: -fs * 7, minY: -fs * 5.8, maxX: len + fs * 7, maxY: H + Math.max(W, D) * 0.25 + fs }, title: `${SIDE_LABEL[side]} görünüşü`, fitKey: 'elev' + side };
+}
+let ctxP = null;
+
+let v3 = null;
+function show3D(ctx, v, alt, r, roomsAll, F) {
+  const host = document.getElementById('canvas');
+  let h3 = document.getElementById('view3d');
+  if (!h3) { h3 = document.createElement('div'); h3.id = 'view3d'; h3.className = 'view3d'; host.appendChild(h3); }
+  h3.hidden = false;
+  v.svg.style.display = 'none';
+  if (!v3) v3 = new View3D(h3);
+  const cut = ctx.route.params.cut;
+  const model = {
+    parcel: ctx.p.parcel.points, buildable: r.buildablePolygons, origin: r.footprint.world[0], angle: r.footprint.frameAngle,
+    W: r.footprint.width, D: r.footprint.depth,
+    floors: alt.floors.map((f, i) => ({ f, h: i === 0 ? r.groundHeight : r.typicalHeight })),
+    rooms: roomsAll, facade: F, cut: cut === undefined || cut === '' ? null : Number(cut), roofSlope: rulesFor(ctx.p).get('qty.roofSlope'),
+  };
+  const key = JSON.stringify([model.W, model.D, F, model.cut, alt.id, ctx.p.design.furniture, ctx.p.updatedAt]);
+  if (v3.key !== key) { const first = !v3.key; v3.key = key; v3.build(model).then(() => { if (first || v3.camKey !== alt.id) { v3.setView('iso'); v3.camKey = alt.id; } }); }
+  ctx.cleanupStage = () => { h3.hidden = true; v.svg.style.display = ''; };
+  ctx.stagePng = () => v3.snapshot();
+  return { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, title: `3D görünüm – ${PRESETS[F.style].label}${model.cut !== null ? ' – kesit: ' + alt.floors[model.cut].name : ''}`, fitKey: 'v3d' };
 }
 
 /** Paylaş: proje dosyası ve metin özeti */

@@ -97,9 +97,9 @@ function rankWithRooms(plan, rules) {
 }
 
 /** Bir dairenin odaları + tefrişatı (kullanıcı düzenlemeleri dahil) */
-export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null) {
+export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null, opts = {}) {
   const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
-  const res = addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex });
+  const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex });
   let placed = 0, missing = 0;
   if (res.ok && furnitureCatalog) {
     let diningInKitchen = false;
@@ -128,9 +128,10 @@ export function floorRooms(p, alt, floorIndex) {
     const key = unitKey(alt, floorIndex, u);
     const ov = (p.design.furniture || {})[key] || null;
     const vr = (p.design.roomVariants || {})[key] || null;
-    const ck = JSON.stringify([key, ov, vr, cache.pKey]);
+    const balcony = !(p.design.facade && p.design.facade.balcony === false);
+    const ck = JSON.stringify([key, ov, vr, cache.pKey, balcony]);
     if (!cache.rooms) cache.rooms = new Map();
-    if (!cache.rooms.has(ck)) cache.rooms.set(ck, unitRooms(u, f, rules, floorIndex, ov, vr));
+    if (!cache.rooms.has(ck)) cache.rooms.set(ck, unitRooms(u, f, rules, floorIndex, ov, vr, { balcony }));
     out[u.no] = cache.rooms.get(ck);
   }
   return out;

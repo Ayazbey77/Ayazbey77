@@ -161,6 +161,7 @@ function drawStage(refit = false) {
   const V = VIEWS[ctx.route.view];
   if (!V.draw || !store.project) return;
   const view = ensureView();
+  if (ctx.cleanupStage) { ctx.cleanupStage(); ctx.cleanupStage = null; ctx.stagePng = null; }
   const res = V.draw(ctx, view);
   ctx.stageBounds = res && res.bounds ? res.bounds : res;
   $('#stageTitle').textContent = (res && res.title) || V.stageTitle || 'Çizim';
@@ -234,7 +235,7 @@ function bindGlobal() {
   });
   $('#exportPng').addEventListener('click', async () => {
     if (!ctx.view) return;
-    const blob = await ctx.view.exportPNG(ctx.stageBounds, 40);
+    const blob = ctx.stagePng ? await ctx.stagePng() : await ctx.view.exportPNG(ctx.stageBounds, 40);
     download(`${slug(store.project.name)}-${ctx.route.view}.png`, blob, 'image/png');
   });
   // Alt menü
