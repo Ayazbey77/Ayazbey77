@@ -58,8 +58,14 @@ test('OCR çıktısında güven düzeyi orta', () => {
   assert.equal(r.fields.taks.confidence, 'orta');
 });
 
-test('Aralık dışı değer alınmaz (TAKS 30)', () => {
+test('Ondalığı okunamamış TAKS (30) yüzde olarak yorumlanır, güven düşük', () => {
   const r = parseZoningText('TAKS: 30');
+  assert.equal(r.fields.taks.value, 0.3);
+  assert.equal(r.fields.taks.confidence, 'düşük');
+});
+
+test('Aralık dışı değer alınmaz (TAKS 3,5)', () => {
+  const r = parseZoningText('TAKS: 3,5');
   assert.equal(r.fields.taks.value, null);
 });
 

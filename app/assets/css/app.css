@@ -406,3 +406,11 @@ body.has-bottom .wa-fab { bottom: 86px; }
 /* Tam ekran çizim (özellikle telefon/tablet) */
 body.stage-full .stage { position: fixed !important; inset: 0 !important; height: 100% !important; z-index: 95; order: 0; }
 body.stage-full .bottombar, body.stage-full .wa-fab { display: none !important; }
+
+/* Belge okuma – düzenlenebilir değer tablosu */
+.review-tbl .inp-sm { width: 100%; min-width: 110px; max-width: 220px; padding: 5px 8px; font-size: 14px; }
+.review-tbl tr.missing .inp-sm { background: #fbf7ee; }
+.review-tbl tr.info-row td:first-child { color: var(--muted, #667); }
+.alt-picks { margin-top: 4px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+.muted.xs, .xs { font-size: 11.5px; }
+@media (pointer: coarse) { .review-tbl .inp-sm { font-size: 16px; } }
