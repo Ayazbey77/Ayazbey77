@@ -439,7 +439,8 @@
       "maxGross": 60,
       "minFacade": 4.5,
       "rooms": 1,
-      "label": "Stüdyo (1+0)"
+      "label": "Stüdyo (1+0)",
+      "legalMinGross": 25
     },
     "1+1": {
       "targetGross": 65,
@@ -447,7 +448,8 @@
       "maxGross": 85,
       "minFacade": 6.5,
       "rooms": 2,
-      "label": "1+1"
+      "label": "1+1",
+      "legalMinGross": 35
     },
     "2+1": {
       "targetGross": 100,
@@ -455,7 +457,8 @@
       "maxGross": 125,
       "minFacade": 8.5,
       "rooms": 3,
-      "label": "2+1"
+      "label": "2+1",
+      "legalMinGross": 50
     },
     "3+1": {
       "targetGross": 135,
@@ -463,7 +466,8 @@
       "maxGross": 165,
       "minFacade": 10.5,
       "rooms": 4,
-      "label": "3+1"
+      "label": "3+1",
+      "legalMinGross": 62
     },
     "4+1": {
       "targetGross": 170,
@@ -471,7 +475,8 @@
       "maxGross": 210,
       "minFacade": 12.5,
       "rooms": 5,
-      "label": "4+1"
+      "label": "4+1",
+      "legalMinGross": 74
     },
     "5+1": {
       "targetGross": 210,
@@ -479,7 +484,8 @@
       "maxGross": 260,
       "minFacade": 14.5,
       "rooms": 6,
-      "label": "5+1"
+      "label": "5+1",
+      "legalMinGross": 86
     },
     "Ofis-S": {
       "targetGross": 60,
@@ -953,5 +959,8 @@
         "target": 2.5
       }
     ]
+  },
+  "notes": {
+    "legalMinGross": "Daire tipi için yaklaşık yasal alt sınır (brüt m²): Planlı Alanlar İmar Yönetmeliği asgari oda ölçülerinin (oturma 12, yatak 9, mutfak/pişirme yeri 3,3, banyo 3, WC 1,2 m² net) toplamına duvar ve hol payı eklenerek türetilmiştir. Kesin uygunluk için ilgili belediye yönetmeliğini kontrol ediniz."
   }
 }

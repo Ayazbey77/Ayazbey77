@@ -7,6 +7,7 @@
  */
 import polygonClipping from '../../vendor/polygon-clipping/polygon-clipping.esm.js';
 import { area as polyArea } from './geometry.js';
+import { layoutRooms } from './rooms.js';
 
 const R2 = (v) => Math.round(v * 100) / 100;
 const DOOR = 1.0; // daire giriş kapısı için gereken asgari temas uzunluğu (m)
@@ -108,14 +109,31 @@ function uniquePerms(arr) {
   return out;
 }
 
+/**
+ * Oda yerleşimi için daire gövdesinin cephe boyunca gereken genişliği (m).
+ * full: tam program (ayrı mutfak), min: açık mutfakla asgari. Oda modülü ölçümlerinden türetilmiştir
+ * (1+1 ≈ 7,7 / 5,7 m; 2+1 ≈ 10 / 8 m; 3+1 ≈ 12,3 / 10,3 m; her yatak odası +2,3 m).
+ */
+export function roomFacadeNeed(type, rules) {
+  const spec = rules.unitType(type);
+  if (!spec || spec.commercial) return { full: 0, min: 0 };
+  const m = /^(\d)\+/.exec(type);
+  const b = m ? Number(m[1]) : 1;
+  if (b === 0 || type === '1+0') return { full: 5.0, min: 4.5 };
+  const full = 5.4 + 2.3 * b;
+  return { full, min: full - 2.0 };
+}
+
 /** Bir satır aralığını [xa, xb] hedef alanlara göre orantılı böler */
 function splitRow(xa, xb, y0, y1, types, rules) {
   const tg = types.map((t) => rules.unitType(t).targetGross);
   const sum = tg.reduce((s, v) => s + v, 0);
+  const L = xb - xa;
+  const ws = tg.map((v) => (L * v) / sum);
   const out = [];
   let x = xa;
   types.forEach((t, i) => {
-    const w = i === types.length - 1 ? xb - x : ((xb - xa) * tg[i]) / sum;
+    const w = i === types.length - 1 ? xb - x : ws[i];
     out.push({ type: t, pieces: [[x, y0, x + w, y1]] });
     x += w;
   });
@@ -128,7 +146,7 @@ function splitRow(xa, xb, y0, y1, types, rules) {
 function layoutCenterColumn(W, D, core, types, rules, fixed) {
   const n = types.length;
   const cw = core.width, cd = core.depth, hd = core.hallDepth;
-  if (cw > W - 2 * 3 || cd + hd > D) return null;
+  if ((n === 1 ? cw + 3 > W : cw > W - 2 * 3) || cd + hd > D) return null;
   const slotsets = [];
   if (n === 1) slotsets.push([['L']]); // tek daire: çekirdek kenarda, daire etrafını sarar
   if (n === 2) slotsets.push([['L'], ['R']]);
@@ -137,7 +155,7 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
   if (!slotsets.length) return null;
 
   const perms = uniquePerms(types);
-  let best = null;
+  const pool = [];
   const minUnitW = 4.5; // daha dar daire işlevsel oda bölümlemesine izin vermez
   const cxCandidates = [];
   if (fixed) cxCandidates.push(fixed.cx);
@@ -177,12 +195,12 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
           }
           const hall = [n === 1 ? 0 : cx, yh, (n === 1 ? 0 : cx) + cw, yh + hd];
           const cand = buildCandidate({ W, D, core, rules, units, tmap, circulation: [{ kind: 'hall', label: 'Kat holü', rect: hall }], coreOrigin: [hall[0], yc], meta: { strategy: 'center', cx: n === 1 ? 0 : cx, yh } });
-          if (cand && (!best || cand.score > best.score + 1e-9)) best = cand;
+          if (cand) pool.push(cand);
         }
       }
     }
   }
-  return best;
+  return pickRoomFeasible(pool, rules);
 }
 
 /* ------------------------------------------------------------------ */
@@ -206,7 +224,7 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
     const key = f.join(',') + '|' + b.join(',');
     if (!subsets.has(key)) subsets.set(key, { f, b });
   }
-  let best = null;
+  const pool = [];
   const ycCands = [];
   if (fixed) ycCands.push(fixed.yc);
   else for (let yc = minDepth; yc <= D - cwid - cd + 1e-9; yc += 0.1) ycCands.push(R2(yc));
@@ -259,11 +277,11 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
         if (c0 > 0) units[frontKeys[0]].push([0, yc, c0, y2]);
         if (c1 < W) units[frontKeys[frontKeys.length - 1]].push([c1, yc, W, y2]);
         const cand = buildCandidate({ W, D, core, rules, units, tmap, circulation: [{ kind: 'corridor', label: 'Kat koridoru', rect: corridor }], coreOrigin: [cx, y2], meta: { strategy: corePos === 'center' ? 'corridor-center' : 'corridor-end', cx, yc } });
-        if (cand && (!best || cand.score > best.score + 1e-9)) best = cand;
+        if (cand) pool.push(cand);
       }
     }
   }
-  return best;
+  return pickRoomFeasible(pool, rules);
 }
 
 /** Büyük daireleri uçlara (köşe = iki cephe) yerleştirir */
@@ -273,6 +291,39 @@ function arrangeEnds(list, rules) {
   let l = 0, r = s.length - 1;
   s.forEach((t, i) => { if (i % 2 === 0) out[l++] = t; else out[r--] = t; });
   return out;
+}
+
+/**
+ * Kat planı adayları arasından seçim: puanı en yüksek, birbirinden farklı (≈0,5 m) en fazla 14 aday için
+ * odalar gerçekten yerleştirilir; odası sığmayan dairesi en az olan, eşitlikte puanı yüksek aday seçilir.
+ */
+function pickRoomFeasible(pool, rules) {
+  if (!pool.length) return null;
+  pool.sort((a, b) => b.score - a.score);
+  const sig = (c) => c.units.map((u) => u.type + ':' + u.pieces.map((r) => r.map((v) => Math.round(v * 2)).join(',')).join(';')).sort().join('|');
+  const seen = new Set(), picks = [];
+  for (const c of pool) {
+    const k = sig(c);
+    if (seen.has(k)) continue;
+    seen.add(k); picks.push(c);
+    if (picks.length >= 14) break;
+  }
+  let best = null;
+  for (const c of picks) {
+    const circ = c.circulation.map((x) => x.rect);
+    let fails = 0;
+    for (const u of c.units) {
+      if (u.spec && u.spec.commercial) continue;
+      const r = layoutRooms({ pieces: u.pieces, type: u.type }, { W: c.W, D: c.D, circulation: circ, rules });
+      if (!r.ok) fails++;
+    }
+    c.roomFails = fails;
+    // Oda sığmayan her daire puanı belirgin düşürür; ama küçük puan farkında oda planı çıkan aday tercih edilir
+    const eff = c.score - 25 * fails;
+    if (!best || eff > best.eff + 1e-9) best = { c, eff };
+    if (fails === 0 && c === picks[0]) break;
+  }
+  return best.c;
 }
 
 /* ------------------------------------------------------------------ */
@@ -468,6 +519,12 @@ export function planBuilding(input, rules) {
   // Toplam kat alanı ile daire sayısı uyum ön kontrolü
   const totalTarget = mix.reduce((s, t) => s + rules.unitType(t).targetGross, 0);
   const avail = W * D - core.width * core.depth - core.width * core.hallDepth;
+  for (const [fi, fm] of Object.entries(input.floorMixes || {})) {
+    if (!fm || !fm.length || +fi >= floors) continue;
+    const tt = fm.filter((t) => rules.unitType(t)).reduce((s, t) => s + rules.unitType(t).targetGross, 0);
+    if (tt > avail * 1.15) warnings.push(`${floorName(+fi)}: seçilen daireler (≈${R2(tt)} m²) kullanılabilir alana (≈${R2(avail)} m²) sığmıyor.`);
+    else if (tt < avail * 0.7) warnings.push(`${floorName(+fi)}: seçilen daireler (≈${R2(tt)} m²) kullanılabilir alanın çok altında; daireler istenenden büyük çıkacak.`);
+  }
   if (totalTarget > avail * 1.15) warnings.push(`Seçilen daireler (hedef toplam ${R2(totalTarget)} m²) normal kattaki kullanılabilir alana (≈${R2(avail)} m²) sığmıyor. Daire sayısını azaltmayı veya daha küçük tip seçmeyi değerlendiriniz.`);
   if (totalTarget < avail * 0.7) warnings.push(`Seçilen daireler (hedef toplam ${R2(totalTarget)} m²) kullanılabilir alanın (≈${R2(avail)} m²) çok altında; daireler hedeften büyük çıkacak. Daire sayısını artırmayı değerlendiriniz.`);
 
@@ -548,15 +605,57 @@ function decorateFloor(p0, f, mix, core, rules) {
       const spec = rules.unitType(u.type);
       u.target = spec.targetGross;
       u.status = 'ok';
-      if (u.gross < spec.minGross) { u.status = 'small'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – tip için asgari ${spec.minGross} m²'nin altında.`); }
+      const legal = spec.legalMinGross || 0;
+      if (legal && u.gross < legal) { u.status = 'illegal'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – yönetmelik asgari ölçülerinden türetilen yaklaşık yasal alt sınırın (${legal} m²) altında. Daire tipini küçültün (ör. ${smallerType(u.type)}) veya daire sayısını azaltın.`); }
+      else if (u.gross < (spec.recMinGross || spec.minGross)) { u.status = 'small'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – yasal sınır içinde (≥ ${legal || '—'} m²) ancak ${u.type} için piyasada önerilen ${spec.recMinGross || spec.minGross} m²'nin altında; küçük daire olarak çizildi.`); }
       else if (u.gross > spec.maxGross) { u.status = 'large'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – tip için önerilen azami ${spec.maxGross} m²'nin üzerinde (alan israfı).`); }
       if (u.facade.total < spec.minFacade) warnings.push(`${p.name}: ${u.type} dairesinin dış cephe uzunluğu ${R2(u.facade.total)} m – ${u.type} için önerilen asgari ${spec.minFacade} m (pencere imkânı yetersiz).`);
     }
   }
+  if (mix) p.advice = floorAdvice(p, rules);
   if (p.coreArea + p.circArea > 0.3 * p.floorArea) warnings.push(`${p.name}: ortak alan (çekirdek + dolaşım) kat alanının %${Math.round(((p.coreArea + p.circArea) / p.floorArea) * 100)}'i – yüksek.`);
   p.commonArea = common;
   p.warnings = warnings;
   return p;
+}
+
+const ORDER = ['1+0', '1+1', '2+1', '3+1', '4+1', '5+1'];
+function smallerType(t) { const i = ORDER.indexOf(t); return i > 0 ? ORDER[i - 1] : t; }
+
+/**
+ * Kat için tavsiye: istenen m² ile çizilen m² arasındaki fark.
+ * Fazla alan varsa eklenebilecek daire tipi, eksik alan varsa küçültülecek/çıkarılacak daire önerilir.
+ */
+export function floorAdvice(p, rules) {
+  const res = p.units.filter((u) => !u.commercial);
+  if (!res.length) return null;
+  const sumT = res.reduce((a, u) => a + rules.unitType(u.type).targetGross, 0);
+  const diff = p.unitSum - sumT; // + fazla alan, − eksik alan
+  const types = ORDER.filter((t) => rules.unitType(t));
+  const out = { diff: R2(diff), items: [] };
+  if (diff > 0) {
+    // Fazladan sığabilecek en büyük tip (yasal alt sınır ve önerilen asgari ile)
+    const fitT = types.filter((t) => rules.unitType(t).targetGross <= diff * 1.05);
+    const fitMin = types.filter((t) => rules.unitType(t).minGross <= diff);
+    const fitLegal = types.filter((t) => (rules.unitType(t).legalMinGross || 1e9) <= diff);
+    if (fitT.length) out.items.push({ kind: 'add', type: fitT[fitT.length - 1], text: `Daireler istenen ölçülerden toplam ≈${Math.round(diff)} m² büyük çıktı. Bu alana bir ${fitT[fitT.length - 1]} (≈${rules.unitType(fitT[fitT.length - 1]).targetGross} m²) daha eklenebilir.` });
+    else if (fitMin.length) out.items.push({ kind: 'add', type: fitMin[fitMin.length - 1], text: `Kalan ≈${Math.round(diff)} m²'ye küçük bir ${fitMin[fitMin.length - 1]} eklenebilir (diğer daireler hedefe yaklaşır).` });
+    else if (fitLegal.length) out.items.push({ kind: 'add', type: fitLegal[fitLegal.length - 1], text: `Kalan ≈${Math.round(diff)} m²'ye yasal sınırda küçük bir ${fitLegal[fitLegal.length - 1]} sığabilir; ancak daire küçük olur.` });
+    // Büyük çıkan daire için bir üst tip
+    const big = res.filter((u) => u.gross > rules.unitType(u.type).maxGross);
+    for (const u of big.slice(0, 2)) { const i = ORDER.indexOf(u.type); if (i >= 0 && i < ORDER.length - 1 && rules.unitType(ORDER[i + 1]) && u.gross >= rules.unitType(ORDER[i + 1]).minGross) out.items.push({ kind: 'upgrade', from: u.type, type: ORDER[i + 1], text: `${R2(u.gross)} m²'lik ${u.type} dairesi ${ORDER[i + 1]} olarak planlanabilir.` }); }
+  } else if (diff < 0) {
+    const small = res.filter((u) => u.gross < rules.unitType(u.type).minGross).sort((a, b) => rules.unitType(b.type).targetGross - rules.unitType(a.type).targetGross);
+    if (small.length) {
+      const u = small[0];
+      out.items.push({ kind: 'downgrade', from: u.type, type: smallerType(u.type), text: `Daireler istenenden toplam ≈${Math.round(-diff)} m² küçük. ${u.type} yerine ${smallerType(u.type)} seçilirse diğer daireler istenen ölçüye yaklaşır.` });
+      const rm = res.slice().sort((a, b) => rules.unitType(a.type).targetGross - rules.unitType(b.type).targetGross)[0];
+      if (res.length > 1) out.items.push({ kind: 'remove', type: rm.type, text: `Veya bir ${rm.type} çıkarılarak kalan dairelere ≈${Math.round(rules.unitType(rm.type).targetGross)} m² aktarılabilir.` });
+    }
+  }
+  const seen = new Set();
+  out.items = out.items.filter((x) => (seen.has(x.text) ? false : seen.add(x.text)));
+  return out.items.length ? out : null;
 }
 
 function numberUnits(floors) {

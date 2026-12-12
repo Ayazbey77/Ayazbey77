@@ -433,3 +433,4 @@ body.stage-full .bottombar, body.stage-full .wa-fab { display: none !important; 
 .stepper .btn{min-width:34px;min-height:34px;font-size:1.05rem}
 @media (pointer:coarse){.stepper .btn{min-width:44px;min-height:44px}.mix-tbl .inp-sm{min-height:40px}}
 @media (max-width:640px){.mix-tbl th:nth-child(4),.mix-tbl td:nth-child(4){display:none}.mix-tbl .inp-sm{width:72px}}
+.advice{margin:6px 0 0;padding-left:18px}.advice li{margin:4px 0}

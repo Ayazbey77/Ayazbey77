@@ -77,23 +77,38 @@ function rankWithRooms(plan, rules) {
   for (const a of plan.alternatives) {
     const f = a.floors.find((x, i) => i > 0 && !x.commercial) || a.floors.find((x) => !x.commercial);
     if (!f) continue;
-    let rs = 0, ws = 0, placed = 0, missing = 0, n = 0;
+    let rs = 0, ws = 0, placed = 0, missing = 0, n = 0, fails = 0;
     const issues = [];
     for (const u of f.units) {
       const res = unitRooms(u, f, rules, 0);
-      if (!res.ok) { issues.push(`Daire ${u.no}: ${res.issues[0]}`); n++; continue; }
+      if (!res.ok) { issues.push(`Daire ${u.no}: ${res.issues[0]}`); n++; fails++; continue; }
       rs += res.score.rooms; ws += res.score.wet; n++;
       placed += res.furn.placed; missing += res.furn.missing;
       for (const t of res.issues.slice(0, 2)) issues.push(`Daire ${u.no} – ${t}`);
+    }
+    // Zemin kat ve kata özel dağılımlı katlar: yalnızca oda sığma kontrolü (farklı geometri)
+    const seenSig = new Set([f.units.map((u) => u.type + u.pieces.flat().join()).join('|')]);
+    for (const g of a.floors) {
+      if (g === f || g.commercial) continue;
+      const sg = g.units.map((u) => u.type + u.pieces.flat().join()).join('|');
+      if (seenSig.has(sg)) continue;
+      seenSig.add(sg);
+      for (const u of g.units) {
+        const res = layoutRooms(u, { W: g.W, D: g.D, circulation: g.circulation.map((c) => c.rect), rules });
+        if (!res.ok) { fails++; issues.push(`${g.name}, daire ${u.no}: ${res.issues[0]}`); }
+      }
     }
     if (!n) continue;
     const roomS = rs / n, wetS = ws / n, furnS = placed + missing ? (placed / (placed + missing)) * 100 : 100;
     a.sub = { ...a.sub, rooms: roomS, wet: wetS, furniture: furnS };
     a.planScore = a.score;
     a.score = Math.round((0.7 * a.score + 0.3 * (0.5 * roomS + 0.25 * wetS + 0.25 * furnS)) * 100) / 100;
+    // Odaları çizilemeyen daire içeren alternatif, oda planı çıkan alternatiflerin arkasına düşer
+    a.roomFails = fails;
+    if (fails) a.score = Math.round(a.score * Math.max(0.4, 1 - 0.25 * fails) * 100) / 100;
     a.roomIssues = issues;
   }
-  plan.alternatives.sort((x, y) => y.score - x.score);
+  plan.alternatives.sort((x, y) => (x.roomFails ? 1 : 0) - (y.roomFails ? 1 : 0) || y.score - x.score);
 }
 
 /** Bir dairenin odaları + tefrişatı (kullanıcı düzenlemeleri dahil) */

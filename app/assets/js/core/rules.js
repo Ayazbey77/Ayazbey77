@@ -9,7 +9,7 @@ export function createRuleSet(base, overrides = {}, opts = {}) {
   for (const [t, u] of Object.entries(base.unitTypes)) {
     const v = Number(targets[t]);
     if (Number.isFinite(v) && v >= 20 && v <= 1000 && !u.commercial && t !== 'Villa') {
-      unitTypes[t] = { ...u, targetGross: v, minGross: Math.min(u.minGross, Math.round(v * 0.8)), maxGross: Math.max(u.maxGross, Math.round(v * 1.25)), baseTarget: u.targetGross, custom: true };
+      unitTypes[t] = { ...u, targetGross: v, minGross: Math.min(u.minGross, Math.round(v * 0.8)), maxGross: Math.max(u.maxGross, Math.round(v * 1.25)), baseTarget: u.targetGross, recMinGross: u.minGross, custom: true };
     } else unitTypes[t] = u;
   }
   const get = (key) => {
