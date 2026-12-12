@@ -13,10 +13,27 @@ const RES_PRESETS = [['2+1', '2+1'], ['1+1', '3+1'], ['1+1', '1+1', '2+1'], ['4+
 const OFF_PRESETS = [['Ofis-L'], ['Ofis-M', 'Ofis-M'], ['Ofis-S', 'Ofis-S', 'Ofis-M'], ['Ofis-S', 'Ofis-S', 'Ofis-S', 'Ofis-S']];
 let TYPES = RES_TYPES, PRESETS = RES_PRESETS;
 
-function mixEditor(id, mix) {
+// Karışım kimlikleri: 'typicalMix', 'groundMix' veya 'fm<N>' (N. kata özel dağılım → design.floorMixes[N])
+function getMix(d, id) { if (id.startsWith('fm')) return ((d.design.floorMixes || {})[id.slice(2)] || null); return d.design[id]; }
+function setMix(d, id, m) {
+  if (id.startsWith('fm')) { d.design.floorMixes = { ...(d.design.floorMixes || {}) }; if (m && m.length) d.design.floorMixes[id.slice(2)] = m; else delete d.design.floorMixes[id.slice(2)]; }
+  else d.design[id] = m;
+}
+
+function mixEditor(id, mix, rules, avail) {
+  const count = (t) => mix.filter((x) => x === t).length;
+  const sum = mix.reduce((a, t) => a + ((rules.unitType(t) || {}).targetGross || 0), 0);
+  const fill = avail > 0 ? sum / avail : 0;
+  const cls = !mix.length ? '' : fill > 1.12 ? 'bad-t' : fill < 0.72 ? 'warn-t' : 'ok-t';
   return `<div class="mix" data-mix="${id}">
-    <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${esc(t.replace('+', ''))}">${esc(t)}<button class="x" data-mixdel="${id}:${i}" aria-label="${esc(t)} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
-    <div class="mix-add">${TYPES.map((t) => `<button class="btn btn-xs" data-mixadd="${id}:${t}">+ ${t}</button>`).join('')}</div>
+    <div class="tbl-wrap"><table class="tbl compact mix-tbl"><thead><tr><th>Daire tipi</th><th>Katta adet</th><th>İstenen brüt m²</th><th>Aralık</th></tr></thead><tbody>
+    ${TYPES.map((t) => { const u = rules.unitType(t); const n = count(t); return `<tr class="${n ? 'hl' : ''}"><td><span class="mini t-${esc(t.replace('+', ''))}">${esc(t)}</span></td>
+      <td><div class="stepper"><button class="btn btn-xs" data-mixdec="${id}:${t}" aria-label="${esc(t)} azalt" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button class="btn btn-xs" data-mixadd="${id}:${t}" aria-label="${esc(t)} ekle">+</button></div></td>
+      <td><input class="inp-sm" type="number" min="20" max="1000" step="1" inputmode="numeric" data-utarget="${esc(t)}" value="${esc(u.targetGross)}" aria-label="${esc(t)} istenen m²">${u.custom ? ` <button class="btn btn-xs btn-ghost" data-utreset="${esc(t)}" title="Varsayılan ${u.baseTarget} m²">↺</button>` : ''}</td>
+      <td class="muted xs">${u.minGross}–${u.maxGross} m²</td></tr>`; }).join('')}
+    </tbody></table></div>
+    <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${esc(t.replace('+', ''))}">${i + 1}. ${esc(t)}<button class="x" data-mixdel="${id}:${i}" aria-label="${esc(t)} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
+    ${mix.length ? `<div class="hint">Katta <b>${mix.length} ${TYPES === OFF_TYPES ? 'birim' : 'daire'}</b> · istenen toplam <b>${fmt(sum, 0)} m²</b> / kullanılabilir ≈ ${fmt(avail, 0)} m² → <span class="${cls}">%${fmt(fill * 100, 0)} doluluk</span>${fill > 1.12 ? ' (sığmayabilir: adet veya m² azaltın)' : fill < 0.72 ? ' (daireler istenenden büyük çıkar)' : ''}</div>` : ''}
   </div>`;
 }
 
@@ -46,15 +63,17 @@ export function render(ctx) {
   </div>
 
   <h3 class="h3">Normal kat ${off ? 'ofis' : 'daire'} dağılımı</h3>${off ? '<p class="hint">Ofis katlarında kat yüksekliği ' + fmt(rules.get('floor.officeHeight')) + ' m (parametre). Zemin katta dükkan seçilirse tek dükkan = showroom/mağaza.</p>' : ''}
-  ${mixEditor('typicalMix', p.design.typicalMix)}
+  ${mixEditor('typicalMix', p.design.typicalMix, rules, avail)}
   <div class="presets"><span class="muted">Hızlı seçim:</span> ${PRESETS.map((m) => `<button class="btn btn-xs btn-ghost" data-preset="${m.join(',')}">${mixLabel(m)}</button>`).join('')}</div>
-  ${p.design.groundUse === 'konut' ? `<label class="chk"><input type="checkbox" id="groundDiff" ${p.design.groundMix ? 'checked' : ''}> Zemin katta farklı daire dağılımı</label>${p.design.groundMix ? mixEditor('groundMix', p.design.groundMix) : ''}` : ''}
+  ${p.design.groundUse === 'konut' ? `<label class="chk"><input type="checkbox" id="groundDiff" ${p.design.groundMix ? 'checked' : ''}> Zemin katta farklı daire dağılımı</label>${p.design.groundMix ? mixEditor('groundMix', p.design.groundMix, rules, avail) : ''}` : ''}
 
   ${sugg.length ? `<div class="box advisor"><b>Akıllı denge önerileri</b> <span class="muted">– kullanılabilir alana en iyi uyan karışımlar (doluluk = hedef alan toplamı / kullanılabilir alan)</span>
     <div class="sugg">${sugg.map((s) => `<button class="sugg-b" data-preset="${s.mix.join(',')}"><b>${mixLabel(s.mix)}</b><small>%${fmt(s.fill * 100, 0)} doluluk${s.facadeOk ? '' : ' · cephe yetersiz olabilir'}</small></button>`).join('')}</div></div>` : ''}
 
   ${plan.warnings && plan.warnings.length ? notesHtml(plan.warnings.map((t) => ({ level: 'warn', text: t }))) : ''}
   ${plan.errors && plan.errors.length ? notesHtml(plan.errors.map((t) => ({ level: 'error', text: t }))) : ''}
+  ${!plan.ok && plan.rejected && plan.rejected.length ? notesHtml(plan.rejected.flatMap((x) => x.reasons).map((t) => ({ level: 'error', text: t }))) : ''}
+  ${!plan.ok && p.design.floorMixes && Object.keys(p.design.floorMixes).length ? `<button class="btn" id="floorMixReset">Kata özel dağılımları kaldır</button>` : ''}
 
   ${plan.ok ? `<h3 class="h3">Yerleşim alternatifleri <span class="muted">(${plan.alternatives.length} geçerli)</span></h3>
   <div class="alts-grid">${plan.alternatives.map((a, i) => altCard(a, alt && alt.id === a.id, i)).join('')}</div>
@@ -62,6 +81,7 @@ export function render(ctx) {
   ${compareTable(plan.alternatives)}
   <h3 class="h3">Kat seçimi</h3>
   <div class="tabs">${alt.floors.map((f, i) => `<button class="tab ${i === floorIdx ? 'active' : ''}" data-floor="${i}">${esc(f.name)}${f.commercial ? ' (ticari)' : ''}</button>`).join('')}</div>
+  ${floorIdx > 0 ? `<label class="chk"><input type="checkbox" id="floorDiff" data-fidx="${floorIdx}" ${(p.design.floorMixes || {})[floorIdx] ? 'checked' : ''}> ${esc(alt.floors[floorIdx].name)} için farklı daire dağılımı</label>${(p.design.floorMixes || {})[floorIdx] ? mixEditor('fm' + floorIdx, p.design.floorMixes[floorIdx], rules, avail) : ''}` : ''}
   ${floorTable(alt.floors[floorIdx])}
   <div class="row-end"><a class="btn btn-primary" href="#/sonuc">Sonuç ekranına geç →</a></div>` : ''}`;
 }
@@ -126,12 +146,18 @@ export function mount(ctx, el) {
     if (!t) return;
     if (t.dataset.mixadd) {
       const [id, type] = t.dataset.mixadd.split(':');
-      ctx.store.update((d) => { const m = d.design[id] || []; if (m.length >= 8) { toast('Bir katta en fazla 8 daire planlanabilir.', 'warn'); return; } m.push(type); d.design[id] = m; d.design.selectedAlt = null; }, { label: 'daire ekle' });
+      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); if (m.length >= 8) { toast('Bir katta en fazla 8 daire planlanabilir.', 'warn'); return; } m.push(type); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire ekle' });
+    }
+    if (t.dataset.mixdec) {
+      const [id, type] = t.dataset.mixdec.split(':');
+      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); const i = m.lastIndexOf(type); if (i >= 0) m.splice(i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire azalt' });
     }
     if (t.dataset.mixdel) {
       const [id, i] = t.dataset.mixdel.split(':');
-      ctx.store.update((d) => { d.design[id].splice(+i, 1); d.design.selectedAlt = null; }, { label: 'daire sil' });
+      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); m.splice(+i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire sil' });
     }
+    if (t.id === 'floorMixReset') ctx.store.update((d) => { d.design.floorMixes = null; d.design.selectedAlt = null; }, { label: 'kat karışım' });
+    if (t.dataset.utreset) ctx.store.update((d) => { const u = { ...(d.design.unitTargets || {}) }; delete u[t.dataset.utreset]; d.design.unitTargets = u; d.design.selectedAlt = null; }, { label: 'daire m²' });
     if (t.dataset.preset) ctx.store.update((d) => { d.design.typicalMix = t.dataset.preset.split(','); d.design.selectedAlt = null; }, { label: 'karışım' });
     if (t.dataset.alt) ctx.store.update((d) => { d.design.selectedAlt = t.dataset.alt; }, { label: 'alternatif' });
     if (t.dataset.floor !== undefined) ctx.go('kurgu', { kat: t.dataset.floor });
@@ -139,6 +165,12 @@ export function mount(ctx, el) {
   el.addEventListener('change', (e) => {
     const t = e.target;
     if (t.dataset.d) ctx.store.update((d) => { d.design[t.dataset.d] = t.type === 'number' ? Math.max(1, Math.min(12, Number(t.value) || 1)) : t.value; d.design.selectedAlt = null; }, { label: 'kurgu' });
+    if (t.dataset.utarget) {
+      const v = Math.round(Number(String(t.value).replace(',', '.')));
+      if (!(v >= 20 && v <= 1000)) { toast('Daire alanı 20–1000 m² arasında olmalıdır.', 'warn'); ctx.rerender(); return; }
+      ctx.store.update((d) => { d.design.unitTargets = { ...(d.design.unitTargets || {}), [t.dataset.utarget]: v }; d.design.selectedAlt = null; }, { label: 'daire m²' });
+    }
+    if (t.id === 'floorDiff') { const f = t.dataset.fidx; ctx.store.update((d) => { setMix(d, 'fm' + f, t.checked ? d.design.typicalMix.slice() : null); d.design.selectedAlt = null; }, { label: 'kat karışım' }); }
     if (t.id === 'groundDiff') ctx.store.update((d) => { d.design.groundMix = t.checked ? d.design.typicalMix.slice() : null; }, { label: 'zemin karışım' });
   });
   el.addEventListener('keydown', (e) => { const a = e.target.closest('[data-alt]'); if (a && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); a.click(); } });

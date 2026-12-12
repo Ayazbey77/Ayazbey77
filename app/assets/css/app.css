@@ -425,3 +425,11 @@ body.stage-full .bottombar, body.stage-full .wa-fab { display: none !important; 
 .plan-seg .btn { border-radius: 0; flex: 1 1 auto; }
 .shape-box { background: #fbf7ee; }
 .tbl tr.hl td { background: #eaf6ee; }
+/* Daire karışımı: tip başına adet + m² */
+.mix-tbl td{vertical-align:middle}
+.mix-tbl .inp-sm{width:84px}
+.stepper{display:inline-flex;align-items:center;gap:8px}
+.stepper b{min-width:18px;text-align:center}
+.stepper .btn{min-width:34px;min-height:34px;font-size:1.05rem}
+@media (pointer:coarse){.stepper .btn{min-width:44px;min-height:44px}.mix-tbl .inp-sm{min-height:40px}}
+@media (max-width:640px){.mix-tbl th:nth-child(4),.mix-tbl td:nth-child(4){display:none}.mix-tbl .inp-sm{width:72px}}

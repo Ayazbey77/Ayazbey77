@@ -24,7 +24,7 @@ export const getCatalog = () => furnitureCatalog;
 export function setCatalogForTests(c) { furnitureCatalog = c; }
 export function setRulesForTests(r) { baseRules = r; }
 export const getBaseRules = () => baseRules;
-export function rulesFor(project) { return createRuleSet(baseRules, project.ruleOverrides || {}); }
+export function rulesFor(project) { return createRuleSet(baseRules, project.ruleOverrides || {}, { unitTargets: (project.design && project.design.unitTargets) || {} }); }
 
 export function zoningInput(p) {
   const z = p.zoning;
@@ -56,10 +56,10 @@ export function computePlan(p) {
   const inp = {
     W: r.footprint.width, D: r.footprint.depth, floors: r.floors,
     groundUse: p.design.groundUse, shopCount: p.design.shopCount,
-    typicalMix: p.design.typicalMix, groundMix: p.design.groundMix,
+    typicalMix: p.design.typicalMix, groundMix: p.design.groundMix, floorMixes: p.design.floorMixes || null,
     zoning: { elevatorRequired: r.elevatorRequired, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
-  const key = JSON.stringify([inp, p.ruleOverrides]);
+  const key = JSON.stringify([inp, p.ruleOverrides, p.design.unitTargets || null]);
   if (cache.pKey !== key) {
     const rules = rulesFor(p);
     const plan = planBuilding(inp, rules);
