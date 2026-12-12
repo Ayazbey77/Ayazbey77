@@ -153,10 +153,12 @@ function door(v, L, seg, width = 0.9) {
   v.path(L, `M ${P(leaf)} A ${width} ${width} 0 0 ${sweep} ${P(h1)}`, { fill: 'none', stroke: NAVY, 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });
 }
 
+function fmtN(v) { return (Math.round(v * 10) / 10).toString().replace('.', ','); }
+
 function windowsOnFacade(v, L, pieces, W, D, blind = {}) {
   const segs = [];
   for (const r of pieces) {
-    if (Math.abs(r[1]) < 1e-6) segs.push([[r[0], 0], [r[2], 0]]);
+    if (Math.abs(r[1] - (blind.frontY || 0)) < 1e-6) segs.push([[r[0], r[1]], [r[2], r[1]]]);
     if (Math.abs(r[3] - D) < 1e-6) segs.push([[r[0], D], [r[2], D]]);
     if (!blind.left && Math.abs(r[0]) < 1e-6) segs.push([[0, r[1]], [0, r[3]]]);
     if (!blind.right && Math.abs(r[2] - W) < 1e-6) segs.push([[W, r[1]], [W, r[3]]]);
@@ -179,8 +181,13 @@ function windowsOnFacade(v, L, pieces, W, D, blind = {}) {
   return count;
 }
 
-function stairSymbol(v, L, r, core) {
-  v.rect(L, r, { fill: '#dfe4ec', stroke: NAVY, 'stroke-width': 1.4 });
+function stairSymbol(v, L, r0, core) {
+  v.rect(L, r0, { fill: '#dfe4ec', stroke: NAVY, 'stroke-width': 1.4 });
+  // Döndürülmüş (derinlemesine) çekirdekte merdiven x yönünde: yerel çizim x↔y aynalanır
+  const rot = core.stairD > core.stairW + 0.2 && (r0[2] - r0[0]) > (r0[3] - r0[1]) + 0.2;
+  const M = rot ? (p) => [p[1], p[0]] : (p) => p;
+  const r = rot ? [r0[1], r0[0], r0[3], r0[2]] : r0;
+  const line = (a, b, st) => v.line(L, M(a), M(b), st);
   const t = 0.25;
   const inner = [r[0] + t, r[1] + t, r[2] - t, r[3] - t];
   const fw = core.flightWidth, half = (inner[2] - inner[0]) / 2;
@@ -188,13 +195,13 @@ function stairSymbol(v, L, r, core) {
   const n = core.perFlight - 1;
   for (let k = 0; k <= n; k++) {
     const y = runStart + ((runEnd - runStart) * k) / Math.max(1, n);
-    v.line(L, [inner[0], y], [inner[0] + fw, y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
-    v.line(L, [inner[2] - fw, y], [inner[2], y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
+    line([inner[0], y], [inner[0] + fw, y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
+    line([inner[2] - fw, y], [inner[2], y], { stroke: '#7d8aa0', 'stroke-width': 0.6 });
   }
-  v.line(L, [inner[0] + half, runStart], [inner[0] + half, runEnd], { stroke: NAVY, 'stroke-width': 1 });
-  v.line(L, [inner[0] + fw * 0.5, runStart + 0.2], [inner[0] + fw * 0.5, runEnd - 0.2], { stroke: RED, 'stroke-width': 0.8 });
-  v.line(L, [inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 - 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
-  v.line(L, [inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 + 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
+  line([inner[0] + half, runStart], [inner[0] + half, runEnd], { stroke: NAVY, 'stroke-width': 1 });
+  line([inner[0] + fw * 0.5, runStart + 0.2], [inner[0] + fw * 0.5, runEnd - 0.2], { stroke: RED, 'stroke-width': 0.8 });
+  line([inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 - 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
+  line([inner[0] + fw * 0.5, runEnd - 0.2], [inner[0] + fw * 0.5 + 0.15, runEnd - 0.45], { stroke: RED, 'stroke-width': 0.8 });
 }
 
 /**
@@ -314,6 +321,10 @@ export function drawFloor(v, floor, core, o = {}) {
   for (let i = 0; i + 1 < ys.length; i++) if (ys[i + 1] - ys[i] > 0.3) v.dim(LD, [0, ys[i + 1]], [0, ys[i]], -fs * 2, fmt(ys[i + 1] - ys[i]), fs * 0.62);
   v.text(LD, [W / 2, -fs * 6.3], 'ÖN CEPHE (YOL)', { 'font-size': fs * 0.7, fill: '#8a6a2a', 'font-weight': 700, 'letter-spacing': fs * 0.08 });
   v.text(LD, [W / 2, D + fs * 1.4], 'ARKA CEPHE', { 'font-size': fs * 0.6, fill: '#5b6b85', 'letter-spacing': fs * 0.08 });
+  if (floor.terrace) {
+    v.rect(LU, floor.terrace, { fill: '#eef3e6', stroke: '#8aa36a', 'stroke-dasharray': '4 3' });
+    v.text(LT, [(floor.terrace[0] + floor.terrace[2]) / 2, (floor.terrace[1] + floor.terrace[3]) / 2], `TERAS ${fmtN(G.dist([floor.terrace[0], 0], [floor.terrace[2], 0]) * (floor.terrace[3] - floor.terrace[1]))} m²`, { 'font-size': fs * 0.6, fill: '#55703a', 'font-weight': 700 });
+  }
   // Bitişik nizam: komşuya bitişik sağır yan duvarlar
   const bl = floor.blind || {};
   for (const [on, x] of [[bl.left, 0], [bl.right, W]]) {

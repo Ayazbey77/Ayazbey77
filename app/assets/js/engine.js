@@ -53,12 +53,28 @@ export function computeZoning(p) {
  * Bitişik / ikiz nizamda komşuya bitişik (sağır) yan cepheler. Kullanıcı yapı kurgusunda seçer;
  * seçmediyse bitişikte iki yan, ikizde sol yan sağır kabul edilir (güvenli varsayım).
  */
+export function penthouseState(p) { const z = computeZoning(p); return z.ok ? penthouseInput({ ...p, design: { ...p.design, penthouse: true } }, z.results) : null; }
+
 export function partySides(p) {
   const nz = val(p.zoning.nizam);
   const ps = p.design.party;
   if (nz === 'bitisik') return ps && ps.asked ? { left: !!ps.left, right: !!ps.right } : { left: true, right: true };
   if (nz === 'ikiz') return ps && ps.asked ? { left: !!ps.left, right: !!ps.right } : { left: true, right: false };
   return {};
+}
+
+/**
+ * Çekme kat (yalnızca kullanıcı açarsa – PAİY'de genel hüküm yoktur, imar planı/plan notu izin vermelidir):
+ * kalan emsal + emsal harici çekirdek kadar alan, ön cepheden en az 3 m çekilerek.
+ */
+function penthouseInput(p, r) {
+  if (!p.design.penthouse || !r.footprint || !(r.unusedEmsal > 5)) return null;
+  if (r.hmax != null && r.buildingHeight + r.typicalHeight > r.hmax + 1e-6) return null; // yençok ek kata izin vermiyor
+  const W = r.footprint.width, D = r.footprint.depth;
+  const target = r.unusedEmsal + (r.coreExcludedPerFloor || 0);
+  const s = Math.max(3, D - target / W);
+  if (D - s < 6) return null;
+  return { setback: Math.round(s * 100) / 100 };
 }
 
 export function computePlan(p) {
@@ -70,6 +86,7 @@ export function computePlan(p) {
     groundUse: p.design.groundUse, shopCount: p.design.shopCount,
     typicalMix: p.design.typicalMix, groundMix: p.design.groundMix, floorMixes: p.design.floorMixes || null,
     blind: partySides(p),
+    penthouse: penthouseInput(p, r),
     zoning: { elevatorRequired: r.elevatorRequired || r.elevatorReserve, elevatorCount: r.elevatorCount, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
   const key = JSON.stringify([inp, p.ruleOverrides, p.design.unitTargets || null]);

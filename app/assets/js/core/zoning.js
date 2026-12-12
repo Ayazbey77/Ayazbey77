@@ -124,6 +124,7 @@ export function analyzeZoning(input, rules) {
   }
   r.floorsFromHmax = floorsFromH;
   r.floorsFromKat = katAdedi;
+  r.hmax = hmax;
   let floors = null;
   if (katAdedi !== null && floorsFromH !== null) {
     floors = Math.min(katAdedi, floorsFromH);
@@ -221,7 +222,7 @@ export function analyzeZoning(input, rules) {
     const capFloors = floorsFromH !== null && katAdedi !== null ? Math.min(katAdedi, floorsFromH) : floors;
     if (floors >= capFloors) {
       const perFloor = Math.max(0, r.footprintArea - (r.coreExcludedPerFloor || 0));
-      if (r.unusedEmsal >= 0.35 * perFloor && r.unusedEmsal <= perFloor * 1.05) r.emsalAdvice.push(`Kalan ≈${fmt(r.unusedEmsal, 0)} m² emsal, bir normal katın ≈%${fmt((r.unusedEmsal / Math.max(1, perFloor)) * 100, 0)}'i kadar: kat adedi/yençok izin vermiyorsa çatı katı (çatı piyesi veya çekme kat) olarak değerlendirilebilir – plan notlarıyla teyit ediniz.`);
+      if (r.unusedEmsal >= 0.35 * perFloor && r.unusedEmsal <= perFloor * 1.05) r.emsalAdvice.push(`Kalan ≈${fmt(r.unusedEmsal, 0)} m² emsal, bir normal katın ≈%${fmt((r.unusedEmsal / Math.max(1, perFloor)) * 100, 0)}'i kadar: son kat dairelerine bağlı çatı arası piyesi (emsale dahil) veya – plan notu izin veriyorsa – çekme kat olarak değerlendirilebilir (yapı kurgusunda seçenek var).`);
     }
     if (r.footprintGovernedBy.key === 'taks' && r.footprintArea >= r.maxFootprint - 1) r.emsalAdvice.push(`Normal kat alanı TAKS ile sınırlı (${fmt(r.maxFootprint)} m²): kat alanının tamamı zaten dairelere ve çekirdeğe dağıtıldı; kalan emsal ancak ek kat/çatı katı ile kullanılabilir.`);
     else if (r.unusedEmsal > perFloorOr(r)) r.emsalAdvice.push(`Kalan emsal bir kattan büyük: kat adedi veya yençok sınırını imar durumuyla teyit edin; yençok izin veriyorsa kat adedi artırılabilir.`);

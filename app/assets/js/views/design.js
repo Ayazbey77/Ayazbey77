@@ -1,5 +1,5 @@
 import { esc, fmt, toast } from '../ui/dom.js';
-import { computeZoning, computePlan, selectedAlternative, rulesFor, floorRooms, partySides } from '../engine.js';
+import { computeZoning, computePlan, selectedAlternative, rulesFor, floorRooms, partySides, penthouseState } from '../engine.js';
 import { val } from '../core/fields.js';
 import { roomFacadeNeed } from '../core/floorplan.js';
 import { drawFloor } from '../ui/draw.js';
@@ -60,6 +60,7 @@ export function render(ctx) {
   <div class="info-band">Bina oturumu <b>${fmt(r.footprint.width)} × ${fmt(r.footprint.depth)} m</b> · ${r.floors} kat${r.basementCount ? ' + ' + r.basementCount + ' bodrum' : ''} · çekirdek ${core ? `${fmt(core.width)} × ${fmt(core.depth)} m (${core.elevator ? 'merdiven + asansör' : 'merdiven'}${core.secondStair ? ' + 2. merdiven' : ''})` : '—'} · daireler için kullanılabilir ≈ <b>${fmt(avail, 0)} m²</b>/kat</div>
 
   ${partyBox(p)}
+  ${penthouseBox(p, r)}
   <div class="grid2">
     <div class="field"><label>Zemin kat kullanımı</label><div class="field-row"><select data-d="groundUse"><option value="konut" ${p.design.groundUse === 'konut' ? 'selected' : ''}>Konut</option><option value="ticari" ${p.design.groundUse === 'ticari' ? 'selected' : ''}>Ticari (dükkan) + konut girişi</option></select></div></div>
     ${p.design.groundUse === 'ticari' ? `<div class="field"><label>Dükkan sayısı</label><div class="field-row"><input type="number" min="1" max="12" step="1" data-d="shopCount" value="${esc(p.design.shopCount)}"></div><div class="hint">Asgari dükkan cephesi ${fmt(rules.get('shop.minWidth'))} m (parametre).</div></div>` : '<div></div>'}
@@ -131,6 +132,15 @@ function compareTable(alts) {
     ['Uyarı sayısı', (a) => a.warnings.length],
   ];
   return `<details class="box" open><summary>Alternatifleri karşılaştır</summary><div class="tbl-wrap"><table class="tbl compact"><thead><tr><th></th>${alts.map((a) => `<th>${esc(a.label)}</th>`).join('')}</tr></thead><tbody>${rows.map(([k, f]) => `<tr><th>${k}</th>${alts.map((a) => `<td>${f(a)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+
+function penthouseBox(p, r) {
+  if (!(r.unusedEmsal > 5) && !p.design.penthouse) return '';
+  const hOk = r.hmax == null || r.buildingHeight + r.typicalHeight <= r.hmax + 1e-6;
+  const ph = penthouseState(p);
+  const why = !hOk ? '' : !ph ? '<span class="warn-t">Kalan emsal çekme kat için yetersiz (çekme sonrası en az 6 m derinlik gerekir).</span>' : `Çekme ≈${fmt(ph.setback)} m.`;
+  return `<div class="box"><label class="chk"><input type="checkbox" id="phOn" ${p.design.penthouse && ph ? 'checked' : ''} ${hOk && ph ? '' : 'disabled'}> Kalan emsal (≈${fmt(r.unusedEmsal || 0, 0)} m²) ile <b>çekme kat</b> ekle</label>
+    <p class="hint">Ön cepheden en az 3 m çekilir, önü teras olur. PAİY'de çekme kat için genel hüküm yoktur: ancak imar planı / plan notu izin veriyorsa uygulanabilir. ${hOk ? '' : '<span class="bad-t">Yençok (' + fmt(r.hmax) + ' m) ek kata izin vermiyor.</span>'} ${why} Alternatif: son kat dairelerine bağlı <b>çatı arası piyesi</b> (çatı eğimi içinde, emsale dahil).</p></div>`;
 }
 
 /** Bina geneli hedef karışım (yüzde) → katlara dağıtım */
@@ -289,6 +299,7 @@ export function mount(ctx, el) {
       if (!(v >= 20 && v <= 1000)) { toast('Daire alanı 20–1000 m² arasında olmalıdır.', 'warn'); ctx.rerender(); return; }
       ctx.store.update((d) => { d.design.unitTargets = { ...(d.design.unitTargets || {}), [t.dataset.utarget]: v }; d.design.selectedAlt = null; }, { label: 'daire m²' });
     }
+    if (t.id === 'phOn') { ctx.store.update((d) => { d.design.penthouse = t.checked; d.design.selectedAlt = null; }, { label: 'çekme kat' }); return; }
     if (t.id === 'floorDiff') { const f = t.dataset.fidx; ctx.store.update((d) => { setMix(d, 'fm' + f, t.checked ? d.design.typicalMix.slice() : null); d.design.selectedAlt = null; }, { label: 'kat karışım' }); }
     if (t.id === 'groundDiff') ctx.store.update((d) => { d.design.groundMix = t.checked ? d.design.typicalMix.slice() : null; }, { label: 'zemin karışım' });
   });

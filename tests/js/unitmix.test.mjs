@@ -80,3 +80,26 @@ test('hedef karışım yüzdesi katlara dengeli dağıtılır', async () => {
   assert.ok(Math.abs(r.counts['2+1'] - 7.5) <= 0.5);
   for (const m of r.mixes) assert.equal(m.length, 3);
 });
+
+test('çekme kat: ön cephede teras, daireler terasa bakar, kat sayısı +1', () => {
+  const R = createRuleSet(base, {});
+  const plan = planBuilding({ W: 19, D: 15.8, floors: 4, groundUse: 'konut', typicalMix: ['2+1', '2+1'], zoning: Z, penthouse: { setback: 4 } }, R);
+  assert.ok(plan.ok);
+  const a = plan.alternatives[0];
+  assert.equal(a.floors.length, 5);
+  const ph = a.floors[4];
+  assert.ok(ph.penthouse && ph.terrace);
+  for (const u of ph.units) for (const r of u.pieces) assert.ok(r[1] >= 4 - 1e-6);
+});
+
+test('emsal defteri: otopark, sığınak ve %30 sınırı', async () => {
+  const { buildLedger } = await import('../../app/assets/js/core/ledger.js');
+  const R = createRuleSet(base, {});
+  const plan = planBuilding({ W: 19, D: 15.8, floors: 5, groundUse: 'konut', typicalMix: ['1+1', '2+1', '1+1'], zoning: Z }, R);
+  const z = { floors: 5, totalEmsalArea: 1500, basementCount: 1, basementAreaEach: 300 };
+  const L = buildLedger(z, plan.alternatives[0], R);
+  assert.equal(L.shelter.required, true); // 15 daire ≥ 10
+  assert.ok(L.parking.cars >= 5);
+  assert.ok(L.cappedSum > 0 && L.cap === 450);
+  assert.ok(L.warnings.some((w) => /Bodrum alanı/.test(w)) || L.basement >= L.basementNeed);
+});

@@ -466,6 +466,108 @@
       "unit": "kat",
       "label": "Asansör kuyusu yeri bırakılması gereken kat sayısı",
       "source": "PAİY m.34/1 (RG 01.07.2026-33297)"
+    },
+    "parking.carArea": {
+      "value": 20,
+      "unit": "m²",
+      "label": "Araç başına otopark alanı (manevra dahil)",
+      "source": "Otopark Yönetmeliği m.4(1)(ç) (RG 22.02.2018-30340)"
+    },
+    "parking.unitSmallMax": {
+      "value": 80,
+      "unit": "m²",
+      "label": "Küçük konut üst sınırı (brüt)",
+      "source": "Otopark Yön. Ek-1 (teyit edilmeli; belediye artırabilir)"
+    },
+    "parking.unitMidMax": {
+      "value": 120,
+      "unit": "m²",
+      "label": "Orta konut üst sınırı (brüt)",
+      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+    },
+    "parking.perUnitSmall": {
+      "value": 0.3333,
+      "unit": "araç/daire",
+      "label": "80 m² altı konut: araç/daire",
+      "source": "Otopark Yön. Ek-1: 3 daireye 1 (teyit edilmeli)"
+    },
+    "parking.perUnitMid": {
+      "value": 0.5,
+      "unit": "araç/daire",
+      "label": "80–120 m² konut: araç/daire",
+      "source": "Otopark Yön. Ek-1: 2 daireye 1 (teyit edilmeli)"
+    },
+    "parking.perUnitLarge": {
+      "value": 1,
+      "unit": "araç/daire",
+      "label": "120 m² üstü konut: araç/daire",
+      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+    },
+    "parking.officePerM2": {
+      "value": 50,
+      "unit": "m²/araç",
+      "label": "Ofis: her X m² için 1 araç (en az 1/birim)",
+      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+    },
+    "parking.shopPerM2": {
+      "value": 40,
+      "unit": "m²/araç",
+      "label": "Dükkan/market: her X m² için 1 araç",
+      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+    },
+    "shelter.minUnits": {
+      "value": 10,
+      "unit": "adet",
+      "label": "Sığınak gereken asgari bağımsız bölüm (konut)",
+      "source": "Sığınak Yön. (değ. RG 07.11.2025-33070)"
+    },
+    "shelter.m2PerPerson": {
+      "value": 1.0,
+      "unit": "m²",
+      "label": "Kişi başı net sığınak alanı",
+      "source": "Sığınak Yönetmeliği"
+    },
+    "vent.shaftSize": {
+      "value": 0.6,
+      "unit": "m",
+      "label": "Hava bacası asgari iç ölçü (kare)",
+      "source": "PAİY m.32: 0,60 × 0,60 m, şönt olamaz"
+    },
+    "vent.roomsPerShaft": {
+      "value": 4,
+      "unit": "adet",
+      "label": "Bir hava bacasını kullanabilecek azami piyes (kat başına)",
+      "source": "PAİY m.32"
+    },
+    "light.smallArea": {
+      "value": 4.5,
+      "unit": "m²",
+      "label": "Işıklık asgari alanı (1–6 kat)",
+      "source": "PAİY m.32"
+    },
+    "light.smallSide": {
+      "value": 1.5,
+      "unit": "m",
+      "label": "Işıklık asgari dar kenarı (1–6 kat)",
+      "source": "PAİY m.32"
+    },
+    "light.bigArea": {
+      "value": 9.0,
+      "unit": "m²",
+      "label": "Işıklık asgari alanı (7+ kat)",
+      "source": "PAİY m.32"
+    },
+    "light.bigSide": {
+      "value": 2.0,
+      "unit": "m",
+      "label": "Işıklık asgari dar kenarı (7+ kat)",
+      "source": "PAİY m.32"
+    },
+    "balcony.maxRatio": {
+      "value": 0.2,
+      "unit": "oran",
+      "label": "Emsal harici balkon: bağımsız bölüm net alanına azami oran",
+      "source": "PAİY m.22(1)"
     }
   },
   "unitTypes": {

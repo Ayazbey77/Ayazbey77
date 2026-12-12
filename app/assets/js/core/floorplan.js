@@ -454,6 +454,7 @@ function groundResidential(W, D, core, base, types, rules) {
   const m = base.meta;
   let plan = null;
   if (m.strategy === 'center') plan = layoutCenterColumn(W, D, core, types, rules, { cx: m.cx, yh: m.yh });
+  else if (m.strategy === 'corridor-rot') plan = layoutCorridorRot(W, D, core, types, rules, { cx: m.cx, yc: m.yc });
   else plan = layoutCorridor(W, D, core, types, rules, m.strategy === 'corridor-center' ? 'center' : 'end', { cx: m.cx, yc: m.yc });
   if (!plan) return null;
   const notes = [];
@@ -470,6 +471,13 @@ function groundResidential(W, D, core, base, types, rules) {
     plan.circulation.push({ kind: 'entrance', label: 'Bina girişi', rect: entr });
   } else if (m.strategy === 'center') {
     notes.push('Kat holü ön cepheye bitişik: bina girişi doğrudan holden.');
+  } else if (m.strategy === 'corridor-rot') {
+    const c = plan.circulation[0].rect;
+    if (c[1] > 0) {
+      const ext = [c[0], 0, c[2], c[1]];
+      plan.units.forEach((u) => { u.pieces = u.pieces.flatMap((r) => subtractRect(r, ext)); u.gross = u.pieces.reduce((a, r) => a + rArea(r), 0); u.facade = facadeOf(u.pieces, W, D); });
+      plan.circulation.push({ kind: 'entrance', label: 'Bina girişi (ön cephe)', rect: ext });
+    } else notes.push('Bina girişi koridorun ön cephedeki ucundan.');
   } else {
     const c = plan.circulation[0].rect;
     if (c[0] > 0) {
@@ -503,7 +511,25 @@ export const STRATEGY_LABEL = {
   center: 'Merkez çekirdek',
   'corridor-center': 'Orta koridor + merkez çekirdek',
   'corridor-end': 'Orta koridor + yan çekirdek',
+  'corridor-rot': 'Derinlemesine koridor (derin parsel)',
 };
+
+/** x↔y ayna dönüşümü (derin oturumda koridoru derinlik yönünde çalıştırmak için) */
+const swapR = (r) => [r[1], r[0], r[3], r[2]];
+function swapPlan(c, W, D) {
+  if (!c) return c;
+  c.W = W; c.D = D;
+  for (const u of c.units) { u.pieces = u.pieces.map(swapR); u.facade = facadeOf(u.pieces, W, D); const t = u.bw; u.bw = u.bd; u.bd = t; }
+  c.circulation = c.circulation.map((x) => ({ ...x, rect: swapR(x.rect) }));
+  c.coreParts = c.coreParts.map((x) => ({ ...x, rect: swapR(x.rect) }));
+  c.coreRect = swapR(c.coreRect);
+  c.meta = { ...c.meta, strategy: 'corridor-rot', rot: true };
+  return c;
+}
+/** Derin oturum: koridor ön cepheye dik (yoldan içeri), daireler yan cephelere bakar – yalnız ayrık nizamda */
+function layoutCorridorRot(W, D, core, types, rules, fixed) {
+  return swapPlan(layoutCorridor(D, W, core, types, rules, 'end', fixed), W, D);
+}
 
 /**
  * input: { W, D, floors, groundUse: 'konut'|'ticari', shopCount, typicalMix: ['2+1','2+1'], groundMix?: [...],
@@ -556,6 +582,8 @@ export function planBuilding(input, rules) {
   if (typical.length >= 2) {
     tryAdd('corridor-center', () => layoutCorridor(W, D, core, typical, rules, 'center'));
     tryAdd('corridor-end', () => layoutCorridor(W, D, core, typical, rules, 'end'));
+    // Derin parsel (ayrık nizam, derinlik ≥ 1,25 × cephe): koridor derinlemesine
+    if (!BLIND.left && !BLIND.right && D >= 1.25 * W) tryAdd('corridor-rot', () => layoutCorridorRot(W, D, core, typical, rules));
   }
   if (!strategies.length) {
     errors.push(`${typical.length} daireli kat için bu bina oturumunda (${R2(W)} × ${R2(D)} m) uygun yerleşim üretilemedi: çekirdek (${R2(core.width)} × ${R2(core.depth)} m) ve daireler sığmıyor. Daire sayısını azaltınız veya oturum ölçülerini kontrol ediniz.`);
@@ -575,12 +603,18 @@ export function planBuilding(input, rules) {
       else if (sameMix(m, typical)) p = s.plan;
       else {
         const meta = s.plan.meta;
-        p = meta.strategy === 'center' ? layoutCenterColumn(W, D, core, m, rules, { cx: meta.cx, yh: meta.yh }) : layoutCorridor(W, D, core, m, rules, meta.strategy === 'corridor-center' ? 'center' : 'end', { cx: meta.cx, yc: meta.yc });
+        p = meta.strategy === 'corridor-rot' ? layoutCorridorRot(W, D, core, m, rules, { cx: meta.cx, yc: meta.yc }) : meta.strategy === 'center' ? layoutCenterColumn(W, D, core, m, rules, { cx: meta.cx, yh: meta.yh }) : layoutCorridor(W, D, core, m, rules, meta.strategy === 'corridor-center' ? 'center' : 'end', { cx: meta.cx, yc: meta.yc });
       }
       if (!p) { ok = false; altWarn.push(`${floorName(f)}: ${m ? m.join(' + ') : 'ticari'} karışımı bu çekirdek düzeniyle yerleştirilemedi.`); break; }
       floorPlans.push(decorateFloor(p, f, m, core, rules));
     }
     if (!ok) { rejected.push({ strategy: s.name, label: STRATEGY_LABEL[s.name], reasons: altWarn }); continue; }
+    // Çekme kat: tipik kat planından ön cephede çekme bandı çıkarılır (teras); çekirdek aynı düşeyde kalır
+    if (input.penthouse && input.penthouse.setback > 0) {
+      const ph = penthouseFloor(s.plan, input.penthouse.setback, W, D, rules);
+      if (ph.plan) { const dp = decorateFloor(ph.plan, floors, typical, core, rules); dp.name = 'Çekme kat'; dp.penthouse = true; dp.terrace = ph.terrace; dp.blind = { ...dp.blind, frontY: ph.terrace[3] }; dp.warnings.unshift(...ph.notes); floorPlans.push(dp); }
+      else altWarn.push(ph.reason);
+    }
     const score = floorPlans.filter((p) => !p.commercial).reduce((a, p) => a + (p.score || 0), 0) / Math.max(1, floorPlans.filter((p) => !p.commercial).length);
     const allUnits = floorPlans.flatMap((p) => p.units);
     numberUnits(floorPlans);
@@ -604,6 +638,28 @@ export function planBuilding(input, rules) {
 }
 
 function sameMix(a, b) { return a.length === b.length && a.slice().sort().join() === b.slice().sort().join(); }
+/** Tipik plandan çekme kat: ön cephede s m'lik bant teras olur (çekirdek/dolaşımla kesişmeyecek şekilde) */
+function penthouseFloor(base, s0, W, D, rules) {
+  const p = JSON.parse(JSON.stringify({ ...base, units: base.units.map((u) => ({ ...u, spec: undefined })) }));
+  const blockY = Math.min(...[p.coreRect[1], ...p.circulation.map((c) => c.rect[1])]);
+  const s = Math.min(s0, blockY);
+  if (s < 2.5 - 1e-6) return { reason: `Çekme kat: çekirdek/kat holü ön cepheye çok yakın (${R2(blockY)} m); asgari çekme sağlanamadı.` };
+  const band = [0, 0, W, s];
+  p.units = p.units.map((u) => {
+    const spec = rules.unitType(u.type);
+    const pieces = u.pieces.flatMap((r) => subtractRect(r, band)).filter(valid);
+    const gross = pieces.reduce((a, r) => a + rArea(r), 0);
+    return { ...u, spec, pieces, gross, facade: facadeOf(pieces, W, D) };
+  }).filter((u) => u.gross >= ((u.spec && u.spec.legalMinGross) || 20));
+  if (!p.units.length) return { reason: 'Çekme kat: çekme sonrası daire alanı kalmıyor.' };
+  // Terasa bakan yeni cephe: ön cephe olarak sayılır (y = s çizgisi)
+  for (const u of p.units) u.facade.front += u.pieces.filter((r) => Math.abs(r[1] - s) < 1e-6).reduce((a, r) => a + r[2] - r[0], 0);
+  p.unitSum = p.units.reduce((a, u) => a + u.gross, 0);
+  p.floorArea = W * D - W * s;
+  p.leftover = 0;
+  return { plan: p, terrace: band, notes: [`Çekme kat: ön cepheden ${R2(s)} m çekilerek ${R2(W * s)} m² teras bırakıldı (kat alanı ${R2(W * (D - s))} m²).`] };
+}
+
 export function floorName(f) { return f === 0 ? 'Zemin kat' : `${f}. normal kat`; }
 function uniq(a) { return [...new Set(a)]; }
 

@@ -1,3 +1,4 @@
+import { buildLedger } from '../core/ledger.js';
 import { esc, fmt, toast, modal, download, slug } from '../ui/dom.js';
 import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } from '../engine.js';
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
@@ -14,7 +15,7 @@ import { val } from '../core/fields.js';
 
 export const bottomBar = true;
 const ARR_LABEL_V = { mustakil: 'Müstakil', ikiz: 'İkiz', sira: 'Sıra' };
-const TABS = [['cephe', 'Cephe görünümü'], ['vaziyet', 'Vaziyet'], ['kat', 'Komple kat planı'], ['daire', 'Daire planı'], ['oda', 'Oda detayı'], ['ozet', 'Özet ve liste']];
+const TABS = [['cephe', 'Cephe görünümü'], ['vaziyet', 'Vaziyet'], ['kat', 'Komple kat planı'], ['daire', 'Daire planı'], ['oda', 'Oda detayı'], ['ozet', 'Özet ve liste'], ['emsal', 'Emsal ve yasal alanlar']];
 
 function villaAltR(V, z) {
   const H = V.heights.reduce((a, b) => a + b, 0);
@@ -59,6 +60,7 @@ export function render(ctx) {
     }
   }
   if (tab === 'ozet') body = summary(p, z, alt);
+  if (tab === 'emsal') body = alt ? ledgerPanel(p, z.results, alt) : noPlan();
   return `
   ${sectionHead('Sonuç', alt ? `Seçili alternatif: <b>${esc(alt.label)}</b> · puan ${fmt(alt.score, 0)}/100 · <a href="#/kurgu">değiştir</a>` : '')}
   <div class="tabs">${TABS.map(([k, l]) => `<button class="tab ${tab === k ? 'active' : ''}" data-tab="${k}">${l}</button>`).join('')}</div>
@@ -427,6 +429,18 @@ export function onClick(ctx, e) {
   const u = e.target.closest && e.target.closest('[data-unit]');
   ctx.ui.selectedUnit = u ? u.dataset.unit : null;
   ctx.redraw();
+}
+
+function ledgerPanel(p, r, alt) {
+  const rules = rulesFor(p);
+  const L = buildLedger(r, alt, rules, (i) => floorRooms(p, alt, i));
+  const grp = (g, title) => { const xs = L.items.filter((x) => x.group === g); return xs.length ? `<tr class="sum"><td colspan="3">${title}</td></tr>${xs.map((x) => `<tr><td>${esc(x.label)}</td><td>${fmt(x.area)} m²</td><td class="muted xs">${esc(x.note || '')}</td></tr>`).join('')}` : ''; };
+  return `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Kalem</th><th>Alan</th><th>Açıklama</th></tr></thead><tbody>
+    ${grp('dahil', 'Emsale dahil')}${grp('harici', 'Emsal harici (%30 sınırına dahil)')}${grp('bodrum', 'Bodrumda zorunlu alanlar (%30 sınırı dışında, asgari ölçüde)')}
+    <tr class="sum"><td>Emsal harici toplam / sınır</td><td>${fmt(L.cappedSum)} / ${fmt(L.cap)} m²</td><td>%${fmt(L.capRatio * 100, 1)} ${L.cappedSum > L.cap ? '<span class="bad-t">sınır aşıldı</span>' : '<span class="ok-t">uygun</span>'}</td></tr>
+    <tr><td>Bodrum alanı / ihtiyaç</td><td>${fmt(L.basement)} / ${fmt(L.basementNeed)} m²</td><td class="muted xs">otopark ${L.parking.cars} araç${L.shelter.required ? ` · sığınak ${fmt(L.shelter.net)} m² net` : ' · sığınak gerekmiyor (< ' + rules.get('shelter.minUnits') + ' daire)'}</td></tr>
+  </tbody></table></div>${notesHtml(L.warnings.map((t) => ({ level: 'warn', text: t })))}
+  <p class="hint">PAİY (RG 01.07.2026), Otopark Yönetmeliği ve Sığınak Yönetmeliği parametreleriyle hesaplanmıştır; oranlar Mevzuat parametreleri ekranından belediyenize göre değiştirilebilir. Ön etüt niteliğindedir.</p>`;
 }
 
 export function draw(ctx, v) {

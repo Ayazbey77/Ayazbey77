@@ -44,7 +44,7 @@ function frameFor(main, P) {
 // Bitişik nizam: komşuya bitişik (sağır) yan cepheler pencere/cephe sayılmaz. BL.left → x=0 (W), BL.right → x=W (E)
 let BL = {};
 function facadeSides(r, W, D) {
-  return { S: Math.abs(r[1]) < EPS, N: Math.abs(r[3] - D) < EPS, W: !BL.left && Math.abs(r[0]) < EPS, E: !BL.right && Math.abs(r[2] - W) < EPS };
+  return { S: Math.abs(r[1] - (BL.frontY || 0)) < EPS, N: Math.abs(r[3] - D) < EPS, W: !BL.left && Math.abs(r[0]) < EPS, E: !BL.right && Math.abs(r[2] - W) < EPS };
 }
 
 /** İki dikdörtgen kümesi arasındaki ortak kenar parçaları */
@@ -423,7 +423,7 @@ function layoutRoomsCore(unit, { W, D, circulation, rules }, compact) {
 function windowSegments(r, W, D) {
   const segs = [];
   for (const p of r.pieces) {
-    if (Math.abs(p[1]) < EPS) segs.push({ a: [p[0], 0], b: [p[2], 0], side: 'S' });
+    if (Math.abs(p[1] - (BL.frontY || 0)) < EPS) segs.push({ a: [p[0], p[1]], b: [p[2], p[1]], side: 'S' });
     if (Math.abs(p[3] - D) < EPS) segs.push({ a: [p[0], D], b: [p[2], D], side: 'N' });
     if (!BL.left && Math.abs(p[0]) < EPS) segs.push({ a: [0, p[1]], b: [0, p[3]], side: 'W' });
     if (!BL.right && Math.abs(p[2] - W) < EPS) segs.push({ a: [W, p[1]], b: [W, p[3]], side: 'E' });
@@ -483,7 +483,7 @@ export function addBalcony(result, { W, D, rules, floorIndex, blind }) {
   // En uzun pencereli cephe parçası (S veya N tercih)
   const segs = [];
   for (const p of salon.pieces) {
-    if (Math.abs(p[1]) < EPS) segs.push({ side: 'S', lo: p[0], hi: p[2] });
+    if (Math.abs(p[1] - (BL.frontY || 0)) < EPS) segs.push({ side: 'S', lo: p[0], hi: p[2] });
     if (Math.abs(p[3] - D) < EPS) segs.push({ side: 'N', lo: p[0], hi: p[2] });
     if (!BL.left && Math.abs(p[0]) < EPS) segs.push({ side: 'W', lo: p[1], hi: p[3] });
     if (!BL.right && Math.abs(p[2] - W) < EPS) segs.push({ side: 'E', lo: p[1], hi: p[3] });
@@ -494,6 +494,8 @@ export function addBalcony(result, { W, D, rules, floorIndex, blind }) {
   const len = Math.min(maxLen, s.hi - s.lo - 0.3);
   const mid = (s.lo + s.hi) / 2;
   const a = mid - len / 2, b = mid + len / 2;
+  const fy = BL.frontY || 0;
+  if (fy > 0 && s.side === 'S') return result; // çekme katta teras zaten var
   const rect = s.side === 'S' ? [a, -depth, b, 0] : s.side === 'N' ? [a, D, b, D + depth] : s.side === 'W' ? [-depth, a, 0, b] : [W, a, W + depth, b];
   const door = s.side === 'S' ? { a: [mid - 0.45, 0], b: [mid + 0.45, 0], into: [0, -1], width: 0.9 } : s.side === 'N' ? { a: [mid - 0.45, D], b: [mid + 0.45, D], into: [0, 1], width: 0.9 } : s.side === 'W' ? { a: [0, mid - 0.45], b: [0, mid + 0.45], into: [-1, 0], width: 0.9 } : { a: [W, mid - 0.45], b: [W, mid + 0.45], into: [1, 0], width: 0.9 };
   const balkon = { id: 'balkon-0', kind: 'balkon', label: 'Balkon', rect, pieces: [rect], outside: true, side: s.side, area: rA(rect), net: rA(rect), w: rect[2] - rect[0], d: rect[3] - rect[1], windows: [], doors: [door], checks: { ok: true, issues: [] } };
