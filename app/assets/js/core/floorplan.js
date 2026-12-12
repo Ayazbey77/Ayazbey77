@@ -529,7 +529,8 @@ export function planBuilding(input, rules) {
   if (totalTarget < avail * 0.7) warnings.push(`Seçilen daireler (hedef toplam ${R2(totalTarget)} m²) kullanılabilir alanın (≈${R2(avail)} m²) çok altında; daireler hedeften büyük çıkacak. Daire sayısını artırmayı değerlendiriniz.`);
 
   // Stratejiler – çekirdek konumu tipik kat karışımına göre belirlenir
-  const typical = floorMixes.find((m, i) => m && i > 0) || resMixes[0];
+  // Tipik kat = kullanıcının normal kat karışımı (kata özel dağılımlar çekirdek/stratejiyi belirlemez)
+  const typical = mix;
   const strategies = [];
   const tryAdd = (name, fn) => { const p = fn(); if (p) strategies.push({ name, plan: p }); };
   if (typical.length <= 4) tryAdd('center', () => layoutCenterColumn(W, D, core, typical, rules));
@@ -564,7 +565,9 @@ export function planBuilding(input, rules) {
     const score = floorPlans.filter((p) => !p.commercial).reduce((a, p) => a + (p.score || 0), 0) / Math.max(1, floorPlans.filter((p) => !p.commercial).length);
     const allUnits = floorPlans.flatMap((p) => p.units);
     numberUnits(floorPlans);
+    const ti = floorPlans.findIndex((p, i) => i > 0 && !p.commercial && floorMixes[i] && sameMix(floorMixes[i], typical));
     alternatives.push({
+      typicalIndex: ti,
       id: s.name,
       label: STRATEGY_LABEL[s.name],
       core,
@@ -606,9 +609,10 @@ function decorateFloor(p0, f, mix, core, rules) {
       u.target = spec.targetGross;
       u.status = 'ok';
       const legal = spec.legalMinGross || 0;
-      if (legal && u.gross < legal) { u.status = 'illegal'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – yönetmelik asgari ölçülerinden türetilen yaklaşık yasal alt sınırın (${legal} m²) altında. Daire tipini küçültün (ör. ${smallerType(u.type)}) veya daire sayısını azaltın.`); }
+      if (legal && u.gross < legal) { u.status = 'illegal'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – yönetmelik asgari ölçülerinden türetilen yaklaşık yasal alt sınırın (${legal} m²) altında. ${smallerType(u.type) !== u.type ? `Daire tipini küçültün (ör. ${smallerType(u.type)}) veya daire sayısını azaltın.` : 'Daire sayısını azaltın.'}`); }
       else if (u.gross < (spec.recMinGross || spec.minGross)) { u.status = 'small'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – yasal sınır içinde (≥ ${legal || '—'} m²) ancak ${u.type} için piyasada önerilen ${spec.recMinGross || spec.minGross} m²'nin altında; küçük daire olarak çizildi.`); }
       else if (u.gross > spec.maxGross) { u.status = 'large'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – tip için önerilen azami ${spec.maxGross} m²'nin üzerinde (alan israfı).`); }
+      if (u.status === 'ok' && spec.custom && u.gross > spec.targetGross * 1.35) { u.status = 'large'; warnings.push(`${p.name}: ${u.type} dairesi ${R2(u.gross)} m² – istediğiniz ${spec.targetGross} m²'nin belirgin üzerinde.`); }
       if (u.facade.total < spec.minFacade) warnings.push(`${p.name}: ${u.type} dairesinin dış cephe uzunluğu ${R2(u.facade.total)} m – ${u.type} için önerilen asgari ${spec.minFacade} m (pencere imkânı yetersiz).`);
     }
   }
@@ -643,12 +647,17 @@ export function floorAdvice(p, rules) {
     else if (fitLegal.length) out.items.push({ kind: 'add', type: fitLegal[fitLegal.length - 1], text: `Kalan ≈${Math.round(diff)} m²'ye yasal sınırda küçük bir ${fitLegal[fitLegal.length - 1]} sığabilir; ancak daire küçük olur.` });
     // Büyük çıkan daire için bir üst tip
     const big = res.filter((u) => u.gross > rules.unitType(u.type).maxGross);
-    for (const u of big.slice(0, 2)) { const i = ORDER.indexOf(u.type); if (i >= 0 && i < ORDER.length - 1 && rules.unitType(ORDER[i + 1]) && u.gross >= rules.unitType(ORDER[i + 1]).minGross) out.items.push({ kind: 'upgrade', from: u.type, type: ORDER[i + 1], text: `${R2(u.gross)} m²'lik ${u.type} dairesi ${ORDER[i + 1]} olarak planlanabilir.` }); }
+    for (const u of big.slice(0, 2)) {
+      const bigger = ORDER.slice(ORDER.indexOf(u.type) + 1).filter((t) => rules.unitType(t) && u.gross >= rules.unitType(t).minGross);
+      if (!bigger.length) continue;
+      const t = bigger.reduce((a, b) => (Math.abs(rules.unitType(b).targetGross - u.gross) < Math.abs(rules.unitType(a).targetGross - u.gross) ? b : a));
+      out.items.push({ kind: 'upgrade', from: u.type, type: t, text: `${R2(u.gross)} m²'lik ${u.type} dairesi ${t} olarak planlanabilir.` });
+    }
   } else if (diff < 0) {
     const small = res.filter((u) => u.gross < rules.unitType(u.type).minGross).sort((a, b) => rules.unitType(b.type).targetGross - rules.unitType(a.type).targetGross);
     if (small.length) {
       const u = small[0];
-      out.items.push({ kind: 'downgrade', from: u.type, type: smallerType(u.type), text: `Daireler istenenden toplam ≈${Math.round(-diff)} m² küçük. ${u.type} yerine ${smallerType(u.type)} seçilirse diğer daireler istenen ölçüye yaklaşır.` });
+      if (smallerType(u.type) !== u.type) out.items.push({ kind: 'downgrade', from: u.type, type: smallerType(u.type), text: `Daireler istenenden toplam ≈${Math.round(-diff)} m² küçük. ${u.type} yerine ${smallerType(u.type)} seçilirse diğer daireler istenen ölçüye yaklaşır.` });
       const rm = res.slice().sort((a, b) => rules.unitType(a.type).targetGross - rules.unitType(b.type).targetGross)[0];
       if (res.length > 1) out.items.push({ kind: 'remove', type: rm.type, text: `Veya bir ${rm.type} çıkarılarak kalan dairelere ≈${Math.round(rules.unitType(rm.type).targetGross)} m² aktarılabilir.` });
     }

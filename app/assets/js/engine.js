@@ -75,7 +75,7 @@ export function computePlan(p) {
  */
 function rankWithRooms(plan, rules) {
   for (const a of plan.alternatives) {
-    const f = a.floors.find((x, i) => i > 0 && !x.commercial) || a.floors.find((x) => !x.commercial);
+    const f = (a.typicalIndex > 0 && a.floors[a.typicalIndex]) || a.floors.find((x, i) => i > 0 && !x.commercial) || a.floors.find((x) => !x.commercial);
     if (!f) continue;
     let rs = 0, ws = 0, placed = 0, missing = 0, n = 0, fails = 0;
     const issues = [];

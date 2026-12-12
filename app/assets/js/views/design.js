@@ -30,7 +30,7 @@ function mixEditor(id, mix, rules, avail) {
     <div class="tbl-wrap"><table class="tbl compact mix-tbl"><thead><tr><th>Daire tipi</th><th>Katta adet</th><th>İstenen brüt m²</th><th>Aralık</th></tr></thead><tbody>
     ${TYPES.map((t) => { const u = rules.unitType(t); const n = count(t); return `<tr class="${n ? 'hl' : ''}"><td><span class="mini t-${esc(t.replace('+', ''))}">${esc(t)}</span></td>
       <td><div class="stepper"><button class="btn btn-xs" data-mixdec="${id}:${t}" aria-label="${esc(t)} azalt" ${n ? '' : 'disabled'}>−</button><b>${n}</b><button class="btn btn-xs" data-mixadd="${id}:${t}" aria-label="${esc(t)} ekle">+</button></div></td>
-      <td><input class="inp-sm" type="number" min="20" max="1000" step="1" inputmode="numeric" data-utarget="${esc(t)}" value="${esc(u.targetGross)}" aria-label="${esc(t)} istenen m²">${u.custom ? ` <button class="btn btn-xs btn-ghost" data-utreset="${esc(t)}" title="Varsayılan ${u.baseTarget} m²">↺</button>` : ''}</td>
+      <td>${u.commercial ? `<span class="muted">${esc(u.targetGross)} m² (parametre)</span>` : `<input class="inp-sm" type="number" min="20" max="1000" step="1" inputmode="numeric" data-utarget="${esc(t)}" value="${esc(u.targetGross)}" aria-label="${esc(t)} istenen m²">${u.custom ? ` <button class="btn btn-xs btn-ghost" data-utreset="${esc(t)}" title="Varsayılan ${u.baseTarget} m²">↺</button>` : ''}`}</td>
       <td class="muted xs">${u.minGross}–${u.maxGross} m²</td></tr>`; }).join('')}
     </tbody></table></div>
     <div class="mix-list">${mix.length ? mix.map((t, i) => `<span class="mix-chip t-${esc(t.replace('+', ''))}">${i + 1}. ${esc(t)}<button class="x" data-mixdel="${id}:${i}" aria-label="${esc(t)} kaldır">✕</button></span>`).join('') : '<span class="muted">Daire seçilmedi</span>'}</div>
@@ -143,7 +143,7 @@ function adviceBox(p, f, idx, alt, rules) {
   }
   if (!items.length) return '';
   const id = mixIdFor(p, idx);
-  const scope = id === 'typicalMix' ? 'tüm normal katlara' : id === 'groundMix' ? 'zemin kata' : 'yalnızca bu kata';
+  const scope = id === 'typicalMix' ? (p.design.groundMix || p.design.groundUse === 'ticari' ? 'tüm normal katlara' : 'zemin kat dahil tüm konut katlarına') : id === 'groundMix' ? 'zemin kata' : 'yalnızca bu kata';
   return `<div class="box advisor"><b>Tavsiye – ${esc(f.name)}</b> <span class="muted">(uygularsanız ${scope} işlenir)</span>
     <ul class="advice">${items.filter((a) => a.kind !== 'merge').map((a) => `<li>${esc(a.text)} <button class="btn btn-xs" data-advice="${esc(id)}|${a.kind}|${esc(a.from || '')}|${esc(a.type)}">Uygula</button></li>`).join('')}${items.filter((a) => a.kind === 'merge').map((a) => `<li class="muted">${esc(a.text)}</li>`).join('')}</ul></div>`;
 }
@@ -180,11 +180,11 @@ export function mount(ctx, el) {
     }
     if (t.dataset.mixdec) {
       const [id, type] = t.dataset.mixdec.split(':');
-      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); const i = m.lastIndexOf(type); if (i >= 0) m.splice(i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire azalt' });
+      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); if (id.startsWith('fm') && m.length <= 1) { toast('Kata özel dağılımda en az bir daire olmalı; özel dağılımı kaldırmak için kutunun işaretini kaldırın.', 'warn', 5000); return; } const i = m.lastIndexOf(type); if (i >= 0) m.splice(i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire azalt' });
     }
     if (t.dataset.mixdel) {
       const [id, i] = t.dataset.mixdel.split(':');
-      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); m.splice(+i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire sil' });
+      ctx.store.update((d) => { const m = (getMix(d, id) || []).slice(); if (id.startsWith('fm') && m.length <= 1) { toast('Kata özel dağılımda en az bir daire olmalı; özel dağılımı kaldırmak için kutunun işaretini kaldırın.', 'warn', 5000); return; } m.splice(+i, 1); setMix(d, id, m); d.design.selectedAlt = null; }, { label: 'daire sil' });
     }
     if (t.dataset.advice) {
       const [id, kind, from, type] = t.dataset.advice.split('|');
