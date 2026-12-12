@@ -41,8 +41,10 @@ function frameFor(main, P) {
   return { L, T, toWorld, toCanon, sideMap };
 }
 
+// Bitişik nizam: komşuya bitişik (sağır) yan cepheler pencere/cephe sayılmaz. BL.left → x=0 (W), BL.right → x=W (E)
+let BL = {};
 function facadeSides(r, W, D) {
-  return { S: Math.abs(r[1]) < EPS, N: Math.abs(r[3] - D) < EPS, W: Math.abs(r[0]) < EPS, E: Math.abs(r[2] - W) < EPS };
+  return { S: Math.abs(r[1]) < EPS, N: Math.abs(r[3] - D) < EPS, W: !BL.left && Math.abs(r[0]) < EPS, E: !BL.right && Math.abs(r[2] - W) < EPS };
 }
 
 /** İki dikdörtgen kümesi arasındaki ortak kenar parçaları */
@@ -165,6 +167,7 @@ function evaluate(rooms, rules) {
  * unit: { pieces, type }, ctx: { W, D, circulation: [rects], rules }
  */
 export function layoutRooms(unit, ctx) {
+  BL = ctx.blind || {};
   const res = layoutRoomsCore(unit, ctx, false);
   if (res.ok || unit.commercial || !ctx.rules.program(unit.program || unit.type).some((r) => r.kind === 'mutfak' || r.kind === 'wc')) return res;
   // Yedek: alan yetmiyorsa açık mutfak (salonla birleşik) ve tek ıslak hacimle yeniden dene
@@ -422,8 +425,8 @@ function windowSegments(r, W, D) {
   for (const p of r.pieces) {
     if (Math.abs(p[1]) < EPS) segs.push({ a: [p[0], 0], b: [p[2], 0], side: 'S' });
     if (Math.abs(p[3] - D) < EPS) segs.push({ a: [p[0], D], b: [p[2], D], side: 'N' });
-    if (Math.abs(p[0]) < EPS) segs.push({ a: [0, p[1]], b: [0, p[3]], side: 'W' });
-    if (Math.abs(p[2] - W) < EPS) segs.push({ a: [W, p[1]], b: [W, p[3]], side: 'E' });
+    if (!BL.left && Math.abs(p[0]) < EPS) segs.push({ a: [0, p[1]], b: [0, p[3]], side: 'W' });
+    if (!BL.right && Math.abs(p[2] - W) < EPS) segs.push({ a: [W, p[1]], b: [W, p[3]], side: 'E' });
   }
   const isWet = r.kind === 'banyo' || r.kind === 'wc';
   const out = [];
@@ -470,8 +473,9 @@ export { HAB };
  * Salona bitişik balkon (açık çıkma): dış cephenin dışında, bina oturumu dışına taşar.
  * Zemin katta üretilmez. Çıkmanın bahçe mesafesine taşması PAİY hükümlerine tabidir (parametre: unit.balconyDepth).
  */
-export function addBalcony(result, { W, D, rules, floorIndex }) {
+export function addBalcony(result, { W, D, rules, floorIndex, blind }) {
   if (!result.ok || floorIndex < 1) return result;
+  BL = blind || {};
   const salon = result.rooms.find((r) => r.kind === 'salon');
   if (!salon || !salon.windows.length) return result;
   const depth = rules.get('unit.balconyDepth');
@@ -481,8 +485,8 @@ export function addBalcony(result, { W, D, rules, floorIndex }) {
   for (const p of salon.pieces) {
     if (Math.abs(p[1]) < EPS) segs.push({ side: 'S', lo: p[0], hi: p[2] });
     if (Math.abs(p[3] - D) < EPS) segs.push({ side: 'N', lo: p[0], hi: p[2] });
-    if (Math.abs(p[0]) < EPS) segs.push({ side: 'W', lo: p[1], hi: p[3] });
-    if (Math.abs(p[2] - W) < EPS) segs.push({ side: 'E', lo: p[1], hi: p[3] });
+    if (!BL.left && Math.abs(p[0]) < EPS) segs.push({ side: 'W', lo: p[1], hi: p[3] });
+    if (!BL.right && Math.abs(p[2] - W) < EPS) segs.push({ side: 'E', lo: p[1], hi: p[3] });
   }
   segs.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || 'SNWE'.indexOf(a.side) - 'SNWE'.indexOf(b.side));
   const s = segs[0];
@@ -563,8 +567,9 @@ export function wallForArea(result, roomId, targetNet, rules) {
 }
 
 /** Duvar düzenlemelerini uygular; etkilenen odaların alan, pencere, kapı ve kontrolleri yeniden hesaplanır */
-export function applyWallEdits(result, edits, { W, D, circulation, rules }) {
+export function applyWallEdits(result, edits, { W, D, circulation, rules, blind }) {
   if (!result || !result.ok || !edits || !edits.length) return result;
+  BL = blind || {};
   const issues = [];
   for (const e of edits) {
     if (e.from === undefined) continue; // eski biçim

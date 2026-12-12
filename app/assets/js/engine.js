@@ -49,6 +49,18 @@ export function computeZoning(p) {
   return cache.z;
 }
 
+/**
+ * Bitişik / ikiz nizamda komşuya bitişik (sağır) yan cepheler. Kullanıcı yapı kurgusunda seçer;
+ * seçmediyse bitişikte iki yan, ikizde sol yan sağır kabul edilir (güvenli varsayım).
+ */
+export function partySides(p) {
+  const nz = val(p.zoning.nizam);
+  const ps = p.design.party;
+  if (nz === 'bitisik') return ps && ps.asked ? { left: !!ps.left, right: !!ps.right } : { left: true, right: true };
+  if (nz === 'ikiz') return ps && ps.asked ? { left: !!ps.left, right: !!ps.right } : { left: true, right: false };
+  return {};
+}
+
 export function computePlan(p) {
   const z = computeZoning(p);
   if (!z.ok || !z.results.footprint) return { ok: false, errors: ['Kat planı için önce geçerli bir imar analizi ve bina oturumu gerekir.'], alternatives: [] };
@@ -57,6 +69,7 @@ export function computePlan(p) {
     W: r.footprint.width, D: r.footprint.depth, floors: r.floors,
     groundUse: p.design.groundUse, shopCount: p.design.shopCount,
     typicalMix: p.design.typicalMix, groundMix: p.design.groundMix, floorMixes: p.design.floorMixes || null,
+    blind: partySides(p),
     zoning: { elevatorRequired: r.elevatorRequired || r.elevatorReserve, elevatorCount: r.elevatorCount, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
   const key = JSON.stringify([inp, p.ruleOverrides, p.design.unitTargets || null]);
@@ -94,7 +107,7 @@ function rankWithRooms(plan, rules) {
       if (seenSig.has(sg)) continue;
       seenSig.add(sg);
       for (const u of g.units) {
-        const res = layoutRooms(u, { W: g.W, D: g.D, circulation: g.circulation.map((c) => c.rect), rules });
+        const res = layoutRooms(u, { W: g.W, D: g.D, circulation: g.circulation.map((c) => c.rect), rules, blind: g.blind });
         if (!res.ok) { fails++; issues.push(`${g.name}, daire ${u.no}: ${res.issues[0]}`); }
       }
     }
@@ -113,9 +126,9 @@ function rankWithRooms(plan, rules) {
 
 /** Bir dairenin odaları + tefrişatı (kullanıcı düzenlemeleri dahil) */
 export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null, opts = {}) {
-  const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
-  if (opts.walls && opts.walls.length) applyWallEdits(res0, opts.walls, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules });
-  const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex });
+  const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules, blind: floor.blind });
+  if (opts.walls && opts.walls.length) applyWallEdits(res0, opts.walls, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules, blind: floor.blind });
+  const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex, blind: floor.blind });
   let placed = 0, missing = 0;
   if (res.ok && furnitureCatalog) {
     let diningInKitchen = false;

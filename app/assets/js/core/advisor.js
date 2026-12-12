@@ -37,3 +37,31 @@ export function mixLabel(mix) {
   for (const t of mix) c[t] = (c[t] || 0) + 1;
   return Object.entries(c).sort((a, b) => a[0].localeCompare(b[0])).map(([t, n]) => (n > 1 ? `${n} × ${t}` : t)).join(' + ');
 }
+
+/**
+ * Bina geneli hedef karışım: tip yüzdeleri (ör. {'2+1': 50, '1+1': 30, '3+1': 20}), kat başına daire sayısı ve
+ * konut kat sayısı verilir; toplam daire sayısı yüzdelere en büyük kalan yöntemiyle paylaştırılır, sonra daireler
+ * katlara alan dengesi gözetilerek dağıtılır (büyük daireler önce, en az dolu kata). Deterministiktir.
+ * Dönüş: { counts: {tip: adet}, mixes: [[...], ...] } (konut katları sırasıyla)
+ */
+export function distributeTargetMix(perc, perFloor, floorCount, rules) {
+  const types = Object.keys(perc).filter((t) => Number(perc[t]) > 0 && rules.unitType(t));
+  const total = Math.max(0, Math.round(perFloor) * Math.max(0, floorCount));
+  const psum = types.reduce((a, t) => a + Number(perc[t]), 0);
+  if (!types.length || !total || psum <= 0) return { counts: {}, mixes: [] };
+  const raw = types.map((t) => ({ t, v: (total * Number(perc[t])) / psum }));
+  raw.forEach((r) => { r.n = Math.floor(r.v); r.rem = r.v - r.n; });
+  let left = total - raw.reduce((a, r) => a + r.n, 0);
+  raw.slice().sort((a, b) => b.rem - a.rem || rules.unitType(b.t).targetGross - rules.unitType(a.t).targetGross).forEach((r) => { if (left > 0) { r.n++; left--; } });
+  const counts = Object.fromEntries(raw.map((r) => [r.t, r.n]));
+  const units = raw.flatMap((r) => Array(r.n).fill(r.t)).sort((a, b) => rules.unitType(b).targetGross - rules.unitType(a).targetGross);
+  const mixes = Array.from({ length: floorCount }, () => []);
+  const area = Array(floorCount).fill(0);
+  for (const t of units) {
+    let best = -1;
+    for (let f = 0; f < floorCount; f++) if (mixes[f].length < perFloor && (best < 0 || area[f] < area[best] - 1e-9)) best = f;
+    if (best < 0) break;
+    mixes[best].push(t); area[best] += rules.unitType(t).targetGross;
+  }
+  return { counts, mixes };
+}

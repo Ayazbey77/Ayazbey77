@@ -153,13 +153,13 @@ function door(v, L, seg, width = 0.9) {
   v.path(L, `M ${P(leaf)} A ${width} ${width} 0 0 ${sweep} ${P(h1)}`, { fill: 'none', stroke: NAVY, 'stroke-width': 0.7, 'stroke-dasharray': '3 2' });
 }
 
-function windowsOnFacade(v, L, pieces, W, D) {
+function windowsOnFacade(v, L, pieces, W, D, blind = {}) {
   const segs = [];
   for (const r of pieces) {
     if (Math.abs(r[1]) < 1e-6) segs.push([[r[0], 0], [r[2], 0]]);
     if (Math.abs(r[3] - D) < 1e-6) segs.push([[r[0], D], [r[2], D]]);
-    if (Math.abs(r[0]) < 1e-6) segs.push([[0, r[1]], [0, r[3]]]);
-    if (Math.abs(r[2] - W) < 1e-6) segs.push([[W, r[1]], [W, r[3]]]);
+    if (!blind.left && Math.abs(r[0]) < 1e-6) segs.push([[0, r[1]], [0, r[3]]]);
+    if (!blind.right && Math.abs(r[2] - W) < 1e-6) segs.push([[W, r[1]], [W, r[3]]]);
   }
   let count = 0;
   for (const [a, b] of segs) {
@@ -256,7 +256,7 @@ export function drawFloor(v, floor, core, o = {}) {
       // Dükkan vitrin kapısı ön cephede
       const front = u.pieces.filter((r) => Math.abs(r[1]) < 1e-6).sort((a, b) => (b[2] - b[0]) - (a[2] - a[0]))[0];
       if (front) { door(v, LK, { a: [front[0], 0], b: [front[2], 0], into: [0, 1] }, 1.2); doors++; }
-      windows += windowsOnFacade(v, LK, u.pieces.filter((r) => Math.abs(r[1]) > 1e-6), W, D);
+      windows += windowsOnFacade(v, LK, u.pieces.filter((r) => Math.abs(r[1]) > 1e-6), W, D, floor.blind || {});
       continue;
     }
     const segs = sharedSegments(u.pieces, floor.circulation.filter((c) => c.kind !== 'entrance').map((c) => c.rect));
@@ -265,7 +265,7 @@ export function drawFloor(v, floor, core, o = {}) {
       // Kapı yönü: dolaşımdan daireye. sharedSegments 'into' a→b (daire→dolaşım) tersidir
       door(v, LK, { a: best.a, b: best.b, into: G.mul(best.into, 1) }, 0.9); doors++;
     }
-    if (!(o.rooms && o.rooms[u.no] && o.rooms[u.no].ok)) windows += windowsOnFacade(v, LK, u.pieces, W, D);
+    if (!(o.rooms && o.rooms[u.no] && o.rooms[u.no].ok)) windows += windowsOnFacade(v, LK, u.pieces, W, D, floor.blind || {});
     else windows += o.rooms[u.no].rooms.reduce((s, r) => s + (r.windows || []).length, 0);
   }
   if (o.rooms) drawRooms(v, o.rooms, { fs: fs * 0.55, selectedUnit: o.selectedUnit, selectedRoom: o.selectedRoom, selectedItem: o.selectedItem, editable: o.editable, showFurniture: o.showFurniture });
@@ -314,6 +314,13 @@ export function drawFloor(v, floor, core, o = {}) {
   for (let i = 0; i + 1 < ys.length; i++) if (ys[i + 1] - ys[i] > 0.3) v.dim(LD, [0, ys[i + 1]], [0, ys[i]], -fs * 2, fmt(ys[i + 1] - ys[i]), fs * 0.62);
   v.text(LD, [W / 2, -fs * 6.3], 'ÖN CEPHE (YOL)', { 'font-size': fs * 0.7, fill: '#8a6a2a', 'font-weight': 700, 'letter-spacing': fs * 0.08 });
   v.text(LD, [W / 2, D + fs * 1.4], 'ARKA CEPHE', { 'font-size': fs * 0.6, fill: '#5b6b85', 'letter-spacing': fs * 0.08 });
+  // Bitişik nizam: komşuya bitişik sağır yan duvarlar
+  const bl = floor.blind || {};
+  for (const [on, x] of [[bl.left, 0], [bl.right, W]]) {
+    if (!on) continue;
+    v.line(LW, [x, 0], [x, D], { stroke: '#5a4632', 'stroke-width': 6, 'stroke-dasharray': '2 2' });
+    v.text(LD, [x + (x === 0 ? -fs * 1.2 : fs * 1.2), D / 2], 'KOMŞU (BİTİŞİK)', { 'font-size': fs * 0.5, fill: '#5a4632', rotate: 90 });
+  }
   const pad = fs * 7;
   return { bounds: { minX: -pad, minY: -pad, maxX: W + pad * 0.7, maxY: D + pad * 0.5 }, doors, windows };
 }

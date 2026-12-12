@@ -86,13 +86,15 @@ function coreParts(core, x0, y0, flipY = false) {
 const rArea = (r) => Math.max(0, r[2] - r[0]) * Math.max(0, r[3] - r[1]);
 const valid = (r) => r[2] - r[0] > 1e-6 && r[3] - r[1] > 1e-6;
 
+// Bitişik nizam: komşuya bitişik yan cepheler (sağır) – planBuilding süresince ayarlanır
+let BLIND = {};
 function facadeOf(pieces, W, D) {
   let front = 0, rear = 0, left = 0, right = 0;
   for (const r of pieces) {
     if (Math.abs(r[1]) < 1e-6) front += r[2] - r[0];
     if (Math.abs(r[3] - D) < 1e-6) rear += r[2] - r[0];
-    if (Math.abs(r[0]) < 1e-6) left += r[3] - r[1];
-    if (Math.abs(r[2] - W) < 1e-6) right += r[3] - r[1];
+    if (!BLIND.left && Math.abs(r[0]) < 1e-6) left += r[3] - r[1];
+    if (!BLIND.right && Math.abs(r[2] - W) < 1e-6) right += r[3] - r[1];
   }
   return { front, rear, left, right, total: front + rear + left + right };
 }
@@ -329,7 +331,7 @@ function pickRoomFeasible(pool, rules) {
     let fails = 0;
     for (const u of c.units) {
       if (u.spec && u.spec.commercial) continue;
-      const r = layoutRooms({ pieces: u.pieces, type: u.type }, { W: c.W, D: c.D, circulation: circ, rules });
+      const r = layoutRooms({ pieces: u.pieces, type: u.type }, { W: c.W, D: c.D, circulation: circ, rules, blind: BLIND });
       if (!r.ok) fails++;
     }
     c.roomFails = fails;
@@ -508,6 +510,7 @@ export const STRATEGY_LABEL = {
  *          floorMixes?: { [floorIndex]: [...] }, zoning: { elevatorRequired, protectedHallRequired, secondStairRequired, typicalHeight, groundHeight } }
  */
 export function planBuilding(input, rules) {
+  BLIND = input.blind || {};
   const { W, D, floors } = input;
   const errors = [], warnings = [];
   const mix = (input.typicalMix || []).filter((t) => rules.unitType(t));
@@ -608,6 +611,7 @@ function decorateFloor(p0, f, mix, core, rules) {
   // Derin kopya (aynı plan nesnesi birden fazla katta kullanılabilir)
   const p = JSON.parse(JSON.stringify({ ...p0, units: p0.units.map((u) => ({ ...u, spec: undefined })) }));
   p.index = f;
+  p.blind = { ...BLIND };
   p.name = floorName(f);
   p.commercial = !mix;
   const tExt = rules.get('unit.exteriorWall'), tParty = rules.get('unit.partyWall'), rInt = rules.get('unit.internalWallRatio');

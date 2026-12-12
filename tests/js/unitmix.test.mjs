@@ -54,3 +54,29 @@ test('kata özel dağılım uygulanır', () => {
   assert.equal(key(plan.alternatives[0].floors[2].units.map((u) => u.type)), key(['3+1', '1+1']));
   assert.equal(key(plan.alternatives[0].floors[1].units.map((u) => u.type)), key(['1+1', '2+1', '1+1']));
 });
+
+test('bitişik nizam: yan cepheler sağır – pencere ve cephe yalnız ön/arka', () => {
+  const R = createRuleSet(base, {});
+  const plan = planBuilding({ W: 19, D: 15.8, floors: 4, groundUse: 'konut', typicalMix: ['2+1', '1+1', '2+1'], zoning: Z, blind: { left: true, right: true } }, R);
+  assert.ok(plan.ok);
+  const f = plan.alternatives[0].floors[1];
+  assert.deepEqual(f.blind, { left: true, right: true });
+  for (const u of f.units) assert.equal(u.facade.left + u.facade.right, 0);
+  for (const u of f.units) {
+    const res = layoutRooms(u, { W: f.W, D: f.D, circulation: f.circulation.map((c) => c.rect), rules: R, blind: f.blind });
+    if (!res.ok) continue;
+    for (const r of res.rooms) for (const w of r.windows || []) assert.ok(w.side === 'S' || w.side === 'N', `yan cephede pencere: ${r.kind} ${w.side}`);
+  }
+});
+
+test('hedef karışım yüzdesi katlara dengeli dağıtılır', async () => {
+  const { distributeTargetMix } = await import('../../app/assets/js/core/advisor.js');
+  const R = createRuleSet(base, {});
+  const r = distributeTargetMix({ '1+1': 30, '2+1': 50, '3+1': 20 }, 3, 5, R);
+  assert.equal(r.mixes.length, 5);
+  assert.equal(r.mixes.flat().length, 15);
+  assert.equal(r.counts['3+1'], 3);
+  assert.equal(r.counts['1+1'] + r.counts['2+1'], 12);
+  assert.ok(Math.abs(r.counts['2+1'] - 7.5) <= 0.5);
+  for (const m of r.mixes) assert.equal(m.length, 3);
+});
