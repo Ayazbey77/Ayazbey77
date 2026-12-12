@@ -26,9 +26,14 @@ test('Çekirdek ölçüleri mevzuat parametrelerinden türetilir', () => {
   assert.equal(c.risers, 17); // 3.00 / 0.18 → 17 basamak
   assert.ok(c.riserHeight <= 0.18);
   assert.equal(c.stairW, 3.0); // 2×1.20 + 0.10 + 2×0.25
-  assert.equal(c.stairD, 5.06); // 8×0.27 + 2×1.20 + 2×0.25
+  assert.equal(c.stairD, 3.86); // 8×0.27 + 1,20 ara sahanlık + 2×0.25 (kat sahanlığı = kat holü 1,50 m)
+  assert.equal(c.floorLanding, 0);
+  assert.ok(c.shaftInGap && c.shaft === 0); // şaft asansör yanındaki boşlukta
+  assert.ok(c.width * (c.depth + c.hallDepth) < 30, `çekirdek+hol ${c.width * (c.depth + c.hallDepth)}`);
   const noLift = computeCore(R, { floorHeight: 3, elevator: false });
   assert.equal(noLift.elevW, 0);
+  assert.ok(noLift.riserHeight <= 0.16 + 1e-9); // asansörsüz: rıht ≤ 16 cm
+  assert.equal(computeCore(R, { floorHeight: 3, elevator: true, elevators: 2 }).elevators, 2);
   const wide = computeCore(rules({ 'core.stairFlightWidth': 1.5 }), { floorHeight: 3, elevator: false });
   assert.equal(wide.stairW, 3.6);
 });

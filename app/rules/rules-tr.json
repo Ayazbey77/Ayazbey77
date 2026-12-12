@@ -96,10 +96,10 @@
       "verify": true
     },
     "core.elevatorShaftDepth": {
-      "value": 1.9,
+      "value": 2.0,
       "unit": "m",
       "label": "Asansör kuyusu iç derinliği",
-      "source": "TS EN 81-20 / üretici verisi (teyit edilmeli)",
+      "source": "PAİY m.34/2: kabin ≥1,20 m genişlik, ≥1,80 m²; tipik kuyu 1,8 × 2,0 m",
       "verify": true
     },
     "core.hallMinWidth": {
@@ -124,17 +124,17 @@
       "verify": true
     },
     "fire.protectedHallHeight": {
-      "value": 21.5,
+      "value": 30.5,
       "unit": "m",
       "label": "Yangın güvenlik holü gerektiren yapı yüksekliği (konut)",
-      "source": "Binaların Yangından Korunması Hk. Yönetmelik (teyit edilmeli)",
+      "source": "BYKHY m.34/3: 30,50–51,50 m arası yangın güvenlik holü veya basınçlandırma",
       "verify": true
     },
     "fire.secondStairHeight": {
-      "value": 51.5,
+      "value": 21.5,
       "unit": "m",
       "label": "İkinci kaçış merdiveni gerektiren yapı yüksekliği (konut)",
-      "source": "Binaların Yangından Korunması Hk. Yönetmelik (teyit edilmeli)",
+      "source": "BYKHY m.48/5: yapı yüksekliği 21,50 m üzeri konutta en az 2 kaçış merdiveni (yeni Bina Yangın Yönetmeliği 27.11.2026 ile teyit edilmeli)",
       "verify": true
     },
     "fire.protectedHallArea": {
@@ -225,7 +225,7 @@
       "value": 1.2,
       "unit": "m",
       "label": "Daire içi hol / koridor genişliği",
-      "source": "PAİY m.29 (asgari 1,10 m – teyit edilmeli)",
+      "source": "PAİY m.29/3 (asgari 1,20 m)",
       "verify": true
     },
     "unit.entranceDepth": {
@@ -425,11 +425,47 @@
       "verify": false
     },
     "core.entranceWidth": {
-      "value": 2.0,
+      "value": 1.6,
       "unit": "m",
       "label": "Bina giriş koridoru genişliği",
-      "source": "Yangın Yönetmeliği kaçış genişliği / tasarım (teyit edilmeli)",
+      "source": "PAİY m.30/1 (asgari 1,50 m) + kapı payı",
       "verify": true
+    },
+    "core.stairMaxRiserNoElevator": {
+      "value": 0.16,
+      "unit": "m",
+      "label": "Asansörsüz binada azami rıht yüksekliği",
+      "source": "PAİY m.31/2 (RG 01.07.2026 itibarıyla)"
+    },
+    "core.stairTreadNoElevator": {
+      "value": 0.29,
+      "unit": "m",
+      "label": "Asansörsüz binada basamak genişliği (2a+b=61)",
+      "source": "PAİY m.31/2"
+    },
+    "fire.protectedHallDepth": {
+      "value": 1.8,
+      "unit": "m",
+      "label": "Yangın güvenlik holü asgari derinliği",
+      "source": "BYKHY m.34/3"
+    },
+    "core.elevatorDoubleFloors": {
+      "value": 10,
+      "unit": "kat",
+      "label": "2 asansör gereken kat sayısı",
+      "source": "PAİY m.34/4-5: 10 ve üzeri kat veya 20+ bağımsız bölüm"
+    },
+    "core.elevatorDoubleUnits": {
+      "value": 20,
+      "unit": "adet",
+      "label": "2 asansör gereken bağımsız bölüm sayısı",
+      "source": "PAİY m.34/4-5"
+    },
+    "core.elevatorReserveFloors": {
+      "value": 3,
+      "unit": "kat",
+      "label": "Asansör kuyusu yeri bırakılması gereken kat sayısı",
+      "source": "PAİY m.34/1 (RG 01.07.2026-33297)"
     }
   },
   "unitTypes": {

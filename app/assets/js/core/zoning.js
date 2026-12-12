@@ -171,7 +171,8 @@ export function analyzeZoning(input, rules) {
   const bCount = Math.max(0, num(input.basementCount) || 0);
   const coreEst = computeCore(rules, {
     floorHeight: tH,
-    elevator: floors + bCount >= rules.get('core.elevatorMinFloors'),
+    elevator: floors + bCount >= rules.get('core.elevatorReserveFloors'),
+    elevators: floors + bCount >= rules.get('core.elevatorDoubleFloors') ? 2 : 1,
     secondStair: r.buildingHeight > rules.get('fire.secondStairHeight'),
     protectedHall: r.buildingHeight > rules.get('fire.protectedHallHeight'),
   });
@@ -242,6 +243,10 @@ export function analyzeZoning(input, rules) {
   if (hmax !== null && r.buildingHeight > hmax + 1e-6) add('error', `Hesaplanan bina yüksekliği (${fmt(r.buildingHeight)} m) yençoku (${fmt(hmax)} m) aşıyor.`, 'height');
   const elevatorMin = rules.get('core.elevatorMinFloors');
   r.elevatorRequired = floors + basements >= elevatorMin;
+  r.elevatorReserve = !r.elevatorRequired && floors + basements >= rules.get('core.elevatorReserveFloors');
+  r.elevatorCount = r.elevatorRequired && floors + basements >= rules.get('core.elevatorDoubleFloors') ? 2 : 1;
+  if (r.elevatorReserve) add('info', `Toplam ${floors + basements} kat: asansör zorunlu değil ancak asansör kuyusu yeri bırakılmalıdır (${rules.meta('core.elevatorReserveFloors').source}); çekirdekte kuyu ayrıldı.`, 'elevator-reserve');
+  if (r.elevatorCount > 1) add('warn', `${floors + basements} kat: en az 2 asansör gerekir; biri 1,20 m genişlik, 2,52 m² kabin ve 1,10 m kapılı (sedye) olmalıdır (${rules.meta('core.elevatorDoubleFloors').source}).`, 'elevator2');
   add('info', r.elevatorRequired ? `Toplam ${floors + basements} kat (bodrum dahil) ≥ ${elevatorMin}: asansör gereklidir (${rules.meta('core.elevatorMinFloors').source}).` : `Toplam ${floors + basements} kat (bodrum dahil) < ${elevatorMin}: mevzuat parametresine göre asansör zorunlu değil.`, 'elevator');
   r.protectedHallRequired = r.buildingHeight > rules.get('fire.protectedHallHeight');
   r.secondStairRequired = r.buildingHeight > rules.get('fire.secondStairHeight');

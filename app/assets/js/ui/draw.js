@@ -184,7 +184,7 @@ function stairSymbol(v, L, r, core) {
   const t = 0.25;
   const inner = [r[0] + t, r[1] + t, r[2] - t, r[3] - t];
   const fw = core.flightWidth, half = (inner[2] - inner[0]) / 2;
-  const runStart = inner[1] + fw, runEnd = inner[3] - fw;
+  const runStart = inner[1] + (core.floorLanding !== undefined ? core.floorLanding : fw) + (core.floorLanding === 0 ? 0.05 : 0), runEnd = inner[3] - fw;
   const n = core.perFlight - 1;
   for (let k = 0; k <= n; k++) {
     const y = runStart + ((runEnd - runStart) * k) / Math.max(1, n);

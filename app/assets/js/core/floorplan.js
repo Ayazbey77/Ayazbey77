@@ -15,34 +15,42 @@ const DOOR = 1.0; // daire giriş kapısı için gereken asgari temas uzunluğu 
 /* ------------------------------------------------------------------ */
 /*  Çekirdek                                                            */
 /* ------------------------------------------------------------------ */
-export function computeCore(rules, { floorHeight, elevator, secondStair = false, protectedHall = false, stacked = false }) {
+export function computeCore(rules, { floorHeight, elevator, secondStair = false, protectedHall = false, stacked = false, elevators = 1 }) {
+  const opt = (k, d) => { try { return rules.get(k); } catch (e) { return d; } };
   const fw = rules.get('core.stairFlightWidth');
   const well = rules.get('core.stairWell');
   const t = rules.get('core.wallThickness');
-  const maxRiser = rules.get('core.stairMaxRiser');
-  const tread = rules.get('core.stairTread');
+  // PAİY m.31: asansörsüz binada rıht ≤ 16 cm (2a+b = 60–64 → basamak 29 cm), asansörlü binada ≤ 18 cm
+  const maxRiser = elevator ? rules.get('core.stairMaxRiser') : opt('core.stairMaxRiserNoElevator', 0.16);
+  const tread = elevator ? rules.get('core.stairTread') : opt('core.stairTreadNoElevator', 0.29);
   const risers = Math.ceil(floorHeight / maxRiser - 1e-9);
   const perFlight = Math.ceil(risers / 2);
   const run = (perFlight - 1) * tread;
-  const stairW = R2(2 * fw + well + 2 * t);
-  const stairD = R2(run + 2 * fw + 2 * t);
-  const elevW = elevator ? R2(rules.get('core.elevatorShaftWidth') + 2 * t) : 0;
-  const elevD = elevator ? R2(rules.get('core.elevatorShaftDepth') + 2 * t) : 0;
-  const shaft = rules.get('core.shaftSize');
-  const nStairs = secondStair ? 2 : 1;
-  const width = R2(nStairs * stairW + elevW + shaft);
-  const depth = R2(Math.max(stairD, elevD));
   let hallD = rules.get('core.hallMinWidth');
   if (stacked) hallD = Math.max(hallD, 2 * DOOR + 0.3);
-  if (protectedHall) hallD = Math.max(hallD, rules.get('fire.protectedHallArea') / width);
+  // Kat sahanlığı kat holüyle ortaktır (hol derinliği ≥ kol genişliği ise çekirdek içinde ayrıca ayrılmaz)
+  const floorLanding = hallD >= fw - 1e-9 ? 0 : fw;
+  const stairW = R2(2 * fw + well + 2 * t);
+  const stairD = R2(run + fw + floorLanding + 2 * t);
+  // Asansör kuyusu merdivenle ortak duvar kullanır (tek duvar)
+  const nEl = elevator ? Math.max(1, elevators) : 0;
+  const elevW = elevator ? R2(nEl * (rules.get('core.elevatorShaftWidth') + t)) : 0;
+  const elevD = elevator ? R2(rules.get('core.elevatorShaftDepth') + 2 * t) : 0;
+  const shaftSz = rules.get('core.shaftSize');
+  const nStairs = secondStair ? 2 : 1;
+  const depth = R2(Math.max(stairD, elevD));
+  // Tesisat şaftı asansör yanındaki boşluğa sığıyorsa çekirdeği genişletmez
+  const shaftInGap = elevator && depth - elevD >= shaftSz + t - 1e-9;
+  const shaft = shaftInGap ? 0 : shaftSz;
+  const width = R2(nStairs * stairW + elevW + shaft);
+  if (protectedHall) hallD = Math.max(hallD, opt('fire.protectedHallDepth', 1.8), rules.get('fire.protectedHallArea') / width);
   hallD = R2(hallD);
   return {
-    width, depth, hallDepth: hallD, stairW, stairD, elevW, elevD, shaft, nStairs, elevator,
-    risers, perFlight, riserHeight: floorHeight / risers, tread, flightWidth: fw, protectedHall, secondStair,
+    width, depth, hallDepth: hallD, stairW, stairD, elevW, elevD, shaft, shaftInGap, shaftSize: shaftSz, nStairs, elevator, elevators: nEl,
+    risers, perFlight, riserHeight: floorHeight / risers, tread, flightWidth: fw, floorLanding, protectedHall, secondStair,
   };
 }
 
-/** Çekirdek bloğunu (x0, y0) sol-ön köşesine yerleştirip bileşen dikdörtgenlerini döndürür */
 function coreParts(core, x0, y0, flipY = false) {
   const parts = [];
   let x = x0;
@@ -51,11 +59,18 @@ function coreParts(core, x0, y0, flipY = false) {
     parts.push({ kind: 'stair', label: s ? 'Yangın merdiveni' : 'Merdiven', rect: [x, yb(core.stairD), x + core.stairW, yb(core.stairD) + core.stairD] });
     x += core.stairW;
   }
-  if (core.elevator) { parts.push({ kind: 'elevator', label: 'Asansör', rect: [x, yb(core.elevD), x + core.elevW, yb(core.elevD) + core.elevD] }); x += core.elevW; }
-  parts.push({ kind: 'shaft', label: 'Şaft', rect: [x, y0, x + core.shaft, y0 + core.depth] });
+  if (core.elevator) {
+    parts.push({ kind: 'elevator', label: core.elevators > 1 ? `Asansör ×${core.elevators}` : 'Asansör', rect: [x, yb(core.elevD), x + core.elevW, yb(core.elevD) + core.elevD] });
+    if (core.shaftInGap) {
+      const gy = flipY ? y0 : y0 + core.elevD;
+      parts.push({ kind: 'shaft', label: 'Şaft', rect: [x, gy, x + core.elevW, gy + core.depth - core.elevD] });
+    }
+    x += core.elevW;
+  }
+  if (core.shaft > 0) parts.push({ kind: 'shaft', label: 'Şaft', rect: [x, y0, x + core.shaft, y0 + core.depth] });
   // Çekirdek bloğu içinde merdiven/asansör derinliği farkından kalan boşluk → çekirdek dolgusu
   for (const p of parts.slice()) {
-    if (p.kind === 'shaft') continue;
+    if (p.kind === 'shaft' || (p.kind === 'elevator' && core.shaftInGap)) continue;
     const h = p.rect[3] - p.rect[1];
     if (core.depth - h > 0.01) {
       const yy = flipY ? y0 : p.rect[3];
@@ -515,6 +530,7 @@ export function planBuilding(input, rules) {
     secondStair: !!zr.secondStairRequired,
     protectedHall: !!zr.protectedHallRequired,
     stacked: needStack,
+    elevators: zr.elevatorCount || 1,
   });
   // Toplam kat alanı ile daire sayısı uyum ön kontrolü
   const totalTarget = mix.reduce((s, t) => s + rules.unitType(t).targetGross, 0);

@@ -86,7 +86,7 @@ export function render(ctx) {
         ['Emsal harici alan sınırı', `${fmt(r.emsalExcludedMax)} m²`],
         r.basementCount ? ['Bodrum alanı (tahmini)', `${fmt(r.basementArea)} m²`] : null,
         ['Tahmini brüt inşaat alanı', `<b>${fmt(r.grossConstructionEstimate)} m²</b> <span class="muted">(emsal dahil + bodrum, emsal harici çıkmalar hariç)</span>`],
-        ['Asansör', r.elevatorRequired ? 'Gerekli' : 'Zorunlu değil'],
+        ['Asansör', r.elevatorRequired ? (r.elevatorCount > 1 ? 'Gerekli (en az 2)' : 'Gerekli') : r.elevatorReserve ? 'Zorunlu değil – kuyu yeri bırakıldı' : 'Zorunlu değil'],
       ]) : '<div class="muted">Dikdörtgen oturum oluşturulamadı.</div>'}` : ''}
       ${r.emsalAdvice && r.emsalAdvice.length ? `<div class="box advisor"><b>Kalan emsal için öneriler</b><ul class="advice">${r.emsalAdvice.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></div>` : ''}
       <h4 class="h4">Açıklamalar ve uyarılar</h4>

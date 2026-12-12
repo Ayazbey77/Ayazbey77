@@ -57,7 +57,7 @@ export function computePlan(p) {
     W: r.footprint.width, D: r.footprint.depth, floors: r.floors,
     groundUse: p.design.groundUse, shopCount: p.design.shopCount,
     typicalMix: p.design.typicalMix, groundMix: p.design.groundMix, floorMixes: p.design.floorMixes || null,
-    zoning: { elevatorRequired: r.elevatorRequired, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
+    zoning: { elevatorRequired: r.elevatorRequired || r.elevatorReserve, elevatorCount: r.elevatorCount, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
   const key = JSON.stringify([inp, p.ruleOverrides, p.design.unitTargets || null]);
   if (cache.pKey !== key) {
