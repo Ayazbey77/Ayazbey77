@@ -3,6 +3,7 @@
  * Hesaplamalar birbirinden bağımsız yapılır, karşılaştırılır ve sonucu belirleyen kısıt açıklanır.
  */
 import * as G from './geometry.js';
+import { computeCore } from './floorplan.js';
 import { num, val } from './fields.js';
 
 export const ROLE_LABEL = { front: 'Ön (yol)', side: 'Yan', rear: 'Arka' };
@@ -165,8 +166,21 @@ export function analyzeZoning(input, rules) {
     add('warn', `KAKS'ın izin verdiği ${fmt(r.kaksArea)} m²'nin ${fmt(r.kaksArea - r.totalEmsalArea)} m²'si kullanılamıyor (kısıt: ${emsalLimits[0].label}).`, 'emsal-unused');
   }
 
-  // Planlamaya esas normal kat alanı (taban)
-  r.typicalFloorTarget = Math.min(r.maxFootprint, r.totalEmsalArea / floors);
+  // Emsal harici çekirdek (merdiven evi, asansör kuyusu, tesisat şaftı): İmar yönetmeliğine göre emsale dahil değildir
+  // (toplamı emsale konu alanın %30'unu aşamaz). Bu alan kat alanına eklenir; böylece emsal tam kullanılır.
+  const bCount = Math.max(0, num(input.basementCount) || 0);
+  const coreEst = computeCore(rules, {
+    floorHeight: tH,
+    elevator: floors + bCount >= rules.get('core.elevatorMinFloors'),
+    secondStair: r.buildingHeight > rules.get('fire.secondStairHeight'),
+    protectedHall: r.buildingHeight > rules.get('fire.protectedHallHeight'),
+  });
+  const exRatio0 = rules.get('emsal.excludedRatio');
+  const coreFloor = coreEst.width * coreEst.depth;
+  r.coreExcludedPerFloor = input.buildingType === 'villa' ? 0 : Math.min(coreFloor, (exRatio0 * r.totalEmsalArea) / floors);
+  // Planlamaya esas normal kat alanı (taban) = emsal payı + emsal harici çekirdek, TAKS/yaklaşma sınırını aşmadan
+  r.typicalFloorTarget = Math.min(r.maxFootprint, r.totalEmsalArea / floors + r.coreExcludedPerFloor);
+  if (r.coreExcludedPerFloor > 0 && r.totalEmsalArea / floors < r.maxFootprint - 0.5) add('info', `Merdiven, asansör ve şaft (≈${fmt(r.coreExcludedPerFloor)} m²/kat) emsal harici sayıldı ve kat alanına eklendi; emsal daireler için tam kullanılır.`, 'core-excluded');
 
   // Planlamaya esas dikdörtgen bina oturumu – ön kenar çerçevesinde
   const frame = G.edgeFrame(pts, frontEdges[0]);
@@ -194,7 +208,23 @@ export function analyzeZoning(input, rules) {
   }
 
   const planFloorArea = r.footprintArea || 0;
-  r.plannedTotalArea = planFloorArea * floors;
+  // Emsale konu alan: kat alanı – emsal harici çekirdek
+  r.plannedGrossArea = planFloorArea * floors;
+  r.plannedTotalArea = Math.max(0, planFloorArea - (r.coreExcludedPerFloor || 0)) * floors;
+  r.unusedEmsal = Math.max(0, r.totalEmsalArea - r.plannedTotalArea);
+  // Kullanılmayan emsal için öneriler (kalan alan kat alanına ve dairelere nasıl katılabilir)
+  r.emsalAdvice = [];
+  if (r.footprint && kaks !== null && r.unusedEmsal > Math.max(5, 0.02 * r.totalEmsalArea)) {
+    const geomLoss = Math.max(0, r.typicalFloorTarget - r.footprintArea) * floors;
+    if (geomLoss > 5) r.emsalAdvice.push(`Parsel/yaklaşma sınırı biçimi ve azami bina derinliği (${fmt(rules.get('building.maxFootprintDepth'))} m, parametre) nedeniyle dikdörtgen oturum toplamda ≈${fmt(geomLoss, 0)} m² küçük kaldı; bu alan çatı katı (çekme kat) veya kapalı çıkma ile kullanılabilir.`);
+    const capFloors = floorsFromH !== null && katAdedi !== null ? Math.min(katAdedi, floorsFromH) : floors;
+    if (floors >= capFloors) {
+      const perFloor = Math.max(0, r.footprintArea - (r.coreExcludedPerFloor || 0));
+      if (r.unusedEmsal >= 0.35 * perFloor && r.unusedEmsal <= perFloor * 1.05) r.emsalAdvice.push(`Kalan ≈${fmt(r.unusedEmsal, 0)} m² emsal, bir normal katın ≈%${fmt((r.unusedEmsal / Math.max(1, perFloor)) * 100, 0)}'i kadar: kat adedi/yençok izin vermiyorsa çatı katı (çatı piyesi veya çekme kat) olarak değerlendirilebilir – plan notlarıyla teyit ediniz.`);
+    }
+    if (r.footprintGovernedBy.key === 'taks' && r.footprintArea >= r.maxFootprint - 1) r.emsalAdvice.push(`Normal kat alanı TAKS ile sınırlı (${fmt(r.maxFootprint)} m²): kat alanının tamamı zaten dairelere ve çekirdeğe dağıtıldı; kalan emsal ancak ek kat/çatı katı ile kullanılabilir.`);
+    else if (r.unusedEmsal > perFloorOr(r)) r.emsalAdvice.push(`Kalan emsal bir kattan büyük: kat adedi veya yençok sınırını imar durumuyla teyit edin; yençok izin veriyorsa kat adedi artırılabilir.`);
+  }
   r.emsalUsageRatio = r.totalEmsalArea > 0 ? r.plannedTotalArea / r.totalEmsalArea : 0;
 
   // Emsal harici, bodrum, brüt inşaat
@@ -205,7 +235,7 @@ export function analyzeZoning(input, rules) {
   r.basementAreaEach = basements ? off.area : 0;
   r.basementArea = basements * off.area;
   if (basements) add('info', `Bodrum kat alanı yaklaşma sınırı içi alan (${fmt(off.area)} m²) üzerinden tahmin edildi. Bodrumun emsal dışı sayılması kullanım amacına bağlıdır (otopark, sığınak, depo vb.) – plan notlarıyla teyit ediniz.`, 'basement');
-  r.grossConstructionEstimate = r.plannedTotalArea + r.basementArea;
+  r.grossConstructionEstimate = r.plannedGrossArea + r.basementArea;
   add('info', `Emsal harici alanlar (merdiven, asansör, açık çıkmalar vb.) emsale konu alanın en fazla %${fmt(exRatio * 100, 0)}'u kadar olabilir (parametre, ${rules.meta('emsal.excludedRatio').source}). Bu sınır ${fmt(r.emsalExcludedMax)} m².`, 'excluded');
 
   // Yükseklik kontrolleri
@@ -220,6 +250,8 @@ export function analyzeZoning(input, rules) {
 
   return { ok: true, notes, results: r };
 }
+
+function perFloorOr(r) { return Math.max(1, (r.footprintArea || 0) - (r.coreExcludedPerFloor || 0)); }
 
 export function fmt(v, d = 2) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
