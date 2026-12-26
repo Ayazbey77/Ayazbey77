@@ -238,6 +238,7 @@ function useParcel(d, pts, source, props = {}) {
   d.parcel.source = source;
   d.parcel.frontEdges = [0];
   d.parcel.edgeOverrides = {};
+  d.parcel.edgeTypes = {};
   const set = (path, v) => { if (v !== null && v !== undefined && v !== '') setPath(d, path, { v, src: SRC.DOC, st: ST.UNVERIFIED, snippet: source }); };
   set('location.il', props.il); set('location.ilce', props.ilce); set('location.mahalle', props.mahalle);
   set('location.ada', props.ada); set('location.parsel', props.parsel); set('location.pafta', props.pafta);

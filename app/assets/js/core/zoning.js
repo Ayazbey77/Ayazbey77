@@ -31,11 +31,12 @@ export function deriveEdgeRoles(pts, frontEdges = [0]) {
   });
 }
 
-export function edgeSetbacks(roles, setbacks, overrides = {}) {
+export function edgeSetbacks(roles, setbacks, overrides = {}, edgeTypes = {}) {
   return roles.map((r, i) => {
     const o = overrides && overrides[i];
     if (o !== undefined && o !== null && o !== '' && Number.isFinite(Number(o))) return Number(o);
-    const v = setbacks[r];
+    // Kamusal alana (park, yeşil alan vb.) komşu kenarda ön bahçe mesafesi aranır (PAİY m.23/1-a)
+    const v = edgeTypes && edgeTypes[i] === 'kamusal' ? Math.max(setbacks[r] || 0, setbacks.front || 0) : setbacks[r];
     return Number.isFinite(v) ? v : 0;
   });
 }
@@ -93,7 +94,7 @@ export function analyzeZoning(input, rules) {
   }
   if (missingSb.length && nizam !== 'bitisik') { /* zaten hata */ }
   if (nizam === 'ikiz') add('info', 'İkiz nizam: ortak sınır kenarının çekmesini kenar bazında 0 m olarak ayarlayınız.', 'nizam');
-  const dists = edgeSetbacks(roles, sb, input.edgeOverrides);
+  const dists = edgeSetbacks(roles, sb, input.edgeOverrides, input.edgeTypes);
   r.roles = roles;
   r.edgeSetbacks = dists;
 
@@ -138,6 +139,8 @@ export function analyzeZoning(input, rules) {
   if (floors === null) return { ok: false, notes, results: r };
 
   r.buildingHeight = gH + (floors - 1) * tH;
+  // Yapı yüksekliği (PAİY m.4): bodrumlar dahil bütün katlar – yangın eşikleri buna göre uygulanır
+  r.structureHeight = r.buildingHeight + Math.max(0, num(input.basementCount) || 0) * rules.get('qty.basementHeight');
   r.groundHeight = gH; r.typicalHeight = tH;
 
   // Bağımsız limitler
@@ -145,10 +148,12 @@ export function analyzeZoning(input, rules) {
   r.geometricFootprint = off.area; // yaklaşma sınırı içi alan
   const footprintCandidates = [{ key: 'geom', label: 'Yapı yaklaşma sınırı (çekmeler)', value: off.area }];
   if (r.taksArea !== null) footprintCandidates.push({ key: 'taks', label: `TAKS (${fmt(taks, 2)} × ${fmt(A)} m²)`, value: r.taksArea });
+  const capped = r.taksArea === null && nizam !== 'bitisik';
+  if (capped) footprintCandidates.push({ key: 'taks-cap', label: `Planda TAKS yok: en çok %${fmt(rules.get('zoning.taksCapNoTaks') * 100, 0)} (PAİY m.5/6)`, value: A * rules.get('zoning.taksCapNoTaks') });
   footprintCandidates.sort((a, b) => a.value - b.value);
   r.maxFootprint = footprintCandidates[0].value;
   r.footprintGovernedBy = footprintCandidates[0];
-  if (r.taksArea === null) add('warn', 'TAKS belirtilmemiş: azami taban alanı yalnızca çekme mesafeleriyle sınırlandı. İmar durumunda TAKS olmadığını teyit ediniz.', 'taks-missing');
+  if (r.taksArea === null) add('warn', capped ? `TAKS belirtilmemiş: PAİY m.5/6 gereği taban alanı çekme mesafelerine göre ve en çok %${fmt(rules.get('zoning.taksCapNoTaks') * 100, 0)} alındı. İmar durumunda TAKS olmadığını teyit ediniz.` : 'TAKS belirtilmemiş (bitişik nizam): azami taban alanı yalnızca çekme mesafeleriyle sınırlandı. İmar durumunda TAKS olmadığını teyit ediniz.', 'taks-missing');
   add('info', `Azami taban alanını belirleyen kısıt: ${footprintCandidates[0].label} → ${fmt(r.maxFootprint)} m².` + (footprintCandidates[1] ? ` (Diğer: ${footprintCandidates[1].label} → ${fmt(footprintCandidates[1].value)} m²)` : ''), 'footprint-gov');
 
   // Emsal
@@ -156,6 +161,7 @@ export function analyzeZoning(input, rules) {
   if (kaks !== null) emsalLimits.push({ key: 'kaks', label: `KAKS/Emsal (${fmt(kaks, 2)} × ${fmt(A)} m²)`, value: A * kaks });
   if (r.taksArea !== null) emsalLimits.push({ key: 'taks-floors', label: `TAKS alanı × ${floors} kat`, value: r.taksArea * floors });
   emsalLimits.push({ key: 'geom-floors', label: `Yaklaşma sınırı alanı × ${floors} kat`, value: off.area * floors });
+  if (capped && kaks === null) emsalLimits.push({ key: 'kaks-cap', label: `Planda TAKS/KAKS yok: en çok %${fmt(rules.get('zoning.taksCapNoKaks') * 100, 0)} × ${floors} kat (PAİY m.5/6)`, value: A * rules.get('zoning.taksCapNoKaks') * floors });
   r.kaksArea = kaks !== null ? A * kaks : null;
   if (kaks === null) add('warn', 'KAKS/Emsal belirtilmemiş: toplam alan taban alanı × kat adedi ile hesaplandı. İmar durumunu teyit ediniz.', 'kaks-missing');
   emsalLimits.sort((a, b) => a.value - b.value);
@@ -171,11 +177,12 @@ export function analyzeZoning(input, rules) {
   // (toplamı emsale konu alanın %30'unu aşamaz). Bu alan kat alanına eklenir; böylece emsal tam kullanılır.
   const bCount = Math.max(0, num(input.basementCount) || 0);
   const coreEst = computeCore(rules, {
-    floorHeight: tH,
+    floorHeight: tH, maxHeight: floors > 1 ? Math.max(tH, gH) : tH,
     elevator: floors + bCount >= rules.get('core.elevatorReserveFloors'),
+    installed: floors + bCount >= rules.get('core.elevatorMinFloors'),
     elevators: floors + bCount >= rules.get('core.elevatorDoubleFloors') ? 2 : 1,
-    secondStair: r.buildingHeight > rules.get('fire.secondStairHeight'),
-    protectedHall: r.buildingHeight > rules.get('fire.protectedHallHeight'),
+    secondStair: r.structureHeight > rules.get('fire.secondStairHeight'),
+    protectedHall: r.structureHeight > rules.get('fire.protectedHallHeight'),
   });
   const exRatio0 = rules.get('emsal.excludedRatio');
   const coreFloor = coreEst.width * coreEst.depth;
@@ -204,6 +211,7 @@ export function analyzeZoning(input, rules) {
     const local = G.rectangle(w, h, x, rect.y);
     r.footprint = { local, world: frame.toWorld(local), width: w, depth: h, area: w * h, frameAngle: frame.angle, frameOrigin: frame.origin };
     r.footprintArea = w * h;
+    r.overhang = overhangLimits(r.footprint.world, pts, roles, dists, input.edgeTypes || {}, rules);
     if (r.footprintArea < r.typicalFloorTarget - 1) {
       add('info', `Dikdörtgen bina oturumu ${fmt(w)} × ${fmt(h)} m = ${fmt(r.footprintArea)} m². Hedef normal kat alanı ${fmt(r.typicalFloorTarget)} m² – parsel/yaklaşma sınırı geometrisi nedeniyle dikdörtgen oturum ${fmt(r.typicalFloorTarget - r.footprintArea)} m² daha küçük.`, 'rect');
     } else add('info', `Bina oturumu: ${fmt(w)} m (cephe) × ${fmt(h)} m (derinlik) = ${fmt(r.footprintArea)} m².`, 'rect');
@@ -249,12 +257,44 @@ export function analyzeZoning(input, rules) {
   if (r.elevatorReserve) add('info', `Toplam ${floors + basements} kat: asansör zorunlu değil ancak asansör kuyusu yeri bırakılmalıdır (${rules.meta('core.elevatorReserveFloors').source}); çekirdekte kuyu ayrıldı.`, 'elevator-reserve');
   if (r.elevatorCount > 1) add('warn', `${floors + basements} kat: en az 2 asansör gerekir; biri 1,20 m genişlik, 2,52 m² kabin ve 1,10 m kapılı (sedye) olmalıdır (${rules.meta('core.elevatorDoubleFloors').source}).`, 'elevator2');
   add('info', r.elevatorRequired ? `Toplam ${floors + basements} kat (bodrum dahil) ≥ ${elevatorMin}: asansör gereklidir (${rules.meta('core.elevatorMinFloors').source}).` : `Toplam ${floors + basements} kat (bodrum dahil) < ${elevatorMin}: mevzuat parametresine göre asansör zorunlu değil.`, 'elevator');
-  r.protectedHallRequired = r.buildingHeight > rules.get('fire.protectedHallHeight');
-  r.secondStairRequired = r.buildingHeight > rules.get('fire.secondStairHeight');
-  if (r.protectedHallRequired) add('warn', `Yapı yüksekliği ${fmt(r.buildingHeight)} m > ${fmt(rules.get('fire.protectedHallHeight'))} m: yangın güvenlik holü gerekebilir (${rules.meta('fire.protectedHallHeight').source}).`, 'fire');
-  if (r.secondStairRequired) add('warn', `Yapı yüksekliği ${fmt(r.buildingHeight)} m > ${fmt(rules.get('fire.secondStairHeight'))} m: ikinci kaçış merdiveni gerekebilir.`, 'fire2');
+  r.protectedHallRequired = r.structureHeight > rules.get('fire.protectedHallHeight');
+  r.secondStairRequired = r.structureHeight > rules.get('fire.secondStairHeight');
+  if (r.protectedHallRequired) add('warn', `Yapı yüksekliği (bodrum dahil) ${fmt(r.structureHeight)} m > ${fmt(rules.get('fire.protectedHallHeight'))} m: yangın güvenlik holü gerekebilir (${rules.meta('fire.protectedHallHeight').source}).`, 'fire');
+  if (r.secondStairRequired) add('warn', `Yapı yüksekliği (bodrum dahil) ${fmt(r.structureHeight)} m > ${fmt(rules.get('fire.secondStairHeight'))} m: ikinci kaçış merdiveni gerekebilir.`, 'fire2');
 
   return { ok: true, notes, results: r };
+}
+
+/**
+ * Bina oturumunun her cephesi (S ön, E sağ, N arka, W sol) için izin verilen azami açık çıkma derinliği (m) – PAİY m.41:
+ * yol cephesinde yaklaşma sınırından en çok 1,50 m ve parsel içinde; yan/arka parsel sınırına 3,00 m'den fazla yaklaşamaz.
+ */
+export function overhangLimits(world, pts, roles, dists, edgeTypes, rules) {
+  const max = rules.get('overhang.max'), gap = rules.get('overhang.minToBoundary');
+  const E = G.edges(pts);
+  const segDist = (a, b, c, d) => (G.segmentsIntersect(a, b, c, d) ? 0 : Math.min(G.distPointSegment(a, c, d), G.distPointSegment(b, c, d), G.distPointSegment(c, a, b), G.distPointSegment(d, a, b)));
+  const W = G.ensureCCW(world);
+  const out = {};
+  // rectangle(): S alt kenar (0-1), E (1-2), N (2-3), W (3-0)
+  ['S', 'E', 'N', 'W'].forEach((side, i) => {
+    const a = W[i], b = W[(i + 1) % 4];
+    const dir = G.norm(G.sub(b, a)), n = [dir[1], -dir[0]];
+    let best = 0;
+    for (let d = max; d > 0.049; d -= 0.05) {
+      const p = G.add(a, G.mul(n, d)), q = G.add(b, G.mul(n, d));
+      if (!G.pointInPolygon(p, pts) && !G.pointInPolygon(q, pts) && !G.pointInPolygon(G.mul(G.add(p, q), 0.5), pts)) continue;
+      const ok = E.every((e, j) => {
+        const c = pts[j], f = pts[(j + 1) % pts.length];
+        const now = segDist(a, b, c, f), then = segDist(p, q, c, f);
+        if (then >= now - 0.01) return true; // bu sınıra yaklaşmıyor
+        const road = roles[j] === 'front' || edgeTypes[j] === 'kamusal';
+        return then >= (road ? Math.max(0, dists[j] - max) : gap) - 1e-6;
+      });
+      if (ok) { best = Math.round(d * 100) / 100; break; }
+    }
+    out[side] = best;
+  });
+  return out;
 }
 
 function perFloorOr(r) { return Math.max(1, (r.footprintArea || 0) - (r.coreExcludedPerFloor || 0)); }

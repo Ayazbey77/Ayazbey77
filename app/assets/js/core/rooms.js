@@ -43,6 +43,7 @@ function frameFor(main, P) {
 
 // Bitişik nizam: komşuya bitişik (sağır) yan cepheler pencere/cephe sayılmaz. BL.left → x=0 (W), BL.right → x=W (E)
 let BL = {};
+const VIA = { hol: 0, antre: 0, depo: 1, salon: 2, mutfak: 3, yatak2: 4, yatak: 5 }; // ek odaya geçiş önceliği
 function facadeSides(r, W, D) {
   return { S: Math.abs(r[1] - (BL.frontY || 0)) < EPS, N: Math.abs(r[3] - D) < EPS, W: !BL.left && Math.abs(r[0]) < EPS, E: !BL.right && Math.abs(r[2] - W) < EPS };
 }
@@ -179,7 +180,7 @@ export function layoutRooms(unit, ctx) {
 function layoutRoomsCore(unit, { W, D, circulation, rules }, compact) {
   const issues = [];
   if (unit.commercial) return { ok: true, rooms: [], issues, commercial: true };
-  const h = rules.get('unit.hallWidth');
+  const h = rules.get('unit.hallWidth') + T_PART; // yönetmelik ölçüsü net; plan ölçüsü duvar ekseninden
   const entr = rules.get('unit.entranceDepth');
   const pieces = unit.pieces.slice().sort((a, b) => rA(b) - rA(a));
   const main = pieces[0];
@@ -382,7 +383,10 @@ function layoutRoomsCore(unit, { W, D, circulation, rules }, compact) {
     r.doors = [];
     if (r !== hol && r !== antre) {
       const segs = sharedSegments(r.pieces, connectors.flatMap((c) => c.pieces)).sort((a, b) => b.len - a.len);
-      if (segs.length) r.doors.push(placeDoor(segs[0], HAB.has(r.kind) ? 0.9 : 0.8));
+      // Kapı kasasıyla en az 1,00 m duvar gerekir (net 0,90 m, PAİY m.39); hole teması yetmiyorsa komşu mahal üzerinden
+      const via = segs.length && segs[0].len >= rules.get('door.room') + 0.1 - 1e-6 ? null : rooms.filter((x) => x !== r && ['salon', 'depo', 'mutfak', 'hol', 'antre', 'yatak', 'yatak2'].includes(x.kind)).flatMap((x) => sharedSegments(r.pieces, x.pieces).map((q) => ({ ...q, via: x }))).filter((q) => q.len >= rules.get('door.room') + 0.1 - 1e-6).sort((a, b) => VIA[a.via.kind] - VIA[b.via.kind] || b.len - a.len)[0];
+      if (via && !['banyo', 'wc'].includes(r.kind)) { r.doors.push(placeDoor(via, rules.get('door.room'))); issues.push(`${r.label}: geçiş ${via.via.label.toLocaleLowerCase('tr-TR')} üzerinden (hole yeterli duvar teması yok).`); }
+      else if (segs.length) r.doors.push(placeDoor(segs[0], rules.get('door.room')));
       else issues.push(`${r.label}: hole/antreye bağlantısı yok (yalnızca başka oda üzerinden erişim).`);
     }
 
@@ -398,7 +402,7 @@ function layoutRoomsCore(unit, { W, D, circulation, rules }, compact) {
     .sort((a, b) => (['antre', 'hol'].includes(b.r.kind) ? 1 : 0) - (['antre', 'hol'].includes(a.r.kind) ? 1 : 0) || b.s.len - a.s.len);
   if (entCands.length) {
     const { r, s } = entCands[0];
-    r.entrance = placeDoor(s, 1.0, true);
+    r.entrance = placeDoor(s, rules.get('door.unitEntrance'), true);
     if (!['antre', 'hol'].includes(r.kind)) issues.push(`Daire girişi doğrudan ${r.label.toLocaleLowerCase('tr-TR')} mekânına açılıyor.`);
   } else issues.push('Daire giriş kapısı için yeterli temas yok.');
   for (const r of rooms) for (const t of r.checks.issues) issues.push(`${r.label}: ${t}`);
@@ -473,12 +477,14 @@ export { HAB };
  * Salona bitişik balkon (açık çıkma): dış cephenin dışında, bina oturumu dışına taşar.
  * Zemin katta üretilmez. Çıkmanın bahçe mesafesine taşması PAİY hükümlerine tabidir (parametre: unit.balconyDepth).
  */
-export function addBalcony(result, { W, D, rules, floorIndex, blind }) {
+export function addBalcony(result, { W, D, rules, floorIndex, blind, overhang }) {
   if (!result.ok || floorIndex < 1) return result;
   BL = blind || {};
   const salon = result.rooms.find((r) => r.kind === 'salon');
   if (!salon || !salon.windows.length) return result;
-  const depth = rules.get('unit.balconyDepth');
+  const depthOf = (side) => Math.min(rules.get('unit.balconyDepth'), overhang ? overhang[side] : 9);
+  const minDepth = (rules.room('balkon') || {}).minWidth || 1.2;
+  const party = rules.get('overhang.partyGap'); // bitişik komşu sınırına en az 2,00 m (PAİY m.41/1-b-4)
   const maxLen = rules.get('unit.balconyMaxLength');
   // En uzun pencereli cephe parçası (S veya N tercih)
   const segs = [];
@@ -488,12 +494,18 @@ export function addBalcony(result, { W, D, rules, floorIndex, blind }) {
     if (!BL.left && Math.abs(p[0]) < EPS) segs.push({ side: 'W', lo: p[1], hi: p[3] });
     if (!BL.right && Math.abs(p[2] - W) < EPS) segs.push({ side: 'E', lo: p[1], hi: p[3] });
   }
+  for (const g of segs) if (g.side === 'S' || g.side === 'N') { if (BL.left) g.lo = Math.max(g.lo, party); if (BL.right) g.hi = Math.min(g.hi, W - party); }
+  // Çıkmanın yasal olduğu cepheler; hiçbiri uygun değilse balkon yapılmaz (Fransız balkon önerilir)
+  const legal = segs.filter((g) => depthOf(g.side) >= minDepth - 1e-6 && g.hi - g.lo >= 2.0);
+  if (segs.length && !legal.length) return { ...result, balconyBlocked: true };
+  segs.splice(0, segs.length, ...legal);
   segs.sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || 'SNWE'.indexOf(a.side) - 'SNWE'.indexOf(b.side));
   const s = segs[0];
   if (!s || s.hi - s.lo < 2.0) return result;
   const len = Math.min(maxLen, s.hi - s.lo - 0.3);
   const mid = (s.lo + s.hi) / 2;
   const a = mid - len / 2, b = mid + len / 2;
+  const depth = depthOf(s.side);
   const fy = BL.frontY || 0;
   if (fy > 0 && s.side === 'S') return result; // çekme katta teras zaten var
   const rect = s.side === 'S' ? [a, -depth, b, 0] : s.side === 'N' ? [a, D, b, D + depth] : s.side === 'W' ? [-depth, a, 0, b] : [W, a, W + depth, b];
@@ -592,9 +604,9 @@ export function applyWallEdits(result, edits, { W, D, circulation, rules, blind 
     r.windows = windowSegments(r, W, D);
     if (r.kind !== 'hol' && r.kind !== 'antre') {
       const segs = sharedSegments(r.pieces, connectors.flatMap((c) => c.pieces)).sort((x, y) => y.len - x.len);
-      r.doors = segs.length ? [placeDoor(segs[0], HAB.has(r.kind) ? 0.9 : 0.8)] : [];
+      r.doors = segs.length ? [placeDoor(segs[0], rules.get('door.room'))] : [];
     }
-    if (r.entrance) { const s = sharedSegments(r.pieces, circulation).sort((x, y) => y.len - x.len)[0]; if (s) r.entrance = placeDoor(s, 1.0, true); }
+    if (r.entrance) { const s = sharedSegments(r.pieces, circulation).sort((x, y) => y.len - x.len)[0]; if (s) r.entrance = placeDoor(s, rules.get('door.unitEntrance'), true); }
     r.checks = checkRoom(r, rules);
     if (HAB.has(r.kind) && !r.windows.length) { r.checks.ok = false; r.checks.issues.push('Doğal ışık/pencere yok.'); }
   }

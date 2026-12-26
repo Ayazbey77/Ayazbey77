@@ -15,17 +15,25 @@ const DOOR = 1.0; // daire giriş kapısı için gereken asgari temas uzunluğu 
 /* ------------------------------------------------------------------ */
 /*  Çekirdek                                                            */
 /* ------------------------------------------------------------------ */
-export function computeCore(rules, { floorHeight, elevator, secondStair = false, protectedHall = false, stacked = false, elevators = 1 }) {
+/** Verilen kat yüksekliği için basamak hesabı (zemin kat ticari olduğunda normal kattan yüksektir) */
+export function stairFor(core, h) {
+  const risers = Math.ceil(h / core.maxRiser - 1e-9), perFlight = Math.ceil(risers / 2);
+  return { risers, perFlight, riserHeight: h / risers };
+}
+
+export function computeCore(rules, { floorHeight, maxHeight = floorHeight, elevator, secondStair = false, protectedHall = false, stacked = false, elevators = 1, installed = elevator }) {
   const opt = (k, d) => { try { return rules.get(k); } catch (e) { return d; } };
   const fw = rules.get('core.stairFlightWidth');
   const well = rules.get('core.stairWell');
   const t = rules.get('core.wallThickness');
   // PAİY m.31: asansörsüz binada rıht ≤ 16 cm (2a+b = 60–64 → basamak 29 cm), asansörlü binada ≤ 18 cm
-  const maxRiser = elevator ? rules.get('core.stairMaxRiser') : opt('core.stairMaxRiserNoElevator', 0.16);
-  const tread = elevator ? rules.get('core.stairTread') : opt('core.stairTreadNoElevator', 0.29);
+  // Yalnızca asansör yeri bırakılan (3 katlı) binada asansör yoktur: rıht yine ≤ 16 cm
+  const maxRiser = installed ? rules.get('core.stairMaxRiser') : opt('core.stairMaxRiserNoElevator', 0.16);
+  const tread = installed ? rules.get('core.stairTread') : opt('core.stairTreadNoElevator', 0.29);
   const risers = Math.ceil(floorHeight / maxRiser - 1e-9);
   const perFlight = Math.ceil(risers / 2);
-  const run = (perFlight - 1) * tread;
+  // Merdiven evi en yüksek kata göre derinleşir; aksi halde yüksek zemin katta merdiven üst kata ulaşmaz
+  const run = (Math.ceil(Math.ceil(Math.max(floorHeight, maxHeight) / maxRiser - 1e-9) / 2) - 1) * tread;
   let hallD = rules.get('core.hallMinWidth');
   if (stacked) hallD = Math.max(hallD, 2 * DOOR + 0.3);
   // Kat sahanlığı kat holüyle ortaktır (hol derinliği ≥ kol genişliği ise çekirdek içinde ayrıca ayrılmaz)
@@ -47,7 +55,7 @@ export function computeCore(rules, { floorHeight, elevator, secondStair = false,
   hallD = R2(hallD);
   return {
     width, depth, hallDepth: hallD, stairW, stairD, elevW, elevD, shaft, shaftInGap, shaftSize: shaftSz, nStairs, elevator, elevators: nEl,
-    risers, perFlight, riserHeight: floorHeight / risers, tread, flightWidth: fw, floorLanding, protectedHall, secondStair,
+    maxRiser, risers, perFlight, riserHeight: floorHeight / risers, tread, flightWidth: fw, floorLanding, protectedHall, secondStair,
   };
 }
 
@@ -88,6 +96,7 @@ const valid = (r) => r[2] - r[0] > 1e-6 && r[3] - r[1] > 1e-6;
 
 // Bitişik nizam: komşuya bitişik yan cepheler (sağır) – planBuilding süresince ayarlanır
 let BLIND = {};
+let OVERHANG = null; // cephe bazında izin verilen açık çıkma derinliği (PAİY m.41)
 function facadeOf(pieces, W, D) {
   let front = 0, rear = 0, left = 0, right = 0;
   for (const r of pieces) {
@@ -172,7 +181,7 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
   if (!slotsets.length) return null;
 
   const perms = uniquePerms(types);
-  const pool = [];
+  const pool = new Map();
   const minUnitW = 4.5; // daha dar daire işlevsel oda bölümlemesine izin vermez
   const cxCandidates = [];
   if (fixed) cxCandidates.push(fixed.cx);
@@ -212,7 +221,7 @@ function layoutCenterColumn(W, D, core, types, rules, fixed) {
           }
           const hall = [n === 1 ? 0 : cx, yh, (n === 1 ? 0 : cx) + cw, yh + hd];
           const cand = buildCandidate({ W, D, core, rules, units, tmap, circulation: [{ kind: 'hall', label: 'Kat holü', rect: hall }], coreOrigin: [hall[0], yc], meta: { strategy: 'center', cx: n === 1 ? 0 : cx, yh } });
-          if (cand) pool.push(cand);
+          if (cand) keep(pool, perm.join() + slots.length + flat.join() + Math.round(cx * 2) + '|' + Math.round(yh * 2), cand);
         }
       }
     }
@@ -241,7 +250,7 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
     const key = f.join(',') + '|' + b.join(',');
     if (!subsets.has(key)) subsets.set(key, { f, b });
   }
-  const pool = [];
+  const pool = new Map();
   const ycCands = [];
   if (fixed) ycCands.push(fixed.yc);
   else for (let yc = minDepth; yc <= D - cwid - cd + 1e-9; yc += 0.1) ycCands.push(R2(yc));
@@ -294,7 +303,7 @@ function layoutCorridor(W, D, core, types, rules, corePos, fixed) {
         if (c0 > 0) units[frontKeys[0]].push([0, yc, c0, y2]);
         if (c1 < W) units[frontKeys[frontKeys.length - 1]].push([c1, yc, W, y2]);
         const cand = buildCandidate({ W, D, core, rules, units, tmap, circulation: [{ kind: 'corridor', label: 'Kat koridoru', rect: corridor }], coreOrigin: [cx, y2], meta: { strategy: corePos === 'center' ? 'corridor-center' : 'corridor-end', cx, yc } });
-        if (cand) pool.push(cand);
+        if (cand) keep(pool, `${f.join()}|${bl.join()}|${br.join()}|${Math.round(yc * 2)}`, cand);
       }
     }
   }
@@ -310,12 +319,16 @@ function arrangeEnds(list, rules) {
   return out;
 }
 
+/** Aynı yarım metrelik konumdaki adaylardan yalnız en yüksek puanlıyı saklar (binlerce aday bellekte birikmez) */
+function keep(pool, key, cand) { const e = pool.get(key); if (!e || cand.score > e.score + 1e-9) pool.set(key, cand); }
+
 /**
  * Kat planı adayları arasından seçim: puanı en yüksek, birbirinden farklı (≈0,5 m) en fazla 14 aday için
  * odalar gerçekten yerleştirilir; odası sığmayan dairesi en az olan, eşitlikte puanı yüksek aday seçilir.
  */
-function pickRoomFeasible(pool, rules) {
-  if (!pool.length) return null;
+function pickRoomFeasible(poolMap, rules) {
+  if (!poolMap.size) return null;
+  const pool = [...poolMap.values()];
   pool.sort((a, b) => b.score - a.score);
   const sig = (c) => c.units.map((u) => u.type + ':' + u.pieces.map((r) => r.map((v) => Math.round(v * 2)).join(',')).join(';')).sort().join('|');
   const seen = new Set(), picks = [];
@@ -537,6 +550,7 @@ function layoutCorridorRot(W, D, core, types, rules, fixed) {
  */
 export function planBuilding(input, rules) {
   BLIND = input.blind || {};
+  OVERHANG = input.overhang || null;
   const { W, D, floors } = input;
   const errors = [], warnings = [];
   const mix = (input.typicalMix || []).filter((t) => rules.unitType(t));
@@ -555,11 +569,13 @@ export function planBuilding(input, rules) {
   const needStack = resMixes.some((m) => m.length >= 3 && m.length <= 4);
   const core = computeCore(rules, {
     floorHeight: zr.typicalHeight || rules.get('floor.typicalHeight'),
+    maxHeight: floors > 1 ? Math.max(zr.typicalHeight || 0, zr.groundHeight || 0) || undefined : undefined,
     elevator: !!zr.elevatorRequired,
     secondStair: !!zr.secondStairRequired,
     protectedHall: !!zr.protectedHallRequired,
     stacked: needStack,
     elevators: zr.elevatorCount || 1,
+    installed: zr.elevatorInstalled !== undefined ? !!zr.elevatorInstalled : !!zr.elevatorRequired,
   });
   // Toplam kat alanı ile daire sayısı uyum ön kontrolü
   const totalTarget = mix.reduce((s, t) => s + rules.unitType(t).targetGross, 0);
@@ -668,6 +684,7 @@ function decorateFloor(p0, f, mix, core, rules) {
   const p = JSON.parse(JSON.stringify({ ...p0, units: p0.units.map((u) => ({ ...u, spec: undefined })) }));
   p.index = f;
   p.blind = { ...BLIND };
+  p.overhang = OVERHANG ? { ...OVERHANG } : null;
   p.name = floorName(f);
   p.commercial = !mix;
   const tExt = rules.get('unit.exteriorWall'), tParty = rules.get('unit.partyWall'), rInt = rules.get('unit.internalWallRatio');

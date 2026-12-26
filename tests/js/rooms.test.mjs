@@ -19,9 +19,12 @@ const SCEN = [
 const rA = (r) => (r[2] - r[0]) * (r[3] - r[1]);
 const ov = (a, b) => Math.min(a[2], b[2]) - Math.max(a[0], b[0]) > 1e-3 && Math.min(a[3], b[3]) - Math.max(a[1], b[1]) > 1e-3;
 
+const PLANS = new Map(); // planlar deterministiktir; bir kez üretilir
 function* allUnits() {
   for (const [W, D, mix] of SCEN) {
-    const plan = planBuilding({ W, D, floors: 2, groundUse: 'konut', typicalMix: mix, zoning: Z }, R);
+    const key = `${W}x${D}:${mix}`;
+    if (!PLANS.has(key)) PLANS.set(key, planBuilding({ W, D, floors: 2, groundUse: 'konut', typicalMix: mix, zoning: Z }, R));
+    const plan = PLANS.get(key);
     for (const a of plan.alternatives) {
       const f = a.floors[1];
       for (const u of f.units) yield { W, D, a, f, u, res: layoutRooms(u, { W, D, circulation: f.circulation.map((c) => c.rect), rules: R }) };

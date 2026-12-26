@@ -1,7 +1,10 @@
 import { buildLedger } from '../core/ledger.js';
 import { esc, fmt, toast, modal, download, slug } from '../ui/dom.js';
-import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey } from '../engine.js';
+import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey, technicalModel } from '../engine.js';
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
+import { sunState } from './gunes.js';
+import { sunPosition, sunVector, dayLabel, hhmm } from '../core/sun.js';
+import { drawElevation, SIDE_LABEL } from '../ui/technical.js';
 import { PRESETS, CLADDING, RAILING, ROOF, resolveFacade, facadeOpenings } from '../core/facade.js';
 import { View3D } from '../ui/view3d.js';
 import { movableWalls, wallForArea } from '../core/rooms.js';
@@ -445,7 +448,6 @@ function ledgerPanel(p, r, alt) {
 
 export function draw(ctx, v) {
   const p = ctx.p;
-  ctxP = p;
   if (p.buildingType === 'villa') {
     const tab = ctx.route.params.tab || 'kat';
     const V = computeVillas(p);
@@ -454,7 +456,7 @@ export function draw(ctx, v) {
       const F = resolveFacade({ roof: 'hip', ...(p.design.facade || {}) });
       const cv = ctx.route.params.cv || 'S';
       if (cv === '3d') return show3D(ctx, v, alt, r, V.rooms, F, V);
-      return drawElevation(v, alt, r, cv, V.rooms, F);
+      return drawElevation(v, alt, r, cv, V.rooms, F, { slope: rulesFor(p).get('qty.roofSlope') });
     }
     return Villa.drawResults(ctx, v);
   }
@@ -474,7 +476,7 @@ export function draw(ctx, v) {
     const roomsAll = alt.floors.map((f, i) => (f.commercial ? {} : floorRooms(p, alt, i)));
     const F = resolveFacade(p.design.facade);
     if (cv === '3d') return show3D(ctx, v, alt, r, roomsAll, F);
-    return drawElevation(v, alt, r, cv, roomsAll, F);
+    return drawElevation(v, alt, r, cv, roomsAll, F, { slope: rulesFor(p).get('qty.roofSlope'), levels: (technicalModel(p) || {}).levels });
   }
   const rooms = floorRooms(p, alt, kat);
   if (tab === 'daire' || tab === 'oda') {
@@ -506,7 +508,6 @@ export function draw(ctx, v) {
   return { bounds: res.bounds, title: `${floor.name} – ${STRATEGY_LABEL[alt.id]} (duvar tutamaçlarını sürükleyerek düzenleyebilirsiniz)`, fitKey: `floor:${floor.W}x${floor.D}` };
 }
 
-const SIDE_LABEL = { S: 'Ön cephe', N: 'Arka cephe', W: 'Sol yan cephe', E: 'Sağ yan cephe' };
 
 function facadePanel(ctx, alt, r) {
   if (!alt) return noPlan();
@@ -541,62 +542,6 @@ function facadePanel(ctx, alt, r) {
   <p class="hint">Cephe ve 3D görünüm, kat planındaki gerçek pencere, balkon ve giriş konumlarından üretilir; stil seçimi yalnızca malzeme ve detayı değiştirir. Çatı ve balkon seçimi metraja yansır. Görsel fotogerçekçi değildir.</p>`;
 }
 
-/** Cephe görünüşü: kat yükseklikleri ve plandaki açıklıklardan türetilir */
-function drawElevation(v, alt, r, side, roomsAll, F) {
-  v.clear();
-  const W = r.footprint.width, D = r.footprint.depth;
-  const { len, openings } = facadeOpenings(alt.floors, roomsAll, side, W, D);
-  const L = v.layer('cephe', 'Cephe');
-  const LO = v.layer('acik', 'Açıklıklar');
-  const LD = v.layer('olcu', 'Ölçüler');
-  const heights = alt.floors.map((f, i) => (i === 0 ? r.groundHeight : r.typicalHeight));
-  const H = heights.reduce((s, h) => s + h, 0);
-  const fs = Math.max(0.35, Math.max(len, H) / 45);
-  v.rect(L, [-4, -0.6, len + 4, 0], { fill: '#d9d4c7', stroke: 'none' });
-  let y = 0;
-  alt.floors.forEach((f, i) => {
-    const h = heights[i];
-    const base = i === 0 && F.base;
-    v.rect(L, [0, y, len, y + h], { fill: base ? F.accent : F.wall, stroke: '#13233f', 'stroke-width': 1.2 });
-    if (F.bands) v.rect(L, [0, y + h - 0.3, len, y + h], { fill: F.accent, stroke: 'none' });
-    if (F.cornice) v.rect(L, [-0.2, y + h - 0.12, len + 0.2, y + h + 0.08], { fill: F.accent, stroke: '#13233f', 'stroke-width': 0.6 });
-    const ops = openings.filter((o) => o.floor === i).sort((a, b) => a.a - b.a);
-    // kaplamalı ayaklar (açıklıklar arası)
-    if (F.cladding !== 'siva' && !base) { let cur = 0; for (const o of ops.filter((x) => x.kind !== 'balcony')) { if (o.a - cur > 0.3) v.rect(L, [cur + 0.05, y + 0.3, o.a - 0.05, y + h - 0.3], { fill: F.accent, stroke: 'none', opacity: 0.85 }); cur = Math.max(cur, o.b); } if (len - cur > 0.3) v.rect(L, [cur + 0.05, y + 0.3, len - 0.05, y + h - 0.3], { fill: F.accent, stroke: 'none', opacity: 0.85 }); }
-    for (const o of ops) {
-      if (o.kind === 'balcony') {
-        v.rect(LO, [o.a, y - 0.1, o.b, y + 0.12], { fill: '#bfbab0', stroke: '#13233f', 'stroke-width': 0.8 });
-        if (F.railing === 'cam') v.rect(LO, [o.a, y + 0.12, o.b, y + 1.12], { fill: 'rgba(143,181,211,.45)', stroke: F.frame, 'stroke-width': 0.8 });
-        else if (F.railing === 'beton') v.rect(LO, [o.a, y + 0.12, o.b, y + 1.12], { fill: F.wall, stroke: '#13233f', 'stroke-width': 0.8 });
-        else { v.line(LO, [o.a, y + 1.1], [o.b, y + 1.1], { stroke: F.frame, 'stroke-width': 2 }); for (let x = o.a; x <= o.b + 1e-6; x += 0.12) v.line(LO, [x, y + 0.12], [x, y + 1.1], { stroke: F.frame, 'stroke-width': 0.5 }); }
-        continue;
-      }
-      const [v0, v1] = o.kind === 'shop' ? [0.1, h - 0.9] : o.kind === 'wet' ? [1.6, 2.2] : o.kind === 'door' ? [0, 2.2] : o.kind === 'entrance' ? [0, 2.4] : [0.9, 2.4];
-      v.rect(LO, [o.a, y + v0, o.b, y + v1], { fill: o.kind === 'entrance' ? '#6b4f2a' : '#9fb8d3', stroke: F.frame, 'stroke-width': 1.6 });
-      if (o.kind === 'window' && o.b - o.a > 1.2) v.line(LO, [(o.a + o.b) / 2, y + v0], [(o.a + o.b) / 2, y + v1], { stroke: F.frame, 'stroke-width': 1 });
-    }
-    v.text(LD, [-fs * 3.2, y + h / 2], f.name, { 'font-size': fs * 0.55, fill: '#5b6b85', 'text-anchor': 'end' });
-    v.dim(LD, [len, y], [len, y + h], -fs * 2, fmt(h), fs * 0.55);
-    y += h;
-  });
-  // çatı
-  const roofC = F.style === 'akdeniz' || F.style === 'klasik' ? '#b4583a' : '#4a4f57';
-  if (F.roof === 'flat') v.rect(L, [0, y, len, y + 1.0], { fill: F.wall, stroke: '#13233f', 'stroke-width': 1 });
-  else {
-    const slope = rulesFor(ctxP).get('qty.roofSlope');
-    const other = side === 'S' || side === 'N' ? D : W;
-    const ridgeAlongView = (W >= D) === (side === 'S' || side === 'N');
-    const rise = (Math.min(W, D) / 2 + 0.5) * slope;
-    if (F.roof === 'gable' && !ridgeAlongView) v.poly(L, [[-0.5, y], [len + 0.5, y], [len / 2, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 });
-    else if (F.roof === 'gable') v.poly(L, [[-0.5, y], [len + 0.5, y], [len + 0.5, y + rise], [-0.5, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 });
-    else { const inset = ridgeAlongView ? Math.min(len / 2, other / 2 + 0.5) : len / 2; v.poly(L, [[-0.5, y], [len + 0.5, y], [len + 0.5 - inset, y + rise], [-0.5 + inset, y + rise]], { fill: roofC, stroke: '#13233f', 'stroke-width': 1 }); }
-  }
-  v.dim(LD, [0, 0], [len, 0], -fs * 2.5, fmt(len) + ' m', fs * 0.7);
-  v.dim(LD, [len, 0], [len, H], -fs * 5.2, fmt(H) + ' m', fs * 0.7);
-  v.text(LD, [len / 2, -fs * 4.6], `${SIDE_LABEL[side].toLocaleUpperCase('tr-TR')} – ${PRESETS[F.style].label}`, { 'font-size': fs * 0.65, fill: '#8a6a2a', 'font-weight': 700 });
-  return { bounds: { minX: -fs * 7, minY: -fs * 5.8, maxX: len + fs * 7, maxY: H + Math.max(W, D) * 0.25 + fs }, title: `${SIDE_LABEL[side]} görünüşü`, fitKey: 'elev' + side };
-}
-let ctxP = null;
 
 let v3 = null;
 let lastFacade = null, lastStats = null;
@@ -642,6 +587,8 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   v.svg.style.display = 'none';
   if (!v3) v3 = new View3D(h3);
   ctx.v3 = v3; // tanılama/test erişimi
+  const ss = ctx.p.design.sun ? sunState(ctx.p) : null;
+  if (ss) { const q = sunPosition(ss.lat, ss.lon, ss.day, ss.hour), h = sunVector(q.az, ss.north), c = Math.cos((q.alt * Math.PI) / 180); v3.setSun([h[0] * c, h[1] * c, Math.sin((q.alt * Math.PI) / 180)]); } else v3.setSun(null);
   const cut = ctx.route.params.cut;
   const model = {
     parcel: ctx.p.parcel.points, buildable: r.buildablePolygons, origin: r.footprint.world[0], angle: r.footprint.frameAngle,
@@ -668,7 +615,7 @@ function show3D(ctx, v, alt, r, roomsAll, F, V = null) {
   ctx.stagePng = () => v3.snapshot();
   v3.onWallLive = (h, pos) => { const st = document.getElementById('stageTitle'); if (st) st.textContent = `Duvar: ${fmt(pos)} m (bırakınca uygulanır)`; };
   v3.onWallCommit = (h, pos) => upsertWall(ctx, h.key, h.wall, pos, true);
-  return { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, title: `3D görünüm – ${PRESETS[F.style].label}${model.cut !== null ? ' – kesit: ' + alt.floors[model.cut].name : ''}`, fitKey: 'v3d' };
+  return { bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 }, title: `3D görünüm – ${PRESETS[F.style].label}${ss ? ` – güneş: ${dayLabel(ss.day)} ${hhmm(ss.hour)}` : ''}${model.cut !== null ? ' – kesit: ' + alt.floors[model.cut].name : ''}`, fitKey: 'v3d' };
 }
 
 /** Paylaş: proje dosyası ve metin özeti */

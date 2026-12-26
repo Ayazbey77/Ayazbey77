@@ -554,8 +554,18 @@ export class View3D {
     this.camera.position.set(target.x + (wx / len) * R, target.y + (d[2] / len) * R, target.z - (wy / len) * R);
     this.controls.target.copy(target);
     this.controls.update();
-    this.sun.position.set(target.x - 60, 90, target.z + 50);
-    this.sun.target.position.copy(target);
+    this.sunTarget = target;
+    this.applySun();
+  }
+
+  /** Gerçek güneş yönü: d = [doğu(x), kuzey(y), yukarı] çizim koordinatında; null → stüdyo ışığı */
+  setSun(d) { this.sunDir = d; if (this.sun) this.applySun(); }
+  applySun() {
+    const t = this.sunTarget; if (!t) return;
+    const d = this.sunDir;
+    if (d) { this.sun.position.set(t.x + d[0] * 130, Math.max(2, t.y + d[2] * 130), t.z - d[1] * 130); this.sun.intensity = d[2] > 0.02 ? 1.8 : 0; }
+    else { this.sun.position.set(t.x - 60, 90, t.z + 50); this.sun.intensity = 1.6; }
+    this.sun.target.position.copy(t);
     this.sun.target.updateMatrixWorld();
   }
 }

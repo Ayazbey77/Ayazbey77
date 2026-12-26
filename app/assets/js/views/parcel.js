@@ -107,9 +107,10 @@ export function render(ctx) {
 
   <h3 class="h3">Kenarlar ve cephe yönü</h3>
   <p class="hint">Yola bakan kenar(lar)ı <b>“Ön”</b> olarak işaretleyin; köşe parsellerde birden fazla ön kenar seçilebilir. Diğer kenarların yan/arka rolü otomatik belirlenir. Çizimde bir kenara tıklayarak da seçebilirsiniz.</p>
-  <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Kenar</th><th>Uzunluk</th><th>Ön (yol)</th><th>Rol</th></tr></thead><tbody>
-  ${E.map((e, k) => `<tr class="${roles[k] === 'front' ? 'hl' : ''}"><td>${k + 1}: K${k + 1}–K${((k + 1) % pts.length) + 1}</td><td>${fmt(e.length)} m</td><td><input type="checkbox" data-front="${k}" ${p.parcel.frontEdges.includes(k) ? 'checked' : ''} aria-label="Kenar ${k + 1} ön cephe"></td><td>${ROLE_LABEL[roles[k]]}</td></tr>`).join('')}
+  <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Kenar</th><th>Uzunluk</th><th>Ön (yol)</th><th>Rol</th><th>Komşuluk</th></tr></thead><tbody>
+  ${E.map((e, k) => `<tr class="${roles[k] === 'front' ? 'hl' : ''}"><td>${k + 1}: K${k + 1}–K${((k + 1) % pts.length) + 1}</td><td>${fmt(e.length)} m</td><td><input type="checkbox" data-front="${k}" ${p.parcel.frontEdges.includes(k) ? 'checked' : ''} aria-label="Kenar ${k + 1} ön cephe"></td><td>${ROLE_LABEL[roles[k]]}</td><td>${roles[k] === 'front' ? 'Yol' : `<select data-etype="${k}" aria-label="Kenar ${k + 1} komşuluk türü"><option value="">Komşu parsel</option><option value="kamusal" ${(p.parcel.edgeTypes || {})[k] === 'kamusal' ? 'selected' : ''}>Kamusal alan (park, yeşil)</option></select>`}</td></tr>`).join('')}
   </tbody></table></div>
+  <p class="hint">Kamusal alana komşu kenarda ön bahçe mesafesi uygulanır (PAİY m.23/1-a).</p>
   <details class="box"><summary>Köşe koordinatları ve iç açılar</summary>
     <div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Köşe</th><th>x (m)</th><th>y (m)</th><th>İç açı</th></tr></thead><tbody>
     ${pts.map((q, k) => `<tr><td>K${k + 1}</td><td>${fmt(q[0], 3)}</td><td>${fmt(q[1], 3)}</td><td>${fmt(angs[k], 2)}°</td></tr>`).join('')}</tbody></table></div>
@@ -123,7 +124,7 @@ function applyBuilt(ctx) {
     if (r.points && r.points.length >= 3) {
       const changedCount = d.parcel.points.length !== r.points.length;
       d.parcel.points = r.points.map((q) => [Math.round(q[0] * 1e4) / 1e4, Math.round(q[1] * 1e4) / 1e4]);
-      if (changedCount) { d.parcel.frontEdges = [0]; d.parcel.edgeOverrides = {}; }
+      if (changedCount) { d.parcel.frontEdges = [0]; d.parcel.edgeOverrides = {}; d.parcel.edgeTypes = {}; }
       if (d.parcel.method !== 'coords') d.parcel.source = 'Elle girilen ölçüler';
       else if (!d.parcel.source) d.parcel.source = 'Koordinat listesi (elle)';
     } else if (d.parcel.method !== 'draw') {
@@ -163,6 +164,7 @@ export function mount(ctx, el) {
       applyBuilt(ctx);
     }
     if (t.dataset.front !== undefined) toggleFront(ctx, +t.dataset.front, t.checked);
+    if (t.dataset.etype !== undefined) ctx.store.update((d) => { const m = { ...(d.parcel.edgeTypes || {}) }; if (t.value === 'kamusal') m[t.dataset.etype] = 'kamusal'; else delete m[t.dataset.etype]; d.parcel.edgeTypes = m; }, { label: 'komşuluk' });
     if (t.id === 'snapChk') snap = t.checked;
   });
 }
@@ -182,7 +184,7 @@ function closeDraft(ctx) {
   if (!v.valid) { toast(v.issues[0], 'error'); return; }
   const pts = draft.map((q) => [q[0], q[1]]);
   draft = [];
-  ctx.store.update((d) => { d.parcel.points = pts; d.parcel.method = 'draw'; d.parcel.source = 'Çizim ekranında işaretlendi'; d.parcel.frontEdges = [0]; d.parcel.edgeOverrides = {}; }, { label: 'çizim' });
+  ctx.store.update((d) => { d.parcel.points = pts; d.parcel.method = 'draw'; d.parcel.source = 'Çizim ekranında işaretlendi'; d.parcel.frontEdges = [0]; d.parcel.edgeOverrides = {}; d.parcel.edgeTypes = {}; }, { label: 'çizim' });
 }
 
 export function draw(ctx, v) {

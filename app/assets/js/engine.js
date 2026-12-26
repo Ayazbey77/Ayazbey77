@@ -31,7 +31,7 @@ export function zoningInput(p) {
   return {
     points: p.parcel.points,
     frontEdges: p.parcel.frontEdges,
-    edgeOverrides: p.parcel.edgeOverrides,
+    edgeOverrides: p.parcel.edgeOverrides, edgeTypes: p.parcel.edgeTypes || {},
     docArea: num(p.parcel.docArea),
     taks: num(z.taks), kaks: num(z.kaks), maxFloors: num(z.maxFloors), hmax: num(z.hmax),
     nizam: val(z.nizam), setbacks: { front: num(z.front), side: num(z.side), rear: num(z.rear) },
@@ -86,14 +86,22 @@ export function computePlan(p) {
     groundUse: p.design.groundUse, shopCount: p.design.shopCount,
     typicalMix: p.design.typicalMix, groundMix: p.design.groundMix, floorMixes: p.design.floorMixes || null,
     blind: partySides(p),
-    penthouse: penthouseInput(p, r),
-    zoning: { elevatorRequired: r.elevatorRequired || r.elevatorReserve, elevatorCount: r.elevatorCount, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
+    penthouse: penthouseInput(p, r), overhang: r.overhang || null,
+    zoning: { elevatorRequired: r.elevatorRequired || r.elevatorReserve, elevatorInstalled: r.elevatorRequired, elevatorCount: r.elevatorCount, protectedHallRequired: r.protectedHallRequired, secondStairRequired: r.secondStairRequired, typicalHeight: r.typicalHeight, groundHeight: r.groundHeight },
   };
   const key = JSON.stringify([inp, p.ruleOverrides, p.design.unitTargets || null]);
   if (cache.pKey !== key) {
     const rules = rulesFor(p);
-    const plan = planBuilding(inp, rules);
+    let plan = planBuilding(inp, rules);
     if (plan.ok && furnitureCatalog) rankWithRooms(plan, rules);
+    // PAİY m.34/4: zemin kat üzerinde 20'den fazla konut varsa en az 2 asansör – çekirdek buna göre yeniden kurulur
+    if (plan.ok && inp.zoning.elevatorRequired && (inp.zoning.elevatorCount || 1) < 2) {
+      const above = plan.alternatives[0].floors.slice(1).reduce((a, f) => a + f.units.filter((u) => !u.commercial).length, 0);
+      if (above > rules.get('core.elevatorDoubleUnits')) {
+        const p2 = planBuilding({ ...inp, zoning: { ...inp.zoning, elevatorCount: 2 } }, rules);
+        if (p2.ok) { if (furnitureCatalog) rankWithRooms(p2, rules); p2.warnings.push(`Zemin kat üzerinde ${above} konut var (> ${rules.get('core.elevatorDoubleUnits')}): çekirdek 2 asansörlü kuruldu (PAİY m.34/4).`); plan = p2; }
+      }
+    }
     cache.plan = plan; cache.pKey = key; cache.rooms = new Map();
   }
   return cache.plan;
@@ -145,7 +153,7 @@ function rankWithRooms(plan, rules) {
 export function unitRooms(u, floor, rules, floorIndex, overrides = null, variants = null, opts = {}) {
   const res0 = layoutRooms(u, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules, blind: floor.blind });
   if (opts.walls && opts.walls.length) applyWallEdits(res0, opts.walls, { W: floor.W, D: floor.D, circulation: floor.circulation.map((c) => c.rect), rules, blind: floor.blind });
-  const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex, blind: floor.blind });
+  const res = opts.balcony === false ? res0 : addBalcony(res0, { W: floor.W, D: floor.D, rules, floorIndex, blind: floor.blind, overhang: floor.overhang });
   let placed = 0, missing = 0;
   if (res.ok && furnitureCatalog) {
     let diningInKitchen = false;
@@ -289,4 +297,55 @@ function villaQuantities(p) {
   q.totals = { floorArea: q.totals.floorArea * n, concrete: q.totals.concrete * n, rebar: q.totals.rebar * n };
   q.assumptions.unshift(`Metraj tek villa için hesaplanıp ${n} villa ile çarpılmıştır; peyzaj, site içi yol ve altyapı dahil değildir.`);
   return q;
+}
+
+/* ---------------- Teknik model: denetim, kesit, pafta ---------------- */
+import { runCompliance } from './core/compliance.js';
+import { buildLedger } from './core/ledger.js';
+import { resolveFacade } from './core/facade.js';
+import { levels, roomSchedule, openingSchedule, computeAxes } from './core/schedule.js';
+import { buildSection, defaultCuts } from './core/section.js';
+
+export function projectRoof(p) { return resolveFacade(p.design.facade || {}).roof; }
+
+const ccache = { key: null, val: null };
+/** Projenin denetim satırları (model değişmedikçe önbellekten) */
+export function compliance(p) {
+  const z = computeZoning(p), rules = rulesFor(p);
+  const villa = p.buildingType === 'villa';
+  const alt = z.ok && !villa ? selectedAlternative(p) : null;
+  const key = JSON.stringify([cache.zKey, cache.pKey, p.design, p.zoning.nizam, pendingVerifications(p).length]);
+  if (ccache.key === key) return ccache.val;
+  const rooms = (i) => floorRooms(p, alt, i);
+  const items = runCompliance({
+    zoningInput: zoningInput(p), z, alt, rooms, rules, nizam: val(p.zoning.nizam) || 'ayrik', subasman: p.design.subasman || 0,
+    roof: projectRoof(p), pending: pendingVerifications(p).length, party: partySides(p), ledger: alt ? buildLedger(z.results, alt, rules, rooms) : null,
+  }).filter((x) => !(villa && x.id === 'plan'));
+  if (villa) items.push({ id: 'villa', group: 'Daireler', level: 'bilgi', title: 'Villa planları', detail: 'Villa iç planı ve merdiveni bu sürümde madde madde denetlenmez; parsel ve kütle satırları geçerlidir.', ref: '—' });
+  ccache.key = key; ccache.val = items;
+  return items;
+}
+
+/** Kesit, görünüş, pafta ve IFC'nin ortak kaynağı */
+export function technicalModel(p) {
+  const z = computeZoning(p);
+  if (!z.ok || p.buildingType === 'villa') return null;
+  const alt = selectedAlternative(p);
+  if (!alt) return null;
+  const r = z.results, rules = rulesFor(p);
+  const roof = { type: projectRoof(p), slope: rules.get('qty.roofSlope') };
+  const W = r.footprint.width, D = r.footprint.depth;
+  const lv = levels({ floors: alt.floors, groundHeight: r.groundHeight, typicalHeight: r.typicalHeight, subasman: p.design.subasman || 0, basements: r.basementCount || 0, basementHeight: rules.get('qty.basementHeight'), raft: rules.get('qty.raftThickness'), roof: roof.type, parapet: rules.get('roof.parapet'), ridge: (Math.min(W, D) / 2) * roof.slope });
+  const roomsOf = (i) => (alt.floors[i].commercial ? {} : floorRooms(p, alt, i));
+  const typ = alt.floors[Math.min(1, alt.floors.length - 1)];
+  const cuts = defaultCuts(typ, alt.core), sec = p.design.section || {};
+  const len = (c) => (c.axis === 'y' ? W : D);
+  if (Number.isFinite(sec.a)) cuts.a = { ...cuts.a, pos: sec.a * len(cuts.a), moved: true };
+  if (Number.isFinite(sec.b)) cuts.b = { ...cuts.b, pos: sec.b * len(cuts.b), moved: true };
+  const base = { floors: alt.floors, core: alt.core, roomsOf, levels: lv, rules, roof, W, D };
+  return {
+    ...base, alt, r, cuts, axes: computeAxes(typ, rules.get('qty.columnSpan')),
+    section: (k) => buildSection({ ...base, ...cuts[k] }),
+    rooms: () => roomSchedule(alt.floors, roomsOf), openings: () => openingSchedule(alt.floors, roomsOf, rules, r.groundHeight),
+  };
 }

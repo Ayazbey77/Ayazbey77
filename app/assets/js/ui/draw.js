@@ -21,12 +21,13 @@ function grid(v, b, step) {
   for (let y = y0; y <= y1; y += step) v.line(L, [x0, y], [x1, y], { stroke: '#e3e8f0', 'stroke-width': y % (step * 5) === 0 ? 0.9 : 0.5 });
 }
 
-function northArrow(v, b) {
+function northArrow(v, b, northDeg = 0) {
   const L = v.layer('kuzey', 'Kuzey oku');
   const s = Math.max(1.5, Math.max(b.maxX - b.minX, b.maxY - b.minY) * 0.05);
   const c = [b.maxX + s * 1.6, b.maxY - s];
-  v.poly(L, [[c[0], c[1] + s], [c[0] + s * 0.4, c[1] - s * 0.6], [c[0], c[1] - s * 0.3], [c[0] - s * 0.4, c[1] - s * 0.6]], { fill: NAVY, stroke: 'none' });
-  v.text(L, [c[0], c[1] + s * 1.45], 'K', { 'font-size': s * 0.6, fill: NAVY, 'font-weight': 700 });
+  const an = (-northDeg * Math.PI) / 180, R = (x, y) => [c[0] + x * Math.cos(an) - y * Math.sin(an), c[1] + x * Math.sin(an) + y * Math.cos(an)];
+  v.poly(L, [R(0, s), R(s * 0.4, -s * 0.6), R(0, -s * 0.3), R(-s * 0.4, -s * 0.6)], { fill: NAVY, stroke: 'none' });
+  v.text(L, R(0, s * 1.45), 'K', { 'font-size': s * 0.6, fill: NAVY, 'font-weight': 700 });
 }
 
 /**
@@ -113,7 +114,7 @@ export function drawSite(v, o) {
     const a2 = ang > 90 || ang < -90 ? ang + 180 : ang;
     v.text(LE, G.add(pos, G.mul(e.dir, -Math.min(e.length * 0.3, fs * 4))), `${i + 1} · ${ROLE_LABEL[o.roles[i]] || ''}`, { 'font-size': fs * 0.7, fill: o.roles[i] === 'front' ? '#8a6a2a' : '#5b6b85', rotate: a2, 'font-weight': 600 });
   });
-  northArrow(v, b);
+  northArrow(v, b, o.north || 0);
   const pad = fs * 4;
   return { minX: b.minX - pad, minY: b.minY - pad, maxX: b.maxX + pad * 1.8, maxY: b.maxY + pad };
 }
@@ -314,7 +315,7 @@ export function drawFloor(v, floor, core, o = {}) {
   for (const u of floor.units) for (const r of u.pieces) if (Math.abs(r[1]) < 1e-6) { frontBreaks.add(+r[0].toFixed(3)); frontBreaks.add(+r[2].toFixed(3)); }
   for (const c of floor.circulation) if (Math.abs(c.rect[1]) < 1e-6) { frontBreaks.add(+c.rect[0].toFixed(3)); frontBreaks.add(+c.rect[2].toFixed(3)); }
   const xs = [...frontBreaks].sort((a, b) => a - b);
-  for (let i = 0; i + 1 < xs.length; i++) if (xs[i + 1] - xs[i] > 0.3) v.dim(LD, [xs[i], 0], [xs[i + 1], 0], -fs * 2, fmt(xs[i + 1] - xs[i]), fs * 0.62);
+  for (let i = 0; i + 1 < xs.length; i++) if (xs[i + 1] - xs[i] > 0.3) v.dim(LD, [xs[i], 0], [xs[i + 1], 0], -Math.max(fs * 2, 1.75), fmt(xs[i + 1] - xs[i]), fs * 0.62);
   const sideBreaks = new Set([0, D]);
   for (const u of floor.units) for (const r of u.pieces) if (Math.abs(r[0]) < 1e-6) { sideBreaks.add(+r[1].toFixed(3)); sideBreaks.add(+r[3].toFixed(3)); }
   const ys = [...sideBreaks].sort((a, b) => a - b);
@@ -369,7 +370,7 @@ export function drawRooms(v, unitRooms, o = {}) {
       const big = r.pieces.slice().sort((a, b) => (b[2] - b[0]) * (b[3] - b[1]) - (a[2] - a[0]) * (a[3] - a[1]))[0];
       const c = [(big[0] + big[2]) / 2, (big[1] + big[3]) / 2];
       const small = Math.min(big[2] - big[0], big[3] - big[1]);
-      const f = Math.min(fs, small / 4.2);
+      const f = Math.min(fs, small / 4.2, (big[2] - big[0]) / (r.label.length * 0.62));
       if (r.kind === 'hol' && small < 1.5) continue;
       v.text(LT, [c[0], c[1] + f * 0.55], r.label, { 'font-size': f, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.35, 'pointer-events': 'none' });
       v.text(LT, [c[0], c[1] - f * 0.75], `${fmt(r.net, 1)} m²`, { 'font-size': f * 0.95, fill: r.checks && !r.checks.ok ? '#c0392b' : '#13233f', 'font-weight': 700, 'paint-order': 'stroke', stroke: 'rgba(255,255,255,.85)', 'stroke-width': f * 0.3, 'pointer-events': 'none' });

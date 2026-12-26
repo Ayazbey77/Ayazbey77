@@ -2,8 +2,9 @@
  * AYAZ STUDIO – uygulama kabuğu, yönlendirme ve ekranlar arası ortak olaylar.
  */
 import { Store, newProject, listLocal, loadLocal } from './state/store.js';
-import { loadRules, computeZoning, computePlan, pendingVerifications } from './engine.js';
+import { loadRules, computeZoning, computePlan, pendingVerifications, compliance } from './engine.js';
 import { SvgView } from './ui/svgview.js';
+import { countLevels } from './core/compliance.js';
 import { $, $$, on, esc, toast, download, slug } from './ui/dom.js';
 import { userEdit, confirm as confirmField } from './core/fields.js';
 import { getPath, setPath } from './views/common.js';
@@ -20,15 +21,23 @@ import * as Rules from './views/rules.js';
 import * as Account from './views/account.js';
 import * as Report from './views/report.js';
 import * as Cost from './views/cost.js';
+import * as Denetim from './views/denetim.js';
+import * as Kesit from './views/kesit.js';
+import * as Pafta from './views/pafta.js';
+import * as Gunes from './views/gunes.js';
 
-const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report, metraj: Cost };
+const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report, metraj: Cost, denetim: Denetim, kesit: Kesit, pafta: Pafta, gunes: Gunes };
 const STEPS = [
   { id: 'belge', n: 1, label: 'Belge aktarımı', sub: 'İmar durumu, çap, koordinat' },
   { id: 'parsel', n: 2, label: 'Parsel geometrisi', sub: 'Köşeler, kenarlar, ön cephe' },
   { id: 'imar', n: 3, label: 'İmar hesabı', sub: 'TAKS, KAKS, çekmeler' },
   { id: 'kurgu', n: 4, label: 'Yapı kurgusu', sub: 'Kat ve daire dağılımı' },
   { id: 'sonuc', n: 5, label: 'Sonuç', sub: 'Planlar, özet, çıktı' },
-  { id: 'metraj', n: 6, label: 'Metraj ve maliyet', sub: 'Miktarlar, maliyet, yatırım' },
+  { id: 'denetim', n: 6, label: 'Denetim', sub: 'Yönetmelik maddeleriyle' },
+  { id: 'kesit', n: 7, label: 'Kesit ve görünüş', sub: 'Kotlar, akslar, çatı' },
+  { id: 'gunes', n: 8, label: 'Güneş ve gölge', sub: 'Cephe güneşlenmesi' },
+  { id: 'pafta', n: 9, label: 'Pafta seti', sub: 'PDF, DXF, IFC, Excel' },
+  { id: 'metraj', n: 10, label: 'Metraj ve maliyet', sub: 'Miktarlar, maliyet, yatırım' },
 ];
 
 export const store = new Store();
@@ -68,8 +77,16 @@ function stepStatus(id) {
   const z = p.parcel.points.length >= 3 ? computeZoning(p) : null;
   if (id === 'imar') return !z ? 'todo' : z.ok ? (z.notes.some((n) => n.level === 'warn') ? 'warn' : 'done') : 'error';
   if (id === 'kurgu') { if (!z || !z.ok) return 'todo'; const pl = computePlan(p); return pl.ok ? (pl.warnings.length ? 'warn' : 'done') : 'error'; }
-  if (id === 'sonuc' || id === 'metraj') return z && z.ok ? 'ready' : 'todo';
+  if (id === 'denetim') { if (p.parcel.points.length < 3) return 'todo'; const c = countLevels(compliance(p)); return c.ihlal ? 'error' : c.eksik || c.uyari ? 'warn' : 'done'; }
+  if (['sonuc', 'metraj', 'kesit', 'gunes', 'pafta'].includes(id)) return z && z.ok ? 'ready' : 'todo';
   return 'todo';
+}
+
+/** Menüde canlı denetim özeti */
+function denSub() {
+  if (store.project.parcel.points.length < 3) return 'Yönetmelik maddeleriyle';
+  const c = countLevels(compliance(store.project));
+  return c.ihlal || c.eksik || c.uyari ? [c.ihlal && `${c.ihlal} ihlal`, c.eksik && `${c.eksik} eksik`, c.uyari && `${c.uyari} uyarı`].filter(Boolean).join(', ') : 'İhlal yok';
 }
 
 function renderNav() {
@@ -80,7 +97,7 @@ function renderNav() {
     <a href="#/projeler" class="nav-item ${cur === 'projeler' ? 'active' : ''}"><span class="nav-ic">▦</span><span class="nav-txt"><b>Projeler</b><small>Kayıtlı çalışmalar</small></span></a>
     <div class="nav-sep">Ön etüt akışı</div>
     ${STEPS.map((s) => `<a href="${hasP ? '#/' + s.id : '#/projeler'}" class="nav-item step ${cur === s.id ? 'active' : ''} ${hasP ? '' : 'disabled'}" data-status="${hasP ? stepStatus(s.id) : 'todo'}">
-      <span class="nav-n">${s.n}</span><span class="nav-txt"><b>${s.label}</b><small>${s.sub}</small></span></a>`).join('')}
+      <span class="nav-n">${s.n}</span><span class="nav-txt"><b>${s.label}</b><small>${s.id === 'denetim' && hasP ? denSub() : s.sub}</small></span></a>`).join('')}
     <div class="nav-sep">Ayarlar</div>
     <a href="${hasP ? '#/mevzuat' : '#/projeler'}" class="nav-item ${cur === 'mevzuat' ? 'active' : ''} ${hasP ? '' : 'disabled'}"><span class="nav-ic">§</span><span class="nav-txt"><b>Mevzuat parametreleri</b><small>Kural seti ve proje ayarları</small></span></a>
     <a href="#/hesap" class="nav-item ${cur === 'hesap' ? 'active' : ''}"><span class="nav-ic">◉</span><span class="nav-txt"><b>${ctx.user ? esc(ctx.user.name || ctx.user.email) : 'Hesap'}</b><small>${ctx.user ? 'Oturum açık' : ctx.server.available ? 'Giriş / kayıt' : 'Yerel mod'}</small></span></a>`;
@@ -214,8 +231,8 @@ function bindGlobal() {
   $('#shareFirm').addEventListener('change', (e) => { store.update((d) => { d.shareWithFirm = e.target.checked; }, { label: 'paylaşım' }); saveToServer(); });
   $('#exportDxf').addEventListener('click', async () => {
     if (!ctx.view || ctx.stagePng) { toast('DXF yalnızca 2D çizimler için alınabilir.', 'warn'); return; }
-    const { svgToDxf } = await import('./ui/dxf.js');
-    download(`${slug(store.project.name)}-${ctx.route.view}.dxf`, svgToDxf(ctx.view.svg), 'application/dxf');
+    const [{ svgToDxf }, { layerFor }] = await Promise.all([import('./ui/dxf.js'), import('./core/dijital.js')]);
+    download(`${slug(store.project.name)}-${ctx.route.view}.dxf`, svgToDxf(ctx.view.svg, { layer: layerFor }), 'application/dxf');
   });
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;

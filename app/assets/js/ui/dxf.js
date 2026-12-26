@@ -7,7 +7,10 @@ const TR = { ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u', Ç: 'C', Ğ: 
 const layerName = (s) => String(s || '0').replace(/[çğıöşüÇĞİÖŞÜ]/g, (c) => TR[c]).toUpperCase().replace(/[^A-Z0-9_-]/g, '_').slice(0, 31) || '0';
 const n = (v) => (Math.round(v * 10000) / 10000).toString();
 
-export function svgToDxf(svg) {
+/**
+ * opts.layer: (svg katman adı) → DXF katman adı; opts.areas: [{layer, pts}] kapalı çoklu çizgi (emsal alanları)
+ */
+export function svgToDxf(svg, opts = {}) {
   const ents = [];
   const layers = new Set(['0']);
   const pt = (x, y) => [Number(x), -Number(y)];
@@ -16,7 +19,7 @@ export function svgToDxf(svg) {
   const walk = (el, L) => {
     if (el.getAttribute && (el.getAttribute('display') === 'none' || el.hasAttribute('data-ui'))) return;
     const lay = el.getAttribute && el.getAttribute('data-layer');
-    if (lay) { L = layerName(lay); layers.add(L); }
+    if (lay) { L = opts.layer ? opts.layer(lay) : layerName(lay); layers.add(L); }
     const tag = (el.tagName || '').toLowerCase();
     const a = (k) => Number(el.getAttribute(k) || 0);
     if (tag === 'line') line(L, pt(a('x1'), a('y1')), pt(a('x2'), a('y2')));
@@ -53,6 +56,7 @@ export function svgToDxf(svg) {
     for (const ch of el.children || []) walk(ch, L);
   };
   walk(svg, '0');
+  for (const a of opts.areas || []) { layers.add(a.layer); ents.push(`0\nPOLYLINE\n8\n${a.layer}\n66\n1\n10\n0\n20\n0\n30\n0\n70\n1\n${a.pts.map((q) => `0\nVERTEX\n8\n${a.layer}\n10\n${n(q[0])}\n20\n${n(q[1])}\n30\n0`).join('\n')}\n0\nSEQEND\n8\n${a.layer}`); }
   const lt = [...layers].map((l, i) => `0\nLAYER\n2\n${l}\n70\n0\n62\n${(i % 7) + 1}\n6\nCONTINUOUS`).join('\n');
   return ['0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n6\n0\nENDSEC',
     `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n${layers.size}\n${lt}\n0\nENDTAB\n0\nENDSEC`,

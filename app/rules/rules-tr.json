@@ -29,7 +29,7 @@
       "value": 0.3,
       "unit": "oran",
       "label": "Emsal harici alanların emsale konu alana azami oranı",
-      "source": "PAİY m.22 (teyit edilmeli)",
+      "source": "PAİY m.5/8",
       "verify": true
     },
     "parcel.areaToleranceRatio": {
@@ -50,21 +50,21 @@
       "value": 1.2,
       "unit": "m",
       "label": "Ortak merdiven kol genişliği (konut)",
-      "source": "PAİY m.31 (teyit edilmeli)",
+      "source": "PAİY m.31/1-a",
       "verify": true
     },
     "core.stairMaxRiser": {
       "value": 0.18,
       "unit": "m",
       "label": "Azami basamak yüksekliği",
-      "source": "PAİY m.31 (teyit edilmeli)",
+      "source": "PAİY m.31/2-a (asansörlü)",
       "verify": true
     },
     "core.stairTread": {
       "value": 0.27,
       "unit": "m",
       "label": "Basamak genişliği",
-      "source": "PAİY m.31 (teyit edilmeli)",
+      "source": "PAİY m.31/2-b (≥ 0,27 m; 2a+b = 60–64)",
       "verify": true
     },
     "core.stairWell": {
@@ -85,7 +85,7 @@
       "value": 4,
       "unit": "kat",
       "label": "Asansör zorunluluğu başladığı kat adedi (bodrum dahil)",
-      "source": "PAİY m.34 (teyit edilmeli)",
+      "source": "PAİY m.34/1",
       "verify": true
     },
     "core.elevatorShaftWidth": {
@@ -106,7 +106,7 @@
       "value": 1.5,
       "unit": "m",
       "label": "Kat holü / asansör önü asgari genişlik",
-      "source": "PAİY m.34 (teyit edilmeli)",
+      "source": "PAİY m.34/2 (kapı dışa açılırsa 1,50 m)",
       "verify": true
     },
     "core.shaftSize": {
@@ -127,14 +127,14 @@
       "value": 30.5,
       "unit": "m",
       "label": "Yangın güvenlik holü gerektiren yapı yüksekliği (konut)",
-      "source": "BYKHY m.34/3: 30,50–51,50 m arası yangın güvenlik holü veya basınçlandırma",
+      "source": "BYKHY m.48/5-c (YAPI yüksekliği > 30,50 m konut)",
       "verify": true
     },
     "fire.secondStairHeight": {
       "value": 21.5,
       "unit": "m",
       "label": "İkinci kaçış merdiveni gerektiren yapı yüksekliği (konut)",
-      "source": "BYKHY m.48/5: yapı yüksekliği 21,50 m üzeri konutta en az 2 kaçış merdiveni (yeni Bina Yangın Yönetmeliği 27.11.2026 ile teyit edilmeli)",
+      "source": "BYKHY m.48/5-b (YAPI yüksekliği > 21,50 m konut; bodrumlar dahil)",
       "verify": true
     },
     "fire.protectedHallArea": {
@@ -225,7 +225,7 @@
       "value": 1.2,
       "unit": "m",
       "label": "Daire içi hol / koridor genişliği",
-      "source": "PAİY m.29/3 (asgari 1,20 m)",
+      "source": "PAİY m.29/3",
       "verify": true
     },
     "unit.entranceDepth": {
@@ -239,7 +239,7 @@
       "value": 1.5,
       "unit": "m",
       "label": "Balkon (açık çıkma) derinliği",
-      "source": "PAİY m.19 – bahçe mesafesine taşma sınırı (teyit edilmeli)",
+      "source": "PAİY m.41/1-b (en çok 1,50 m)",
       "verify": true
     },
     "unit.balconyMaxLength": {
@@ -362,10 +362,10 @@
       "verify": false
     },
     "qty.parapetHeight": {
-      "value": 1.0,
+      "value": 1.1,
       "unit": "m",
       "label": "Çatı parapet yüksekliği (düz çatı)",
-      "source": "Proje parametresi",
+      "source": "PAİY m.40/6 (en az 1,10 m)",
       "verify": false
     },
     "qty.roofSlope": {
@@ -425,10 +425,10 @@
       "verify": false
     },
     "core.entranceWidth": {
-      "value": 1.6,
+      "value": 1.7,
       "unit": "m",
       "label": "Bina giriş koridoru genişliği",
-      "source": "PAİY m.30/1 (asgari 1,50 m) + kapı payı",
+      "source": "PAİY m.30/1 (net ≥ 1,50 m + duvar payı)",
       "verify": true
     },
     "core.stairMaxRiserNoElevator": {
@@ -568,6 +568,114 @@
       "unit": "oran",
       "label": "Emsal harici balkon: bağımsız bölüm net alanına azami oran",
       "source": "PAİY m.22(1)"
+    },
+    "zoning.taksCapNoTaks": {
+      "value": 0.6,
+      "unit": "oran",
+      "label": "Planda TAKS yoksa taban alanı üst sınırı (ayrık/blok)",
+      "source": "PAİY m.5/6 (RG 01.07.2026-33297)"
+    },
+    "zoning.taksCapNoKaks": {
+      "value": 0.4,
+      "unit": "oran",
+      "label": "Planda KAKS da yoksa emsal hesabına esas TAKS üst sınırı (ayrık/blok)",
+      "source": "PAİY m.5/6"
+    },
+    "zoning.frontMin": {
+      "value": 5.0,
+      "unit": "m",
+      "label": "Planda yoksa ön bahçe / kamusal alana komşu bahçe",
+      "source": "PAİY m.23/1-a"
+    },
+    "zoning.sideMin": {
+      "value": 3.0,
+      "unit": "m",
+      "label": "Planda yoksa yan bahçe",
+      "source": "PAİY m.23/1-b"
+    },
+    "zoning.rearMin": {
+      "value": 3.0,
+      "unit": "m",
+      "label": "Planda yoksa arka bahçe",
+      "source": "PAİY m.23/1-c"
+    },
+    "zoning.gardenPerFloor": {
+      "value": 0.5,
+      "unit": "m",
+      "label": "4 katın üzerindeki her kat için yan/arka bahçe artışı",
+      "source": "PAİY m.23/1-ç"
+    },
+    "floor.maxHeightResidential": {
+      "value": 3.6,
+      "unit": "m",
+      "label": "Konut kat yüksekliği üst sınırı (döşemeden döşemeye)",
+      "source": "PAİY m.28/1-c"
+    },
+    "floor.maxHeightCommercialGround": {
+      "value": 4.5,
+      "unit": "m",
+      "label": "Ticari zemin kat yüksekliği üst sınırı",
+      "source": "PAİY m.28/1-a,b,ç"
+    },
+    "floor.minClearHeight": {
+      "value": 2.6,
+      "unit": "m",
+      "label": "İskân edilen katlarda asgari iç yükseklik",
+      "source": "PAİY m.28/4"
+    },
+    "floor.subasmanMax": {
+      "value": 1.2,
+      "unit": "m",
+      "label": "Subasman kotu üst sınırı (±0.00'dan)",
+      "source": "PAİY m.4/1-yyy"
+    },
+    "door.unitEntrance": {
+      "value": 1.0,
+      "unit": "m",
+      "label": "Bağımsız bölüm giriş kapısı net genişliği",
+      "source": "PAİY m.39/1-c"
+    },
+    "door.room": {
+      "value": 0.9,
+      "unit": "m",
+      "label": "Diğer mahal kapıları net genişliği",
+      "source": "PAİY m.39/1-c"
+    },
+    "door.building": {
+      "value": 1.5,
+      "unit": "m",
+      "label": "Bina giriş kapısı net genişliği",
+      "source": "PAİY m.39/1-b"
+    },
+    "overhang.max": {
+      "value": 1.5,
+      "unit": "m",
+      "label": "Çıkma en çok",
+      "source": "PAİY m.41/1"
+    },
+    "overhang.minToBoundary": {
+      "value": 3.0,
+      "unit": "m",
+      "label": "Yan/arka parsel sınırına çıkmanın asgari uzaklığı",
+      "source": "PAİY m.41/1-b-2"
+    },
+    "overhang.partyGap": {
+      "value": 2.0,
+      "unit": "m",
+      "label": "Bitişik nizamda açık çıkmanın komşu sınırına uzaklığı",
+      "source": "PAİY m.41/1-b-4"
+    },
+    "roof.maxRidge": {
+      "value": 5.0,
+      "unit": "m",
+      "label": "Mahya yüksekliği üst sınırı",
+      "source": "PAİY m.40/4"
+    },
+    "roof.parapet": {
+      "value": 1.1,
+      "unit": "m",
+      "label": "Teras/balkon korkuluğu asgari yüksekliği",
+      "source": "PAİY m.38/1, m.40/6"
     }
   },
   "unitTypes": {
@@ -666,43 +774,43 @@
       "label": "Oturma odası / salon",
       "minArea": 12.0,
       "minWidth": 3.0,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "source": "PAİY m.29/1"
     },
     "yatak": {
       "label": "Yatak odası (ilk)",
       "minArea": 9.0,
       "minWidth": 2.5,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "source": "PAİY m.29/1"
     },
     "yatak2": {
       "label": "Diğer yatak odaları",
       "minArea": 7.0,
       "minWidth": 2.2,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "source": "Tasarım kriteri (PAİY m.29 yalnız 1 yatak odası için ölçü verir)"
     },
     "mutfak": {
       "label": "Mutfak",
-      "minArea": 5.0,
+      "minArea": 3.3,
       "minWidth": 1.5,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "source": "PAİY m.29/1"
     },
     "banyo": {
       "label": "Banyo",
-      "minArea": 3.5,
+      "minArea": 3.0,
       "minWidth": 1.5,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "source": "PAİY m.29/1"
     },
     "wc": {
       "label": "Tuvalet",
       "minArea": 1.2,
-      "minWidth": 0.9,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "minWidth": 1.0,
+      "source": "PAİY m.29/1"
     },
     "antre": {
       "label": "Antre / hol",
       "minArea": 2.0,
-      "minWidth": 1.1,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "minWidth": 1.2,
+      "source": "PAİY m.29/3 (hol ve koridor ≥ 1,20 m)"
     },
     "balkon": {
       "label": "Balkon",
@@ -713,8 +821,8 @@
     "hol": {
       "label": "Hol / gece holü",
       "minArea": 0,
-      "minWidth": 1.1,
-      "source": "PAİY m.29 (teyit edilmeli)"
+      "minWidth": 1.2,
+      "source": "PAİY m.29/3 (hol ve koridor ≥ 1,20 m)"
     },
     "depo": {
       "label": "Depo / kiler",

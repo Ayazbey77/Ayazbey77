@@ -30,6 +30,7 @@ export function newProject(name = 'Yeni proje') {
       docArea: field(null),
       frontEdges: [0],
       edgeOverrides: {},
+      edgeTypes: {},
     },
     zoning: {
       taks: field(null), kaks: field(null), maxFloors: field(null), hmax: field(null),
@@ -78,7 +79,7 @@ export function sanitizeProject(p) {
     ...d,
     id: ID_RE.test(String(d.id)) ? d.id : uid('doc'),
     name: str(d.name, 200) || 'belge',
-    method: ['pdf-text', 'ocr', 'manual-text', 'geojson', 'kml', 'coords'].includes(d.method) ? d.method : 'manual-text',
+    method: ['pdf-text', 'pdf+ocr', 'ocr', 'manual-text', 'geojson', 'kml', 'coords'].includes(d.method) ? d.method : 'manual-text',
     thumb: typeof d.thumb === 'string' && THUMB_RE.test(d.thumb) && d.thumb.length < 400000 ? d.thumb : null,
     size: Number(d.size) || 0,
     text: str(d.text, 60000),
@@ -87,6 +88,19 @@ export function sanitizeProject(p) {
   const mix = (m) => (Array.isArray(m) ? m.filter((t) => typeof t === 'string' && TYPE_RE.test(t)).slice(0, 8) : null);
   p.design.typicalMix = mix(p.design.typicalMix) || [];
   p.design.groundMix = mix(p.design.groundMix);
+  const nums = (o, lo, hi) => (o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).filter(([k, v]) => TYPE_RE.test(k) && Number.isFinite(Number(v)) && Number(v) >= lo && Number(v) <= hi).slice(0, 12).map(([k, v]) => [k, Number(v)])) : null);
+  if (p.design.floorMixes) p.design.floorMixes = typeof p.design.floorMixes === 'object' ? Object.fromEntries(Object.entries(p.design.floorMixes).filter(([k, m]) => /^\d{1,2}$/.test(k) && (mix(m) || []).length).map(([k, m]) => [k, mix(m)])) : null;
+  if (p.design.unitTargets) p.design.unitTargets = nums(p.design.unitTargets, 20, 1000);
+  if (p.design.targetMix) p.design.targetMix = { perc: nums(p.design.targetMix.perc, 0, 100) || {}, perFloor: Math.max(1, Math.min(8, Math.round(Number(p.design.targetMix.perFloor)) || 2)) };
+  if (p.design.altSort && !['score', 'units', 'sellable', 'eff'].includes(p.design.altSort)) delete p.design.altSort;
+  if (p.design.party) p.design.party = { asked: !!p.design.party.asked, left: !!p.design.party.left, right: !!p.design.party.right };
+  p.design.penthouse = !!p.design.penthouse;
+  const lim = (v, lo, hi, def) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : def);
+  p.design.subasman = lim(p.design.subasman, -5, 5, 0);
+  p.design.section = { a: lim((p.design.section || {}).a, 0, 1, null), b: lim((p.design.section || {}).b, 0, 1, null) };
+  if (p.design.sun) p.design.sun = { lat: lim(p.design.sun.lat, -66, 66, 41), lon: lim(p.design.sun.lon, -180, 180, 29), north: lim(p.design.sun.north, -360, 360, 0), day: Math.round(lim(p.design.sun.day, 1, 366, 172)), hour: lim(p.design.sun.hour, 0, 24, 12) };
+  p.kunye = p.kunye && typeof p.kunye === 'object' ? Object.fromEntries(Object.entries(p.kunye).filter(([k]) => /^[a-zA-Z]{1,20}$/.test(k)).slice(0, 20).map(([k, v]) => [k, str(v, 160)])) : {};
+  p.parcel.edgeTypes = p.parcel.edgeTypes && typeof p.parcel.edgeTypes === 'object' ? Object.fromEntries(Object.entries(p.parcel.edgeTypes).filter(([k, v]) => /^\d{1,3}$/.test(k) && v === 'kamusal')) : {};
   if (p.design.selectedAlt && !ID_RE.test(String(p.design.selectedAlt))) p.design.selectedAlt = null;
   if (!['konut', 'ticari'].includes(p.design.groundUse)) p.design.groundUse = 'konut';
   if (p.design.walls && typeof p.design.walls === 'object') {
