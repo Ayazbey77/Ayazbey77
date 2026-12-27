@@ -7,6 +7,7 @@ import { wallGraph } from './walls.js';
 import { unionPolygon, stairFor } from './floorplan.js';
 import { stairProfile } from './section.js';
 import { entityName } from './dijital.js';
+import { basementRooms } from './basement.js';
 
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 /** Metin anahtarından kararlı IFC GUID: aynı model → aynı kimlik */
@@ -30,7 +31,7 @@ export function buildIfc(m, info) {
   const list = (a) => `(${a.join(',')})`;
   const pt = (...p) => add(`IFCCARTESIANPOINT((${p.map(N).join(',')}))`), dir = (...p) => add(`IFCDIRECTION((${p.map(N).join(',')}))`);
   const person = add(`IFCPERSON($,${S(info.architect || 'Belirtilmedi')},$,$,$,$,$,$)`), org = add(`IFCORGANIZATION($,'AYAZ STUDIO',$,$,$)`);
-  const pao = add(`IFCPERSONANDORGANIZATION(${person},${org},$)`), app = add(`IFCAPPLICATION(${org},'0.3','AYAZ STUDIO','AYAZSTUDIO')`);
+  const pao = add(`IFCPERSONANDORGANIZATION(${person},${org},$)`), app = add(`IFCAPPLICATION(${org},'0.4','AYAZ STUDIO','AYAZSTUDIO')`);
   const own = add(`IFCOWNERHISTORY(${pao},${app},$,.ADDED.,$,$,$,${Math.floor(new Date(info.date || Date.now()).getTime() / 1000)})`);
   const O = pt(0, 0, 0), Z = dir(0, 0, 1), Xd = dir(1, 0, 0);
   const world = add(`IFCAXIS2PLACEMENT3D(${O},${Z},${Xd})`), ctx = add(`IFCGEOMETRICREPRESENTATIONCONTEXT($,'Model',3,1.E-05,${world},$)`), body = add(`IFCGEOMETRICREPRESENTATIONSUBCONTEXT('Body','Model',*,*,*,*,${ctx},$,.MODEL_VIEW.,$)`);
@@ -64,11 +65,46 @@ export function buildIfc(m, info) {
   const contain = (st, key) => { if (st.el.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE(${S(guid('c' + key))},${own},$,$,${list(st.el)},${st.s})`); aggr('sp' + key, st.s, st.sp); };
 
   // Temel
+  const BP = m.basement && m.basement.ok ? m.basement : null, bo = BP ? BP.levels[BP.levels.length - 1].outline : [0, 0, W, D], bb = [Math.min(0, bo[0]) - 0.5, Math.min(0, bo[1]) - 0.5, Math.max(W, bo[2]) + 0.5, Math.max(D, bo[3]) + 0.5];
   const f0 = storey('temel', 'Temel', m.levels.low);
-  { const so = extrude(rect([-0.5, -0.5, W + 0.5, D + 0.5]), m.levels.raft, -m.levels.raft); paint([so], 'Beton', [0.62, 0.62, 0.6]); const e = add(`IFCFOOTING(${S(guid('raft'))},${own},${S(entityName('IfcFooting', 'RADYE', `${m.levels.raft * 100}cm`))},$,$,${place(f0.pl, 0, 0, 0)},${shape([so])},'TML01',.PAD_FOOTING.)`); f0.el.push(e); matOf(e, 'Betonarme'); contain(f0, 'temel'); }
+  { const so = extrude(rect(bb), m.levels.raft, -m.levels.raft); paint([so], 'Beton', [0.62, 0.62, 0.6]); const e = add(`IFCFOOTING(${S(guid('raft'))},${own},${S(entityName('IfcFooting', 'RADYE', `${m.levels.raft * 100}cm`))},$,$,${place(f0.pl, 0, 0, 0)},${shape([so])},'TML01',.PAD_FOOTING.)`); f0.el.push(e); matOf(e, 'Betonarme'); contain(f0, 'temel'); }
+  function stairAt(p, k, K, st, hh) {
+    const rot = core.stairD > core.stairW + 0.2 && p.rect[2] - p.rect[0] > p.rect[3] - p.rect[1] + 0.2, a = rot ? 0 : 1, q = p.rect, t = 0.25, fw = core.flightWidth;
+    const sf = stairFor(core, hh), pr = stairProfile({ a: q[a], b: q[a + 2], z: 0, h: hh, floor: 0 }, core, false);
+    const flight = (ps, from) => { // profil (s,z) düzleminde, genişlik yönünde uzatılır
+      const e0 = ps[ps.length - 1], b0 = ps[0], pol = [...ps, [e0[0], e0[1] - 0.25], [b0[0], b0[1] - 0.05]];
+      const pos = rot ? add(`IFCAXIS2PLACEMENT3D(${pt(0, q[1] + from + fw, 0)},${dir(0, -1, 0)},${Xd})`) : add(`IFCAXIS2PLACEMENT3D(${pt(q[0] + from, 0, 0)},${Xd},${dir(0, 1, 0)})`);
+      return add(`IFCEXTRUDEDAREASOLID(${profile(pol)},${pos},${Z},${N(fw)})`);
+    };
+    const lr = rot ? [pr.landing.a, q[1] + t, pr.landing.b, q[3] - t] : [q[0] + t, pr.landing.a, q[2] - t, pr.landing.b];
+    const so = [flight(pr.cut, t), flight(pr.beyond, core.stairW - t - fw), extrude(rect(lr), 0.15, pr.landing.z - 0.15)]; paint(so, 'Beton', [0.62, 0.62, 0.6]);
+    const e = add(`IFCSTAIR(${S(guid(K + 'stair' + k))},${own},${S(entityName('IfcStair', `${sf.risers}x${(sf.riserHeight * 100).toFixed(1)}`, `${core.tread * 100}cm`))},$,$,${place(st.pl, 0, 0, 0)},${shape(so)},${S(K + '-M' + (k + 1))},.HALF_TURN_STAIR.)`);
+    st.el.push(e); matOf(e, 'Betonarme'); pset(e, 'Pset_StairCommon', [['RiserHeight', sf.riserHeight], ['NumberOfRiser', sf.risers], ['TreadLength', core.tread]]);
+  }
+  // Bodrum planı: perde, hacimler, rampa, merdiven
+  function basementStorey(l, b, st) {
+    const K = b.key, last = l === BP.levels[BP.levels.length - 1], o0 = () => place(st.pl, 0, 0, 0), grey = [0.62, 0.62, 0.6], holes = BP.coreParts.filter((p) => ['stair', 'elevator', 'shaft'].includes(p.kind)).map((p) => rect([p.rect[0] + 0.125, p.rect[1] + 0.125, p.rect[2] - 0.125, p.rect[3] - 0.125]));
+    const wall = (key, nm, outer, inner, h, conc) => { const so = extrude(outer, h, 0, [inner]); paint([so], conc ? 'Beton' : 'Ic duvar', conc ? grey : [0.97, 0.97, 0.96]); const e = add(`IFCWALL(${S(guid(K + key))},${own},${S(entityName('IfcWall', nm))},$,$,${o0()},${shape([so])},${S(K + '-' + key)},.${conc ? 'SHEAR' : 'PARTITIONING'}.)`); st.el.push(e); count.walls++; matOf(e, conc ? 'Betonarme' : 'Tuğla'); return e; };
+    const hole = (e, key, r, h, label) => { const op = add(`IFCOPENINGELEMENT(${S(guid(K + key))},${own},${S(entityName('IfcOpeningElement', label))},$,$,${o0()},${shape([extrude(rect(r), h)])},$,.OPENING.)`); add(`IFCRELVOIDSELEMENT(${S(guid(K + key + 'v'))},${own},$,$,${e},${op})`); return op; };
+    const doorIn = (e, key, d, t, label) => { const x = Math.abs(d.a[1] - d.b[1]) < 0.01, w = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]), r = x ? [d.a[0], d.a[1] - t - 0.05, d.b[0], d.a[1] + t + 0.05] : [d.a[0] - t - 0.05, d.a[1], d.a[0] + t + 0.05, d.b[1]], op = hole(e, key, r, 2.1, 'KAPI'), so = extrude(rect(x ? [d.a[0], d.a[1] - 0.025, d.b[0], d.a[1] + 0.025] : [d.a[0] - 0.025, d.a[1], d.a[0] + 0.025, d.b[1]]), 2.1); paint([so], 'Kapi', [0.55, 0.38, 0.22]); const f = add(`IFCDOOR(${S(guid(K + key + 'f'))},${own},${S(entityName('IfcDoor', `${Math.round(w * 100)}x210`))},$,${S(label)},${o0()},${shape([so])},${S(K + key)},2.1,${N(w)},.DOOR.,.SINGLE_SWING_LEFT.,$)`); add(`IFCRELFILLSELEMENT(${S(guid(K + key + 'r'))},${own},$,$,${op},${f})`); st.el.push(f); count.doors++; };
+    const inset = (r, t) => rect([r[0] + t, r[1] + t, r[2] - t, r[3] - t]), hw = b.h - slab, sub = m.levels.list.find((x) => x.floor === 0).z, hg = l.index === 1 && (l.area > W * D + 1) ? Math.min(hw, Math.min(0, sub) - rules.get('basement.soil') - rules.get('basement.gardenSlab') - b.z) : hw;
+    const pe = wall('perde', 'BODRUM_PERDE', l.poly, l.inner, hg, true);
+    if (l.ramp) { const q = l.ramp.rect; hole(pe, 'giris', [q[0] + (l.ramp.side === 'left' ? 0.3 : 0), l.outline[1] - 0.1, q[2] - (l.ramp.side === 'right' ? 0.3 : 0), Math.max(l.outline[1] + 0.4, Math.min(q[3], l.outline[1] + 0.6))], hg + 0.1, 'RAMPA'); }
+    if (!last) { const so = extrude(l.poly, slab, -slab, holes); paint([so], 'Beton', grey); const e = add(`IFCSLAB(${S(guid(K + 'slab'))},${own},${S(entityName('IfcSlab', 'BODRUM'))},$,$,${o0()},${shape([so])},${S(K + '-D')},.FLOOR.)`); st.el.push(e); matOf(e, 'Betonarme'); count.slabs++; }
+    for (const r of l.rooms) { const t = r.kind === 'siginak' ? 0.3 : 0.1, e = wall('w' + r.kind, r.kind === 'siginak' ? 'SIGINAK' : 'TEKNIK', rect(r.rect), inset(r.rect, t), hg, r.kind === 'siginak'); if (r.door) doorIn(e, 'k' + r.kind, r.door, t, r.label + ' kapısı'); if (r.door2) doorIn(e, 'k2' + r.kind, r.door2, t, r.label + ' 2. çıkış'); }
+    { const e = wall('whol', 'HOL', rect(BP.lobby), inset(BP.lobby, 0.1), hw, false); if (l.lobbyDoor) doorIn(e, 'khol', l.lobbyDoor, 0.1, 'Yangın kapısı'); }
+    for (const r of basementRooms(l, BP)) if (!['siginak-ic', 'rampa'].includes(r.kind)) { const e = add(`IFCSPACE(${S(guid(K + 'sp' + r.id))},${own},${S(entityName('IfcSpace', info.numbers[`${-l.index}|ortak|${r.id}`], r.label))},$,$,${o0()},${shape(r.rects.map((q) => extrude(rect(q), Math.min(hg, 2.4))))},${S(r.label)},.ELEMENT.,.${r.kind === 'otopark' ? 'PARKING' : 'INTERNAL'}.,$)`); st.sp.push(e); count.spaces++; qty(e, 'Qto_SpaceBaseQuantities', [['AREA', 'NetFloorArea', r.net], ['LENGTH', 'Height', Math.min(hg, 2.4)]]); }
+    const ramp = (key, q, z0, z1, dirY, side) => { // eğimli plak: (y,z) düzleminde profil, x boyunca uzatılır
+      const ps = dirY > 0 ? [[q[1], z0], [q[3], z1], [q[3], z1 - 0.2], [q[1], z0 - 0.2]] : [[q[3], z0], [q[1], z1], [q[1], z1 - 0.2], [q[3], z0 - 0.2]], x0 = q[0] + (side === 'left' ? 0.25 : 0), pos = add(`IFCAXIS2PLACEMENT3D(${pt(x0, 0, 0)},${Xd},${dir(0, 1, 0)})`), so = add(`IFCEXTRUDEDAREASOLID(${profile(ps)},${pos},${Z},${N(q[2] - q[0] - 0.25)})`); paint([so], 'Beton', grey);
+      const e = add(`IFCRAMP(${S(guid(K + key))},${own},${S(entityName('IfcRamp', 'OTOPARK'))},$,$,${o0()},${shape([so])},${S(K + '-R')},.STRAIGHT_RUN_RAMP.)`); st.el.push(e); matOf(e, 'Betonarme'); };
+    ramp('ramp', l.inRamp.rect, l.inRamp.z0 - b.z, 0, l.inRamp.dir, l.inRamp.side);
+    if (l.index === 1) { const G0 = [...[[l.outline[0], l.outline[1], Math.min(0, l.outline[0]) ? 0 : l.outline[0], l.outline[3]], [W, l.outline[1], l.outline[2], l.outline[3]], [0, D, W, l.outline[3]], [0, l.outline[1], W, 0]]].filter((q) => q[2] - q[0] > 0.05 && q[3] - q[1] > 0.05).map((q) => { const R = l.ramp.rect; return q[0] < R[2] - 0.05 && q[2] > R[0] + 0.05 && q[1] < R[3] ? [q[0], Math.min(q[3], R[3]), q[2], q[3]] : q; }).filter((q) => q[3] - q[1] > 0.05); if (G0.length) { const sos = G0.map((q) => extrude(rect(q), rules.get('basement.gardenSlab'), hg)); paint(sos, 'Beton', grey); const e = add(`IFCSLAB(${S(guid(K + 'bahce'))},${own},${S(entityName('IfcSlab', 'BAHCE_ALTI_TAVAN'))},$,$,${o0()},${shape(sos)},${S(K + '-BD')},.ROOF.)`); st.el.push(e); matOf(e, 'Betonarme'); count.slabs++; } }
+    BP.coreParts.forEach((p, k) => p.kind === 'stair' && stairAt(p, k, K, st, b.h));
+  }
   // Bodrumlar: dış perde ve döşeme
   for (const b of m.levels.list.filter((x) => x.floor !== null && x.floor < 0)) {
     const st = storey(b.key, b.name, b.z), t = rules.get('qty.basementWall');
+    if (BP) { basementStorey(BP.levels[-b.floor - 1], b, st); contain(st, b.key); continue; }
     const so = extrude(rect([0, 0, W, D]), b.h - slab, 0, [rect([t, t, W - t, D - t])]); paint([so], 'Beton', [0.62, 0.62, 0.6]);
     const e = add(`IFCWALL(${S(guid('bw' + b.key))},${own},${S(entityName('IfcWall', 'BODRUM_PERDE', `${t * 100}cm`))},$,$,${place(st.pl, 0, 0, 0)},${shape([so])},${S(b.key)},.SHEAR.)`); st.el.push(e); matOf(e, 'Betonarme');
     const sp = extrude(rect([t, t, W - t, D - t]), b.h - slab); st.sp.push(add(`IFCSPACE(${S(guid('bs' + b.key))},${own},${S(entityName('IfcSpace', 'BODRUM'))},$,$,${place(st.pl, 0, 0, 0)},${shape([sp])},${S('Bodrum (otopark, sığınak, teknik)')},.ELEMENT.,.INTERNAL.,$)`));
@@ -78,7 +114,7 @@ export function buildIfc(m, info) {
   m.floors.forEach((f, i) => {
     const lv = m.levels.list.find((x) => x.floor === i), st = storey('k' + i, f.name, lv.z), h = lv.h - slab, rooms = m.roomsOf(i), K = 'k' + i;
     // Döşeme (merdiven/asansör boşluklu)
-    const holes = i === 0 ? [] : f.coreParts.filter((p) => ['stair', 'elevator', 'shaft'].includes(p.kind)).map((p) => [p.rect[0] + 0.125, p.rect[1] + 0.125, p.rect[2] - 0.125, p.rect[3] - 0.125]);
+    const holes = i === 0 && !BP ? [] : f.coreParts.filter((p) => ['stair', 'elevator', 'shaft'].includes(p.kind)).map((p) => [p.rect[0] + 0.125, p.rect[1] + 0.125, p.rect[2] - 0.125, p.rect[3] - 0.125]);
     const slabs = [extrude(rect([0, 0, W, D]), slab, -slab, holes.map(rect))];
     for (const [no, res] of Object.entries(rooms)) if (res && res.ok) for (const r of res.rooms) if (r.outside) slabs.push(extrude(rect(r.rect), slab, -slab));
     slabs.forEach((so, k) => { paint([so], 'Beton', [0.62, 0.62, 0.6]); const e = add(`IFCSLAB(${S(guid(`${K}slab${k}`))},${own},${S(entityName('IfcSlab', k ? 'BALKON' : 'KAT', `${slab * 100}cm`))},$,$,${place(st.pl, 0, 0, 0)},${shape([so])},${S(`${K}-D${k}`)},.FLOOR.)`); st.el.push(e); matOf(e, 'Betonarme'); count.slabs++; });
@@ -120,18 +156,7 @@ export function buildIfc(m, info) {
     // Merdiven ve asansör
     f.coreParts.forEach((p, k) => {
       if (p.kind === 'elevator') { const so = extrude(rect([p.rect[0] + 0.35, p.rect[1] + 0.35, p.rect[2] - 0.35, p.rect[3] - 0.35]), 2.2); if (i === 0) { const e = add(`IFCTRANSPORTELEMENT(${S(guid(K + 'lift' + k))},${own},${S(entityName('IfcTransportElement', 'ASANSOR'))},$,$,${place(st.pl, 0, 0, 0)},${shape([so])},'ASN01',.ELEVATOR.)`); st.el.push(e); } }
-      if (p.kind !== 'stair' || i === m.floors.length - 1) return;
-      const rot = core.stairD > core.stairW + 0.2 && p.rect[2] - p.rect[0] > p.rect[3] - p.rect[1] + 0.2, a = rot ? 0 : 1, q = p.rect, t = 0.25, fw = core.flightWidth;
-      const sf = stairFor(core, lv.h), pr = stairProfile({ a: q[a], b: q[a + 2], z: 0, h: lv.h, floor: i }, core, false);
-      const flight = (ps, from) => { // profil (s,z) düzleminde, genişlik yönünde uzatılır
-        const e0 = ps[ps.length - 1], b0 = ps[0], pol = [...ps, [e0[0], e0[1] - 0.25], [b0[0], b0[1] - 0.05]];
-        const pos = rot ? add(`IFCAXIS2PLACEMENT3D(${pt(0, q[1] + from + fw, 0)},${dir(0, -1, 0)},${Xd})`) : add(`IFCAXIS2PLACEMENT3D(${pt(q[0] + from, 0, 0)},${Xd},${dir(0, 1, 0)})`);
-        return add(`IFCEXTRUDEDAREASOLID(${profile(pol)},${pos},${Z},${N(fw)})`);
-      };
-      const lr = rot ? [pr.landing.a, q[1] + t, pr.landing.b, q[3] - t] : [q[0] + t, pr.landing.a, q[2] - t, pr.landing.b];
-      const so = [flight(pr.cut, t), flight(pr.beyond, core.stairW - t - fw), extrude(rect(lr), 0.15, pr.landing.z - 0.15)]; paint(so, 'Beton', [0.62, 0.62, 0.6]);
-      const e = add(`IFCSTAIR(${S(guid(K + 'stair' + k))},${own},${S(entityName('IfcStair', `${sf.risers}x${(sf.riserHeight * 100).toFixed(1)}`, `${core.tread * 100}cm`))},$,$,${place(st.pl, 0, 0, 0)},${shape(so)},${S(K + '-M' + (k + 1))},.HALF_TURN_STAIR.)`);
-      st.el.push(e); matOf(e, 'Betonarme'); pset(e, 'Pset_StairCommon', [['RiserHeight', sf.riserHeight], ['NumberOfRiser', sf.risers], ['TreadLength', core.tread]]);
+      if (p.kind === 'stair' && i < m.floors.length - 1) stairAt(p, k, K, st, lv.h);
     });
     contain(st, K);
   });

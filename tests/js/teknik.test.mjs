@@ -70,10 +70,10 @@ for (const [name, o] of [['ayrık', {}], ['bitişik', { nizam: 'bitisik', side: 
     const r = m.r; assert.ok(Math.abs(m.levels.top - r.buildingHeight) < 1e-6 || m.floors.some((f) => f.penthouse));
     for (const k of ['a', 'b']) {
       const s = m.section(k); assert.ok(s.walls.length > m.floors.length * 2);
-      for (const w of s.walls) assert.ok(w.a >= -0.01 && w.b <= s.L + 0.01 && w.z1 > w.z0);
+      for (const w of s.walls) assert.ok(w.a >= s.baseA - 0.13 && w.b <= s.baseB + 0.13 && w.z1 > w.z0);
       const ext = s.walls.filter((w) => w.ext && w.z0 >= -0.01); assert.equal(ext.length, m.floors.length * 2, 'her katta iki dış duvar');
     }
-    assert.ok(m.section('a').stairs.length === m.floors.length, 'A-A merdivenden geçer (m.57)');
+    assert.ok(m.section('a').stairs.length === m.floors.length + m.basement.levels.length, 'A-A merdivenden geçer (m.57)');
     const pr = stairProfile({ a: 0, b: m.core.stairD, z: 0, h: 3, floor: 0 }, m.core, false);
     assert.ok(Math.abs(pr.beyond[pr.beyond.length - 1][1] - (m.r.typicalHeight)) < 0.02, 'merdiven üst kata ulaşır');
     const { list } = m.rooms(); assert.equal(new Set(list.map((x) => x.no)).size, list.length);
@@ -113,4 +113,8 @@ test('yüksek ticari zemin katta merdiven üst kata ulaşır ve merdiven evine s
   const m = E.technicalModel(project({ design: { groundUse: 'ticari' }, hmax: 16.5 })), st = m.section('a').stairs.find((x) => x.floor === 0);
   assert.equal(m.r.groundHeight, 4); const pr = stairProfile(st, m.core, false), q = pr.beyond[pr.beyond.length - 1];
   assert.ok(Math.abs(q[1] - st.z - 4) < 0.01); assert.ok(pr.landing.b - pr.landing.a >= m.core.flightWidth - 0.06, 'sahanlık ≥ kol genişliği');
+});
+test('kesit çizgisi duvar üstüne gelse de kat boydan boya çizilir', () => {
+  const m = E.technicalModel(project({ w: 30, d: 40, taks: 0.4, kaks: 2.4, floors: 6, hmax: 18.5, basement: 2, mix: ['3+1', '3+1', '2+1'] }));
+  for (const k of ['a', 'b']) { const s = m.section(k); m.floors.forEach((f, i) => { const z = m.levels.list.find((x) => x.floor === i).z, ext = s.walls.filter((w) => w.ext && Math.abs(w.z0 - z) < 0.01); assert.ok(ext.some((w) => w.a < 0.01) && ext.some((w) => w.b > s.L - 0.01), `${k} kesiti ${f.name}`); }); }
 });

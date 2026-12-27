@@ -2,6 +2,7 @@
  * Mahal numaralama, doğrama (kapı/pencere) tipleri, aks sistemi ve kot zinciri.
  * Tamamı kat planından türetilir; elle girilen ikinci bir liste yoktur.
  */
+import { basementRooms } from './basement.js';
 const R2 = (v) => Math.round(v * 100) / 100;
 
 /** Kat kodu (Dijital Proje Yön. EK-2 Tablo 2.14): B01, K00, K01 … */
@@ -14,8 +15,9 @@ export const ROOM_ABBR = { salon: 'SLN', mutfak: 'MUT', yatak: 'EBY', yatak2: 'Y
  * Mahal listesi. Numara EK-3 Tablo 3.1'e göre Kat_Bölüm_Sıra: K01_D04_001 (D: daire, T: ticari, ORT: ortak alan).
  * Dönüş: { list: [{no, floor, floorIndex, unit, type, label, kind, abbr, net, id}], map: {"kat|daire|oda": no} }
  */
-export function roomSchedule(floors, roomsOf) {
+export function roomSchedule(floors, roomsOf, basement = null) {
   const list = [], map = {};
+  if (basement && basement.ok) for (const l of basement.levels.slice().reverse()) basementRooms(l, basement).forEach((r, k) => { const no = `${floorCode(-l.index)}_ORT_${String(k + 1).padStart(3, '0')}`; map[`${-l.index}|ortak|${r.id}`] = no; list.push({ no, floor: l.name, floorIndex: -l.index, unit: 'Ortak', type: '', label: r.label, kind: r.kind, abbr: r.abbr, net: r.net, id: r.id }); });
   floors.forEach((f, i) => {
     const cnt = {};
     const next = (sec) => { cnt[sec] = (cnt[sec] || 0) + 1; return `${floorCode(i)}_${sec}_${String(cnt[sec]).padStart(3, '0')}`; };
@@ -34,11 +36,17 @@ export function roomSchedule(floors, roomsOf) {
 }
 
 /** Doğrama çizelgesi: aynı ölçüdeki kapı ve pencereler tek tipte toplanır (K1…, P1…) */
-export function openingSchedule(floors, roomsOf, rules, groundHeight = 3) {
+export function openingSchedule(floors, roomsOf, rules, groundHeight = 3, basement = null) {
   const D = new Map(), W = new Map();
   const put = (M, key, row, i) => { const e = M.get(key) || { ...row, count: 0, floors: {} }; e.count++; e.floors[i] = (e.floors[i] || 0) + 1; M.set(key, e); };
   const dh = rules.get('qty.doorHeight'), wh = rules.get('qty.windowHeight'), wet = rules.get('qty.wetWindowHeight');
   const dist = (w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  if (basement && basement.ok) for (const l of basement.levels) {
+    const i = -l.index;
+    if (l.ramp) put(D, 'otopark', { place: 'Otopark giriş kapısı', w: rules.get('parking.rampWidth'), h: 2.2, material: 'Motorlu seksiyonel / panjur' }, i);
+    if (l.lobbyDoor) put(D, 'ygh', { place: 'Otopark holü yangın kapısı', w: 1, h: 2.1, material: '90 dk duman sızdırmaz, kendiliğinden kapanır' }, i);
+    for (const q of l.rooms) { if (q.kind === 'siginak') { put(D, 'siginak', { place: 'Sığınak kapısı', w: 0.9, h: 2.1, material: 'Demir (Sığınak Yön.)' }, i); if (q.door2) put(D, 'siginak', { place: 'Sığınak kapısı' }, i); for (const s of q.parts) if (/^WC/.test(s.label)) put(D, 'swc', { place: 'Sığınak WC kapısı', w: 0.8, h: 2.1, material: 'Ahşap / PVC' }, i); } else if (q.door) put(D, 'teknik', { place: 'Teknik hacim kapısı', w: 1, h: 2.1, material: 'Çelik, yangına dayanıklı' }, i); }
+  }
   floors.forEach((f, i) => {
     if (i === 0) put(D, 'bina', { place: 'Bina girişi', w: Math.max(1.5, rules.get('door.building')), h: 2.4, material: 'Alüminyum + cam, çift kanat', net: 1.5 }, i);
     for (const p of f.coreParts) if (p.kind === 'elevator') put(D, 'asansor', { place: 'Asansör kat kapısı', w: 0.9, h: 2.1, material: 'Otomatik sürgülü' }, i);

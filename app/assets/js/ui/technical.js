@@ -97,10 +97,12 @@ export function drawSection(v, s, levels, core, o = {}) {
   const fs = Math.max(0.34, Math.max(L + 14, H) / 44);
   const LZ = v.layer('zemin', 'Zemin'), LS = v.layer('mahal', 'Mahaller'), LK = v.layer('kesit', 'Kesilen yapı'), LG = v.layer('gorunen', 'Görünen'), LA = v.layer('aks', 'Akslar'), LT = v.layer('etiket', 'Etiketler'), LD = v.layer('olcu', 'Kot ve ölçüler');
   // Tabii zemin (±0.00 kabulüyle düz) ve toprak
-  v.rect(LZ, [-6, s.raft.z0 - 0.5, L + 6, 0], { fill: '#e9e3d6', stroke: 'none' });
-  v.line(LZ, [-6, 0], [L + 6, 0], { stroke: '#7a6a4a', 'stroke-width': 1.6 });
-  for (let x = -6; x < L + 6; x += 0.8) if (x < -0.4 || x > L) v.line(LZ, [x, 0], [x - 0.3, -0.3], { stroke: '#7a6a4a', 'stroke-width': 0.6 });
+  const G0 = Math.min(-6, (s.baseA ?? 0) - 3), G1 = Math.max(L + 6, (s.baseB ?? L) + 3);
+  v.rect(LZ, [G0, s.raft.z0 - 0.5, G1, 0], { fill: '#e9e3d6', stroke: 'none' });
+  v.line(LZ, [G0, 0], [G1, 0], { stroke: '#7a6a4a', 'stroke-width': 1.6 });
+  for (let x = G0; x < G1; x += 0.8) if (x < -0.4 || x > L) v.line(LZ, [x, 0], [x - 0.3, -0.3], { stroke: '#7a6a4a', 'stroke-width': 0.6 });
   v.rect(LZ, [0, s.raft.z1, L, s.top], { fill: '#ffffff', stroke: 'none' });
+  for (const q of s.voids || []) v.rect(LZ, [q.a, q.z0, q.b, q.z1], { fill: '#ffffff', stroke: 'none' });
   if (s.fill) v.rect(LZ, [s.fill.a, s.fill.z0, s.fill.b, s.fill.z1], { fill: '#e3d9c4', stroke: 'none' });
   // Mahaller
   for (const p of s.spaces) {
@@ -112,7 +114,7 @@ export function drawSection(v, s, levels, core, o = {}) {
   }
   // Asansör / şaft boşlukları
   for (const p of s.shafts) { v.rect(LS, [p.a, p.z0, p.b, p.z1], { fill: '#eef1f6', stroke: 'none' }); }
-  const lifts = s.shafts.filter((p) => p.kind === 'elevator');
+  const lifts = s.shafts.filter((p) => p.kind === 'elevator').sort((a, b) => a.z0 - b.z0);
   if (lifts.length) { const a = lifts[0]; v.line(LG, [a.a, lifts[0].z0], [a.b, lifts[lifts.length - 1].z1], { stroke: MUTE, 'stroke-width': 0.5 }); v.line(LG, [a.b, lifts[0].z0], [a.a, lifts[lifts.length - 1].z1], { stroke: MUTE, 'stroke-width': 0.5 }); v.text(LT, [(a.a + a.b) / 2, lifts[0].z0 + 1.2], 'ASANSÖR', { 'font-size': fs * 0.5, fill: NAVY }); }
   // Merdiven
   const nF = s.stairs.length ? Math.max(...s.stairs.map((x) => x.floor)) : 0;
@@ -135,18 +137,20 @@ export function drawSection(v, s, levels, core, o = {}) {
     if (w.z1 - z > 0.01) v.rect(LK, [w.a, z, w.b, w.z1], { fill: w.ext ? CUT : '#7b8496', stroke: NAVY, 'stroke-width': 0.6 });
   }
   for (const x of s.openings) { v.rect(LG, [x.a, x.z0, x.b, x.z1], { fill: x.kind === 'window' ? '#dce9f5' : '#fbf6ea', stroke: x.kind === 'window' ? '#3b6ea8' : '#8a6a2a', 'stroke-width': 0.7 }); if (x.kind === 'window') v.line(LG, [(x.a + x.b) / 2, x.z0], [(x.a + x.b) / 2, x.z1], { stroke: '#3b6ea8', 'stroke-width': 0.9 }); }
+  for (const r of s.ramps || []) { const [a, b] = r.pts; v.poly(LK, [a, b, [b[0], b[1] - 0.2], [a[0], a[1] - 0.2]], { fill: CUT, stroke: CUT, 'stroke-width': 0.6 }); v.text(LT, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + fs], r.label, { 'font-size': fs * 0.6, fill: NAVY }); }
   for (const x of s.beyond) v.rect(LG, [x.a, x.z0, x.b, x.z1], { fill: '#fff', stroke: NAVY, 'stroke-width': 0.7 });
   // Çatı
   if (s.roofPoly) { v.poly(LK, s.roofPoly, { fill: '#f4ece2', stroke: NAVY, 'stroke-width': 1.6 }); }
   for (const q of s.parapets || []) v.rect(LK, [q.a, q.z0, q.b, q.z1], { fill: CUT, stroke: NAVY, 'stroke-width': 0.6 });
   if (o.axes) axisBalloons(v, LA, o.axes, true, s.raft.z0 - fs * 2.4, s.ridge + fs, fs);
-  levelMarks(v, LD, levels.list, L + fs * 6, fs, L);
+  const X0 = Math.min(0, s.baseA ?? 0), X1 = Math.max(L, s.baseB ?? L);
+  levelMarks(v, LD, levels.list, X1 + fs * 6, fs, L);
   const fl = levels.list.filter((x) => x.floor !== null);
-  for (const l of fl) v.dim(LD, [0, l.z + l.h], [0, l.z], -fs * 2.6, fmt(l.h), fs * 0.62);
-  v.dim(LD, [0, levels.top], [0, 0], -fs * 5, `${fmt(levels.top)} m (±0.00 – saçak)`, fs * 0.62);
+  for (const l of fl) v.dim(LD, [X0, l.z + l.h], [X0, l.z], -fs * 2.6, fmt(l.h), fs * 0.62);
+  v.dim(LD, [X0, levels.top], [X0, 0], -fs * 5, `${fmt(levels.top)} m (±0.00 – saçak)`, fs * 0.62);
   v.dim(LD, [0, s.raft.z0], [L, s.raft.z0], -fs * 4.2, `${fmt(L)} m`, fs * 0.7);
   v.text(LD, [L / 2, s.ridge + fs * 2.4], o.title || 'KESİT', { 'font-size': fs, fill: '#8a6a2a', 'font-weight': 700 });
-  return { bounds: { minX: -fs * 7.5, minY: s.raft.z0 - fs * 6, maxX: L + fs * 18, maxY: s.ridge + fs * 3.6 }, title: o.title || 'Kesit' };
+  return { bounds: { minX: X0 - fs * 7.5, minY: s.raft.z0 - fs * 6, maxX: X1 + fs * 18, maxY: s.ridge + fs * 3.6 }, title: o.title || 'Kesit' };
 }
 
 /** Çatı planı: saçak, mahya, eğim okları, merdiven evi ışıklığı, asansör kulesi */
@@ -205,7 +209,8 @@ export function overlayPlan(v, m, i, fs, o = {}) {
   const { W, D } = m;
   if (o.axes !== false) {
     axisBalloons(v, LA, m.axes.x, true, D + fs * 3.6, 0, fs); axisBalloons(v, LA, m.axes.y, false, W + fs * 5.6, 0, fs);
-    for (const x of m.axes.x) for (const y of m.axes.y) { const px = Math.max(0.15, Math.min(W - 0.15, x.v)), py = Math.max(0.3, Math.min(D - 0.3, y.v)); v.rect(LA, [px - 0.15, py - 0.3, px + 0.15, py + 0.3], { fill: 'rgba(192,57,43,.35)', stroke: RED, 'stroke-width': 0.6 }); }
+    if (m.columns) for (const c of m.columns) v.rect(LA, c.rect, { fill: 'rgba(192,57,43,.35)', stroke: RED, 'stroke-width': 0.6 });
+    else for (const x of m.axes.x) for (const y of m.axes.y) { const px = Math.max(0.15, Math.min(W - 0.15, x.v)), py = Math.max(0.3, Math.min(D - 0.3, y.v)); v.rect(LA, [px - 0.15, py - 0.3, px + 0.15, py + 0.3], { fill: 'rgba(192,57,43,.35)', stroke: RED, 'stroke-width': 0.6 }); }
   }
   for (const [k, c] of Object.entries(m.cuts)) {
     const e = fs * 1.6, a = c.axis === 'y' ? [c.pos, -e] : [-e, c.pos], b = c.axis === 'y' ? [c.pos, D + e] : [W + e, c.pos];

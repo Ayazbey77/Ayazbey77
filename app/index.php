@@ -22,7 +22,7 @@ if (Ayaz\Config::get('app.force_https', false) && empty($_SERVER['HTTPS']) && ($
 $csrf = Ayaz\Security::csrfToken();
 $base = Ayaz\Http::basePath();
 Ayaz\Http::securityHeaders(true);
-$v = '0.3.0';
+$v = '0.4.0';
 $wa = preg_replace('/\D+/', '', (string) Ayaz\Config::get('contact.whatsapp', ''));
 $waMsg = (string) Ayaz\Config::get('contact.whatsapp_message', 'Merhaba, AYAZ STUDIO üzerinden ulaşıyorum.');
 $company = (string) Ayaz\Config::get('contact.company', 'Ayaz İnşaat');

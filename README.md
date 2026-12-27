@@ -9,7 +9,7 @@ Kullanıcı imar durumu / çap / aplikasyon belgesini veya TKGM parsel dosyasın
 
 ---
 
-## Geliştirme durumu (0.2.0)
+## Geliştirme durumu (0.4.0)
 
 | Aşama | Kapsam | Durum |
 |---|---|---|
@@ -86,8 +86,9 @@ tests/
 - **Daire dağılımı:** Yapı kurgusunda her daire tipi (1+0 … 5+1) için katta adet (− / +) ve istenen brüt m² girilir; karışık katlar (ör. 2 × 1+1 + 1 × 2+1) ve kata özel farklı dağılım desteklenir. Kat planı adayları arasından odaları gerçekten sığan aday seçilir. İstenenden küçük ama yaklaşık yasal alt sınırın (yönetmelik asgari oda ölçülerinden türetilmiş) üzerindeki daireler çizilir ve uyarılır; altındakiler “yasal sınır altı” olarak işaretlenir. Artan veya eksik m² için daire tipi tavsiyesi tek tıkla uygulanabilir.
 - **Asgari çekirdek ve emsal:** Merdiven, asansör ve şaft mevzuat asgarisinde boyutlanır (kat sahanlığı kat holüyle ortak, şaft asansör yanındaki boşlukta, ortak duvarlar; asansörsüz binada 16 cm rıht; 3 katta asansör kuyusu yeri, 10+ katta 2 asansör; 21,50 m üzeri 2. kaçış merdiveni). Çekirdek emsal harici sayılarak kat alanına eklenir; kullanılamayan emsal için çatı katı vb. öneriler verilir. Yangın eşikleri 27.11.2026 tarihli yeni Bina Yangın Yönetmeliği ile teyit edilmelidir.
 - **Bitişik / ikiz nizam:** Kullanıcıya hangi yan cephelerin komşuya bitişik olduğu sorulur; sağır cephelerde pencere, balkon ve cephe sayılmaz, odalar ön/arka cepheden ışık alır, planda komşu duvarı işaretlenir.
-- **Emsal defteri (Sonuç → Emsal ve yasal alanlar):** Emsale dahil kat alanları; emsal harici merdiven/asansör/şaft, hava bacaları (PAİY m.32: 0,60 × 0,60 m, kat başına 4 piyese 1 baca), gerekirse ışıklık, balkonlar (net alanın %20'si) ve %30 sınırı kontrolü; bodrumda zorunlu otopark (20 m²/araç, Ek-1 oranları düzenlenebilir) ve 10+ dairede sığınak (kişi başı 1 m²) ile bodrum yeterliliği.
+- **Emsal defteri (Sonuç → Emsal ve yasal alanlar):** Emsale dahil kat alanları; emsal harici merdiven/asansör/şaft, hava bacaları (PAİY m.32: 0,60 × 0,60 m, kat başına 4 piyese 1 baca), gerekirse ışıklık, balkonlar (net alanın %20'si) ve %30 sınırı kontrolü; bodrumda zorunlu otopark (20 m²/araç, Ek-1 oranları düzenlenebilir) ve sığınak; bodrum planındaki gerçek yerleşimle karşılaştırılır.
 - **Denetim (madde numaralı):** Parsel, kütle, merdiven/asansör, daireler ve emsal; PAİY (RG 01.07.2026-33297 dahil) ve BYKHY maddeleriyle satır satır karşılaştırılır. Seviyeler: ihlal, eksik bilgi (değer varsayılmaz), uyarı, uygun, bilgi. Menüde canlı özet; bazı satırlarda tek tıkla düzeltme (`core/compliance.js`).
+- **Bodrum kat planı (`core/basement.js`, `ui/basement.js`):** Zorunlu araç sayısı (Otopark Yön. Ek-1), sığınak (Sığınak Yön., RG 07.11.2025-33070) ve su deposu (PAİY m.36) hesaplanır; rampa (%20, 2,75 m), 6,00 m yol, 2,40 × 4,90 m yerler, dik açı girişli sığınak ve teknik hacimler çekirdekle hizalı yerleştirilir. Birden çok bodrum desteklenir; sığmayan ihtiyaç bildirilir. Kesit, PDF, DXF, IFC, mahal listesi, denetim ve metraj aynı planı kullanır. Düz arazi kabul edilir; rampa bina içinden geçerse zemin kat planı kendiliğinden değişmez.
 - **Kesit, görünüş, kotlar:** A-A (merdivenden geçer) ve B-B kesitleri, dört görünüş, çatı planı ve aks/kolon önerisi kat planından türetilir; subasman ve kot zinciri ortaktır (`core/section.js`, `core/schedule.js`, `ui/technical.js`).
 - **Güneş ve gölge:** 81 il konumu, tarih/saat, yere düşen gölge, cephe güneşlenme süresi; 3D görünüm aynı güneşi kullanır (`core/sun.js`).
 - **Pafta seti ve dışa aktarma:** Antetli, gerçek ölçekli vektör PDF (pdf-lib, MIT); DXF (her pafta ayrı dosya), IFC 4.3 (`core/ifc.js`), XLSX. Katman, dosya, mahal ve IFC adları Mimarlık ve Mühendislik Projelerinin Dijital Olarak Hazırlanması Hakkında Yönetmelik (RG 05.08.2026-33331, yürürlük 01.09.2027) EK-2…EK-5 şablonlarındadır (`core/dijital.js`). Set ön etüt niteliğindedir.

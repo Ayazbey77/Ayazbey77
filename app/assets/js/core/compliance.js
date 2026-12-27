@@ -171,9 +171,37 @@ export function runCompliance(m) {
   if (L) {
     lim(E, 'yuzde30', 'Emsal harici alanlar / emsal', L.capRatio * 100, '<=', g('emsal.excludedRatio') * 100, '%', 'PAİY m.5/8', led);
     if (L.shafts) add(E, 'bilgi', 'baca', 'Hava bacaları', `Kat planında ${L.shafts} hava bacası (0,60 × 0,60 m) yeri ayrılmalıdır; planda henüz çizilmez.`, 'PAİY m.32/3-5', led);
-    const areaOk = L.basement >= L.basementNeed - 0.5;
-    add(E, areaOk ? 'uygun' : 'uyari', 'otopark', `Otopark: ${L.parking.cars} araç`, `Bodrum ${f2(L.basement)} m², otopark${L.shelter.required ? ' + sığınak' : ''} ihtiyacı ${f2(L.basementNeed)} m². Oranlar ikincil kaynaktan alınmıştır; belediyeden teyit edin.`, 'Otopark Yönetmeliği', led);
-    add(E, 'bilgi', 'siginak', L.shelter.required ? `Sığınak gerekli: ${f2(L.shelter.net)} m² net` : 'Sığınak gerekmiyor', L.shelter.required ? `${L.shelter.persons} kişi` : `${g('shelter.minUnits')} bağımsız bölümün altında`, 'Sığınak Yönetmeliği', led);
+  }
+  const BM = m.basement, Q = 'Bodrum', bd = { go: { view: 'bodrum', params: {} } };
+  if (BM) {
+    const nc = BM.need.cars, why = BM.need.rows.map((x) => `${x.label}: ${x.units}`).join(', ');
+    if (!r.basementCount) { if (nc || BM.shelter.required) add(Q, 'uyari', 'otopark', `Otopark: ${nc} araç gerekli, bodrum yok`, `${why}. Otopark bodrumda, arka/yan bahçede veya belediyenin kabulüyle bedelle karşılanır.${BM.shelter.required ? ` ${f2(BM.shelter.net)} m² net sığınak da gerekir.` : ''}`, 'Otopark Yön. m.4, Ek-1', bd); }
+    else if (!BM.ok) add(Q, 'ihlal', 'otopark', 'Bodrum planı kurulamadı', BM.warnings[0] || '', 'Otopark Yön. m.5/1', bd);
+    else {
+      const l0 = BM.levels[0], last = BM.levels[BM.levels.length - 1], slab = g('qty.slabThickness'), beam = g('basement.beam'), num2 = (id, t, v, op, lm, u, ref) => lim(Q, id, t, v, op, lm, u, ref, bd);
+      add(Q, BM.placed >= nc ? 'uygun' : 'ihlal', 'otopark', `Otopark: ${BM.placed} yer / ${nc} araç`, `${why}. Belediye meclisi oranları artırabilir.`, 'Otopark Yön. m.8, Ek-1', bd);
+      num2('rampa-egim', 'Rampa eğimi', BM.ramp.slope * 100, '<=', BM.umumi ? 15 : g('parking.rampSlope') * 100, '%', 'Otopark Yön. m.5/1-h-5');
+      num2('rampa-en', 'Rampa net genişliği', g('parking.rampWidth'), '>=', 2.75, 'm', 'Otopark Yön. m.5/1-h-6');
+      add(Q, BM.ramp.where === 'bina' ? 'uyari' : 'uygun', 'rampa-yer', 'Rampa başlangıcı', BM.ramp.where === 'bina' ? 'Rampa parsel sınırında başlıyor ancak bina içinden geçiyor; zemin katta araç geçişi ayrılmalıdır.' : 'Rampa parsel sınırı içinde başlıyor, yola dik.', 'Otopark Yön. m.5/1-c; PAİY m.16/5', bd);
+      add(Q, BM.aisle >= g('parking.aisle') - 1e-6 ? 'uygun' : BM.placed < 15 ? 'uyari' : 'ihlal', 'yol', 'Otopark yolu genişliği', `${f2(BM.aisle)} m; 90° parkta en az 6,00 m, 15 araçtan az ve tek yönlü düzende 4,90 m.`, 'Otopark Yön. m.5/1-h-7', bd);
+      num2('bodrum-yukseklik', 'Otopark net yüksekliği (kiriş altı)', l0.h - slab - beam, '>=', g('parking.headroom'), 'm', 'Otopark Yön. m.5/1-h-4; PAİY m.28');
+      const sub = m.subasman || 0; if (l0.area > r.footprint.area + 5) num2('bahce-alti', 'Bahçe altındaki kısmın net yüksekliği', Math.min(0, sub) - g('basement.soil') - g('basement.gardenSlab') - l0.z, '>=', g('parking.headroom'), 'm', 'Otopark Yön. m.5/1-b, h-4');
+      if (BM.scope === 'on') add(Q, 'uyari', 'on-bahce', 'Ön bahçe altında bodrum', `Parsel sınırına ${f2(g('basement.frontMin'))} m mesafe bırakıldı; idarenin uygun görmesi gerekir.`, 'PAİY m.23/2; Otopark Yön. m.5/1-b', bd);
+      if (BM.ev) add(Q, 'uygun', 'elektrikli', 'Elektrikli araç yeri', `${BM.ev} yer (zorunlu otopark ≥ 20: en az %5)`, 'Otopark Yön. m.5/1-j', bd);
+      if (BM.umumi) { const nd = BM.levels.flatMap((l) => l.stalls).filter((x) => x.kind === 'engelli').length, w = Math.max(1, Math.ceil(BM.placed / 20)); add(Q, nd >= w ? 'uygun' : 'ihlal', 'engelli', 'Engelli park yeri', `${nd} yer (en az ${w}; 3,50 m genişlik)`, 'Otopark Yön. m.4, m.5/1-h', bd); }
+      if (BM.shelter.required) {
+        const s = BM.shelterRoom;
+        add(Q, s && s.net >= BM.shelter.net - 0.01 ? 'uygun' : 'ihlal', 'siginak', `Sığınak: ${f2(BM.shelter.net)} m² net gerekli`, s ? `Planda ${f2(s.net)} m² net (WC ve niş hariç), ${BM.shelter.persons} kişi, ${BM.shelter.wcPairs} erkek + ${BM.shelter.wcPairs} kadın WC; giriş dik açı dönüşlü.` : 'Bu bodruma sığmadı.', 'Sığınak Yön. m.7-8 (RG 07.11.2025)', bd);
+        num2('siginak-yukseklik', 'Sığınak net yüksekliği', last.h - slab, '>=', g('shelter.minHeight'), 'm', 'Sığınak Yön. m.8');
+        if (s && BM.shelter.exits > 1 && !s.door2) add(Q, 'uyari', 'siginak-cikis', 'Sığınakta ikinci çıkış', '100 m²’den büyük sığınakta iki çıkış gerekir; ikinci çıkış planda yerleştirilemedi.', 'Sığınak Yön. m.8', bd);
+        add(Q, 'bilgi', 'siginak-kabuk', 'Sığınak kabuğu ve havalandırma', 'Dışa bakan duvar ve tavan 60 cm betonarme veya üstünde en az 60 cm toprak olmalı; mekanik havalandırma zorunlu, jeneratör sığınak dışında. Statik ve mekanik projede çözülür.', 'Sığınak Yön. m.8', bd);
+      } else add(Q, 'uygun', 'siginak', 'Sığınak gerekmiyor', `Konut ${g('shelter.minUnits')} bağımsız bölümün altında.`, 'Sığınak Yön. m.7', bd);
+      const wt = last.rooms.find((x) => x.kind === 'su'); add(Q, wt ? 'uygun' : 'uyari', 'su-deposu', `Su deposu: ${f2(BM.tank)} m³`, wt ? `${f2(wt.net)} m² oda ayrıldı (depo + hidrofor).` : 'Bodrumda yer kalmadı; bahçede gömülü depo gerekir.', 'PAİY m.36', bd);
+      const la = (BM.lobby[2] - BM.lobby[0]) * (BM.lobby[3] - BM.lobby[1]);
+      if (inp.buildingType !== 'ticari' && total > 4) add(Q, la <= 6.01 ? 'uygun' : 'uyari', 'bodrum-ygh', 'Merdiven önünde yangın güvenlik holü', `Bodrumdaki hol ${f2(la)} m²; yangın güvenlik holü 3–6 m² olmalıdır. ${la > 6 ? 'Holün bir bölümü yangın kapısıyla ayrılmalıdır.' : ''}`, 'BYKHY m.34/3, m.48/6', bd);
+      const park = BM.levels.reduce((a, l) => a + l.parkArea, 0);
+      if (park > 600) add(Q, 'uyari', 'sprinkler', 'Kapalı otoparkta yağmurlama', `Otopark ${f2(park)} m² (> 600 m²): yağmurlama sistemi gerekir${park > 2000 ? '; 2000 m² aşıldığı için mekanik duman tahliyesi de zorunlu' : ''}.`, 'BYKHY m.60, m.96', bd);
+    }
   }
   return out;
 }

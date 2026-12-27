@@ -56,7 +56,7 @@ export function buildSection(m) {
     const start = f.terrace && axis === 'y' ? f.terrace[3] : 0;
     const inside = spans.filter((s) => s.kind !== 'balkon');
     // Döşeme: merdiven ve asansör boşluğunda kesilir (zemin katta süreklidir)
-    const holes = i === 0 ? [] : inside.filter((s) => s.kind === 'elevator' || s.kind === 'shaft' || s.kind === 'stair');
+    const holes = i === 0 && !m.levels.list.some((x) => x.floor !== null && x.floor < 0) ? [] : inside.filter((s) => s.kind === 'elevator' || s.kind === 'shaft' || s.kind === 'stair');
     let cur = 0;
     for (const q of holes.slice().sort((p, r) => p.a - r.a)) { if (q.a + tCore - cur > 0.05) o.slabs.push({ a: cur, b: q.a + tCore / 2, z0: z - slab, z1: z }); cur = q.b - tCore / 2; }
     if (L - cur > 0.05) o.slabs.push({ a: cur, b: L, z0: z - slab, z1: z });
@@ -89,12 +89,15 @@ export function buildSection(m) {
   o.slabs.push({ a: 0, b: L, z0: o.top - slab, z1: o.top, roof: true });
   // Bodrumlar ve temel
   for (const b of levels.list.filter((x) => x.floor !== null && x.floor < 0)) {
+    const bl = m.basement && m.basement.ok ? m.basement.levels[-b.floor - 1] : null;
+    if (bl) { cutBasement(o, m, bl, b, levels); continue; }
     o.slabs.push({ a: 0, b: L, z0: b.z - (b === levels.list[1] ? 0 : slab), z1: b.z });
     const t = rules.get('qty.basementWall');
     o.walls.push({ a: 0, b: t, z0: b.z, z1: b.z + b.h - slab, ext: true }, { a: L - t, b: L, z0: b.z, z1: b.z + b.h - slab, ext: true });
     o.spaces.push({ a: t, b: L - t, z: b.z, h: b.h, label: b.name + ' (otopark, sığınak, teknik)', kind: 'bodrum', floor: b.floor });
   }
-  o.raft = { a: -0.5, b: L + 0.5, z0: levels.low - levels.raft, z1: levels.low };
+  o.baseA = Math.min(0, ...(o.voids || []).map((q) => q.a)); o.baseB = Math.max(L, ...(o.voids || []).map((q) => q.b));
+  o.raft = { a: o.baseA - 0.5, b: o.baseB + 0.5, z0: levels.low - levels.raft, z1: levels.low };
   if (!levels.list.some((x) => x.floor !== null && x.floor < 0) && levels.low < lv[0].z - slab - 0.01) o.fill = { a: 0, b: L, z0: levels.low, z1: lv[0].z - slab };
   // Çatı
   const ov = 0.5, W = m.W, D = m.D, ridgeAlongX = W >= D, span = Math.min(W, D);
@@ -107,6 +110,35 @@ export function buildSection(m) {
   else { const y = Math.max(0, 1 - Math.abs(pos - (axis === 'y' ? W : D) / 2) / (span / 2)) * rise; const ins = span / 2 * (rise ? y / rise : 0); o.roofPoly = [[-ov, T], [L + ov, T], [L - ins, T + y], [ins, T + y]]; }
   o.ridge = T + (m.roof.type === 'flat' ? 0 : rise);
   return o;
+}
+
+/** Bodrum katının kesiti: gerçek dış hat, hacimler, bahçe altı döşemesi ve rampa */
+function cutBasement(o, m, l, b, levels) {
+  const { rules, axis, pos } = m, c = axis === 'y' ? 0 : 1, d = 1 - c, L = o.L, slab = rules.get('qty.slabThickness'), t = rules.get('qty.basementWall'), P = m.basement;
+  const cut = (r) => (r[c] < pos - 1e-6 && r[c + 2] > pos + 1e-6 ? [r[d], r[d + 2]] : null), top = b.z + b.h - slab, last = b === levels.list[1];
+  const iv = []; for (const q of [l.outline, ...l.ext].map(cut).filter(Boolean).sort((p, q) => p[0] - q[0])) { const e = iv[iv.length - 1]; if (e && q[0] <= e[1] + 0.01) e[1] = Math.max(e[1], q[1]); else iv.push(q.slice()); }
+  const IR = l.inRamp, rp = IR && cut(IR.rect), along = rp && d === 1, zg = Math.min(levels.list.find((x) => x.floor === 0).z, 0) - rules.get('basement.soil'), gs = rules.get('basement.gardenSlab');
+  o.voids = o.voids || []; o.ramps = o.ramps || [];
+  for (const [a, e] of iv) {
+    const first = l.index === 1, zt = first ? zg - gs : top;
+    o.voids.push({ a, b: e, z0: b.z, z1: top });
+    if (!last) o.slabs.push({ a, b: e, z0: b.z - slab, z1: b.z });
+    if (first) { if (a < -0.01) o.slabs.push({ a: along ? Math.max(a, rp[1]) : !along && rp ? Math.max(a, Math.min(0, rp[1])) : a, b: 0, z0: zg - gs, z1: zg, garden: true }); if (e > L + 0.01) o.slabs.push({ a: L, b: !along && rp && rp[0] >= L - 0.01 ? Math.min(e, rp[0]) : e, z0: zg - gs, z1: zg, garden: true }); }
+    if (!(along && Math.abs(a - l.outline[1]) < 0.6)) o.walls.push({ a, b: a + t, z0: b.z, z1: a < -0.01 ? zt : top, ext: true });
+    o.walls.push({ a: e - t, b: e, z0: b.z, z1: e > L + 0.01 ? zt : top, ext: true });
+  }
+  o.slabs = o.slabs.filter((q) => q.b - q.a > 0.02);
+  if (rp && !along && l.index === 1 && !iv.some(([a, e]) => a < rp[0] + 0.1 && e > rp[1] - 0.1)) { const z = IR.z0 + ((IR.z1 - IR.z0) * (pos - IR.rect[1])) / (IR.rect[3] - IR.rect[1]); o.voids.push({ a: rp[0], b: rp[1], z0: z, z1: 0 }); if (z < -0.05) o.walls.push(rp[0] < 0 ? { a: rp[0], b: rp[0] + 0.25, z0: z - 0.2, z1: 0, ext: true } : { a: rp[1] - 0.25, b: rp[1], z0: z - 0.2, z1: 0, ext: true }); }
+  if (rp) { const zAt = (y) => { const k = (y - IR.rect[1]) / (IR.rect[3] - IR.rect[1]); return IR.z0 + (IR.z1 - IR.z0) * (IR.dir > 0 ? k : 1 - k); }; if (along) o.ramps.push({ pts: [[rp[0], zAt(IR.rect[1])], [rp[1], zAt(IR.rect[3])]], label: `Rampa %${Math.round(((IR.z0 - IR.z1) / (IR.rect[3] - IR.rect[1])) * 100)}` }); else o.ramps.push({ pts: [[rp[0], zAt(pos)], [rp[1], zAt(pos)]], label: 'Rampa' }); }
+  const sp = (q, label, kind, id) => o.spaces.push({ a: q[0], b: q[1], z: b.z, h: b.h, label, kind, unit: id ? 'ortak' : undefined, id, floor: b.floor });
+  for (const a of [...l.aisles, ...l.walk]) { const q = cut(a.rect); if (q && !(rp && along && q[0] < rp[1])) sp(q, a.label, 'otopark'); }
+  const st = l.stalls.map((s) => cut(s.rect)).filter(Boolean).sort((p, q) => p[0] - q[0]), g = [];
+  for (const q of st) { const e = g[g.length - 1]; if (e && q[0] - e[1] < 0.35) { e[1] = q[1]; e.n++; } else { const x = q.slice(); x.n = 1; g.push(x); } }
+  for (const q of g) sp(q, q.n > 1 ? `${q.n} park yeri` : 'Park yeri', 'otopark');
+  const ring = (r, w, label, id) => { const q = cut(r); if (!q) return; o.walls.push({ a: q[0], b: q[0] + w, z0: b.z, z1: top }, { a: q[1] - w, b: q[1], z0: b.z, z1: top }); if (label) sp([q[0] + w, q[1] - w], label, 'bodrum', id); };
+  for (const r of l.rooms) ring(r.rect, r.kind === 'siginak' ? 0.3 : 0.1, r.label, r.kind);
+  ring(P.lobby, 0.1, 'Otopark giriş holü', 'hol');
+  for (const p of P.coreParts) { const q = cut(p.rect); if (!q) continue; o.walls.push({ a: q[0] - 0.12, b: q[0] + 0.13, z0: b.z, z1: top }, { a: q[1] - 0.13, b: q[1] + 0.12, z0: b.z, z1: top }); if (p.kind === 'stair') o.stairs.push({ ...p, a: q[0], b: q[1], z: b.z, h: b.h, floor: b.floor }); else if (p.kind === 'elevator' || p.kind === 'shaft') o.shafts.push({ ...p, a: q[0], b: q[1], z0: b.z, z1: b.z + b.h }); }
 }
 
 /** Merdiven profili: kat holünden başlayan 1. kol, ara sahanlık, geri dönen 2. kol. Dönüş: {cut:[[s,z]], beyond:[[s,z]], landing} */

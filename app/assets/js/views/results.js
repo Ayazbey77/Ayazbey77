@@ -1,6 +1,5 @@
-import { buildLedger } from '../core/ledger.js';
 import { esc, fmt, toast, modal, download, slug } from '../ui/dom.js';
-import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey, technicalModel } from '../engine.js';
+import { computeZoning, selectedAlternative, rulesFor, floorRooms, unitKey, technicalModel, ledgerOf } from '../engine.js';
 import { drawFloor, drawSite, TYPE_COLOR } from '../ui/draw.js';
 import { sunState } from './gunes.js';
 import { sunPosition, sunVector, dayLabel, hhmm } from '../core/sun.js';
@@ -186,7 +185,7 @@ function summary(p, z, alt) {
   ${units.map((u) => `<tr><td>${esc(u.no)}</td><td>${esc(u.floor)}</td><td>${esc(u.commercial ? 'Dükkan' : u.type)}</td><td>${fmt(u.gross)}</td><td>${fmt(u.grossWithCommon)}</td><td>${fmt(u.net)}</td></tr>`).join('')}
   <tr class="sum"><td colspan="3">Toplam (${t.units} daire${t.shops ? ', ' + t.shops + ' dükkan' : ''})</td><td>${fmt(t.unitGross)}</td><td>${fmt(t.unitGross + t.common)}</td><td>${fmt(t.unitNet)}</td></tr>
   </tbody></table></div>
-  <div class="muted">Daire tipleri: ${Object.entries(t.byType).map(([k, n]) => `${n} × ${esc(k)}`).join(', ')} · Otopark ihtiyacı (parametre): ${Math.ceil(t.units * rulesFor(p).get('parking.perUnit'))} araç${t.shopArea ? ' + ticari ' + Math.ceil(t.shopArea / rulesFor(p).get('parking.perCommercialArea')) + ' araç' : ''} – belediye otopark yönetmeliği ile teyit ediniz.</div>` : ''}
+  <div class="muted">Daire tipleri: ${Object.entries(t.byType).map(([k, n]) => `${n} × ${esc(k)}`).join(', ')} · Otopark ve sığınak: <a href="#/bodrum">Bodrum kat</a> ekranında</div>` : ''}
   <div class="info-band">Yaklaşık metraj, maliyet ve kat karşılığı analizi: <a href="#/metraj">Metraj ve maliyet</a> ekranı.</div>
   <div class="disclaimer">${esc('Bu çıktı ön etüt ve karar destek amaçlıdır; ruhsat veya uygulama projesi yerine geçmez. Mevzuat parametreleri varsayılan değerlerdir ve ilgili idare ile teyit edilmelidir.')}</div>`;
 }
@@ -436,12 +435,12 @@ export function onClick(ctx, e) {
 
 function ledgerPanel(p, r, alt) {
   const rules = rulesFor(p);
-  const L = buildLedger(r, alt, rules, (i) => floorRooms(p, alt, i));
+  const L = ledgerOf(p, alt);
   const grp = (g, title) => { const xs = L.items.filter((x) => x.group === g); return xs.length ? `<tr class="sum"><td colspan="3">${title}</td></tr>${xs.map((x) => `<tr><td>${esc(x.label)}</td><td>${fmt(x.area)} m²</td><td class="muted xs">${esc(x.note || '')}</td></tr>`).join('')}` : ''; };
   return `<div class="tbl-wrap"><table class="tbl compact"><thead><tr><th>Kalem</th><th>Alan</th><th>Açıklama</th></tr></thead><tbody>
     ${grp('dahil', 'Emsale dahil')}${grp('harici', 'Emsal harici (%30 sınırına dahil)')}${grp('bodrum', 'Bodrumda zorunlu alanlar (%30 sınırı dışında, asgari ölçüde)')}
     <tr class="sum"><td>Emsal harici toplam / sınır</td><td>${fmt(L.cappedSum)} / ${fmt(L.cap)} m²</td><td>%${fmt(L.capRatio * 100, 1)} ${L.cappedSum > L.cap ? '<span class="bad-t">sınır aşıldı</span>' : '<span class="ok-t">uygun</span>'}</td></tr>
-    <tr><td>Bodrum alanı / ihtiyaç</td><td>${fmt(L.basement)} / ${fmt(L.basementNeed)} m²</td><td class="muted xs">otopark ${L.parking.cars} araç${L.shelter.required ? ` · sığınak ${fmt(L.shelter.net)} m² net` : ' · sığınak gerekmiyor (< ' + rules.get('shelter.minUnits') + ' daire)'}</td></tr>
+    <tr><td>Bodrum alanı / ihtiyaç</td><td>${fmt(L.basement)} / ${fmt(L.basementNeed)} m²</td><td class="muted xs">otopark ${L.parking.placed === null ? '' : L.parking.placed + ' yer / '}${L.parking.cars} araç${L.shelter.required ? ` · sığınak ${fmt(L.shelter.net)} m² net` : ' · sığınak gerekmiyor'} · <a href="#/bodrum">bodrum planı</a></td></tr>
   </tbody></table></div>${notesHtml(L.warnings.map((t) => ({ level: 'warn', text: t })))}
   <p class="hint">PAİY (RG 01.07.2026), Otopark Yönetmeliği ve Sığınak Yönetmeliği parametreleriyle hesaplanmıştır; oranlar Mevzuat parametreleri ekranından belediyenize göre değiştirilebilir. Ön etüt niteliğindedir.</p>`;
 }

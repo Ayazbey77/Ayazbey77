@@ -209,6 +209,23 @@ function stairSymbol(v, L, r0, core) {
  * Kat planını yerel çerçevede çizer (y=0 ön cephe, aşağıda).
  * opts: { selectedUnit, showFacadeLabels }
  */
+export function drawCoreParts(v, LC, LT, parts, core, fs) {
+  for (const p of parts) {
+    if (p.kind === 'stair') { stairSymbol(v, LC, p.rect, core); v.text(LT, [(p.rect[0] + p.rect[2]) / 2, p.rect[3] - 0.55], p.label, { 'font-size': Math.min(fs * 0.55, (p.rect[2] - p.rect[0]) / (p.label.length * 0.62)), fill: NAVY, 'font-weight': 600 }); }
+    else if (p.kind === 'elevator') {
+      v.rect(LC, p.rect, { fill: '#cdd5e1', stroke: NAVY, 'stroke-width': 1.4 });
+      v.line(LC, [p.rect[0] + 0.25, p.rect[1] + 0.25], [p.rect[2] - 0.25, p.rect[3] - 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
+      v.line(LC, [p.rect[0] + 0.25, p.rect[3] - 0.25], [p.rect[2] - 0.25, p.rect[1] + 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
+      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ASANSÖR', { 'font-size': fs * 0.5, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: '#cdd5e1', 'stroke-width': fs * 0.2 });
+    } else if (p.kind === 'shaft') {
+      v.rect(LC, p.rect, { fill: '#9aa6ba', stroke: NAVY, 'stroke-width': 1 });
+      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ŞAFT', { 'font-size': fs * 0.42, fill: '#fff', rotate: 90 });
+    } else {
+      v.rect(LC, p.rect, { fill: '#e6e9ef', stroke: '#9aa6ba', 'stroke-width': 0.8 });
+    }
+  }
+}
+
 export function drawFloor(v, floor, core, o = {}) {
   v.clear();
   const W = floor.W, D = floor.D;
@@ -239,20 +256,7 @@ export function drawFloor(v, floor, core, o = {}) {
     v.text(LT, [cx, cy], c.label, { 'font-size': fs * 0.62, fill: '#5b6b85', rotate: vert ? 90 : 0 });
   }
   // Çekirdek
-  for (const p of floor.coreParts) {
-    if (p.kind === 'stair') { stairSymbol(v, LC, p.rect, core); v.text(LT, [(p.rect[0] + p.rect[2]) / 2, p.rect[3] - 0.55], p.label, { 'font-size': fs * 0.55, fill: NAVY, 'font-weight': 600 }); }
-    else if (p.kind === 'elevator') {
-      v.rect(LC, p.rect, { fill: '#cdd5e1', stroke: NAVY, 'stroke-width': 1.4 });
-      v.line(LC, [p.rect[0] + 0.25, p.rect[1] + 0.25], [p.rect[2] - 0.25, p.rect[3] - 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
-      v.line(LC, [p.rect[0] + 0.25, p.rect[3] - 0.25], [p.rect[2] - 0.25, p.rect[1] + 0.25], { stroke: NAVY, 'stroke-width': 0.7 });
-      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ASANSÖR', { 'font-size': fs * 0.5, fill: NAVY, 'font-weight': 700, 'paint-order': 'stroke', stroke: '#cdd5e1', 'stroke-width': fs * 0.2 });
-    } else if (p.kind === 'shaft') {
-      v.rect(LC, p.rect, { fill: '#9aa6ba', stroke: NAVY, 'stroke-width': 1 });
-      v.text(LT, [(p.rect[0] + p.rect[2]) / 2, (p.rect[1] + p.rect[3]) / 2], 'ŞAFT', { 'font-size': fs * 0.42, fill: '#fff', rotate: 90 });
-    } else {
-      v.rect(LC, p.rect, { fill: '#e6e9ef', stroke: '#9aa6ba', 'stroke-width': 0.8 });
-    }
-  }
+  drawCoreParts(v, LC, LT, floor.coreParts, core, fs);
   // Duvarlar: daire sınırları + dış kabuk
   for (const u of floor.units) if (u.polygon) v.poly(LW, u.polygon, { fill: 'none', stroke: NAVY, 'stroke-width': 2 });
   v.rect(LW, floor.coreRect, { fill: 'none', stroke: NAVY, 'stroke-width': 2.4 });

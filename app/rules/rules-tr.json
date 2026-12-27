@@ -207,20 +207,6 @@
       "source": "Tasarım kriteri",
       "verify": false
     },
-    "parking.perUnit": {
-      "value": 1,
-      "unit": "araç/daire",
-      "label": "Daire başına otopark",
-      "source": "Otopark Yönetmeliği + belediye yönetmeliği (teyit edilmeli)",
-      "verify": true
-    },
-    "parking.perCommercialArea": {
-      "value": 50,
-      "unit": "m²/araç",
-      "label": "Ticari alan için otopark oranı",
-      "source": "Otopark Yönetmeliği + belediye yönetmeliği (teyit edilmeli)",
-      "verify": true
-    },
     "unit.hallWidth": {
       "value": 1.2,
       "unit": "m",
@@ -477,55 +463,55 @@
       "value": 80,
       "unit": "m²",
       "label": "Küçük konut üst sınırı (brüt)",
-      "source": "Otopark Yön. Ek-1 (teyit edilmeli; belediye artırabilir)"
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.unitMidMax": {
       "value": 120,
       "unit": "m²",
       "label": "Orta konut üst sınırı (brüt)",
-      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.perUnitSmall": {
       "value": 0.3333,
       "unit": "araç/daire",
       "label": "80 m² altı konut: araç/daire",
-      "source": "Otopark Yön. Ek-1: 3 daireye 1 (teyit edilmeli)"
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.perUnitMid": {
       "value": 0.5,
       "unit": "araç/daire",
       "label": "80–120 m² konut: araç/daire",
-      "source": "Otopark Yön. Ek-1: 2 daireye 1 (teyit edilmeli)"
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.perUnitLarge": {
       "value": 1,
       "unit": "araç/daire",
-      "label": "120 m² üstü konut: araç/daire",
-      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+      "label": "120–180 m² konut: araç/daire",
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.officePerM2": {
       "value": 50,
       "unit": "m²/araç",
       "label": "Ofis: her X m² için 1 araç (en az 1/birim)",
-      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
     },
     "parking.shopPerM2": {
-      "value": 40,
+      "value": 50,
       "unit": "m²/araç",
-      "label": "Dükkan/market: her X m² için 1 araç",
-      "source": "Otopark Yön. Ek-1 (teyit edilmeli)"
+      "label": "Dükkân, mağaza, banka: her X m² için 1 araç (en az 1/birim)",
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2). Market 40 m², AVM 35 m²"
     },
     "shelter.minUnits": {
       "value": 10,
       "unit": "adet",
       "label": "Sığınak gereken asgari bağımsız bölüm (konut)",
-      "source": "Sığınak Yön. (değ. RG 07.11.2025-33070)"
+      "source": "Sığınak Yön. m.7/a (RG 07.11.2025-33070)"
     },
     "shelter.m2PerPerson": {
       "value": 1.0,
       "unit": "m²",
       "label": "Kişi başı net sığınak alanı",
-      "source": "Sığınak Yönetmeliği"
+      "source": "Sığınak Yön. m.8/a"
     },
     "vent.shaftSize": {
       "value": 0.6,
@@ -676,6 +662,120 @@
       "unit": "m",
       "label": "Teras/balkon korkuluğu asgari yüksekliği",
       "source": "PAİY m.38/1, m.40/6"
+    },
+    "parking.unitLargeMax": {
+      "value": 180,
+      "unit": "m²",
+      "label": "Büyük konut üst sınırı (brüt)",
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
+    },
+    "parking.perUnitXL": {
+      "value": 2,
+      "unit": "araç/daire",
+      "label": "180 m² ve üzeri konut: araç/daire",
+      "source": "Otopark Yön. Ek-1; belediye artırabilir (m.8/2)"
+    },
+    "parking.stallWidth": {
+      "value": 2.4,
+      "unit": "m",
+      "label": "Park yeri genişliği",
+      "source": "Otopark Yön. m.5/1-h-8,9"
+    },
+    "parking.stallLength": {
+      "value": 4.9,
+      "unit": "m",
+      "label": "Park yeri uzunluğu",
+      "source": "Otopark Yön. m.5/1-h-8,9"
+    },
+    "parking.stallAccessible": {
+      "value": 3.5,
+      "unit": "m",
+      "label": "Engelli park yeri genişliği",
+      "source": "Otopark Yön. m.5/1-h-9"
+    },
+    "parking.aisle": {
+      "value": 6.0,
+      "unit": "m",
+      "label": "90° park yolunda yol genişliği",
+      "source": "Otopark Yön. m.5/1-h-7 (RG 25.03.2021)"
+    },
+    "parking.aisleSmall": {
+      "value": 4.9,
+      "unit": "m",
+      "label": "15 araçtan az ve tek yönlü otoparkta yol genişliği",
+      "source": "Otopark Yön. m.5/1-h-7"
+    },
+    "parking.rampWidth": {
+      "value": 2.75,
+      "unit": "m",
+      "label": "Rampa net genişliği",
+      "source": "Otopark Yön. m.5/1-h-6"
+    },
+    "parking.rampSlope": {
+      "value": 0.2,
+      "unit": "oran",
+      "label": "Bina otoparkı rampa eğimi üst sınırı",
+      "source": "Otopark Yön. m.5/1-h-5 (umumi otoparkta %15)"
+    },
+    "parking.headroom": {
+      "value": 2.1,
+      "unit": "m",
+      "label": "Otopark net iç yüksekliği (kiriş altı)",
+      "source": "Otopark Yön. m.5/1-h-4"
+    },
+    "shelter.minEmsal": {
+      "value": 1500,
+      "unit": "m²",
+      "label": "Karma yapıda sığınak gereken emsal alanı",
+      "source": "Sığınak Yön. m.7/b,c"
+    },
+    "shelter.m2PerPersonOther": {
+      "value": 20,
+      "unit": "m²/kişi",
+      "label": "Konut dışı kullanımda kişi hesabı: emsal alanı / X",
+      "source": "Sığınak Yön. m.8/a"
+    },
+    "shelter.minHeight": {
+      "value": 2.4,
+      "unit": "m",
+      "label": "Sığınak net iç yüksekliği",
+      "source": "Sığınak Yön. m.8/a"
+    },
+    "basement.frontMin": {
+      "value": 3.0,
+      "unit": "m",
+      "label": "Ön bahçe altında parsel sınırına asgari uzaklık",
+      "source": "PAİY m.23/2; Otopark Yön. m.5/1-b (idare izniyle)"
+    },
+    "basement.clearance": {
+      "value": 0.3,
+      "unit": "m",
+      "label": "Bodrumun yan/arka parsel sınırından payı (iksa, yalıtım)",
+      "source": "Proje parametresi"
+    },
+    "basement.soil": {
+      "value": 0.3,
+      "unit": "m",
+      "label": "Bahçe altındaki bodrum üstünde toprak örtüsü",
+      "source": "Otopark Yön. m.5/1-b"
+    },
+    "basement.techArea": {
+      "value": 8,
+      "unit": "m²",
+      "label": "Elektrik ve teknik oda",
+      "source": "Ön etüt varsayımı – kurum şartnamesine göre değişir"
+    },
+    "basement.beam": {
+      "value": 0.5,
+      "unit": "m",
+      "label": "Bodrumda döşeme altı kiriş sarkması",
+      "source": "Ön etüt varsayımı"
+    },
+    "basement.gardenSlab": {
+      "value": 0.25,
+      "unit": "m",
+      "label": "Bahçe altı bodrum tavan döşemesi (kirişsiz)",
+      "source": "Ön etüt varsayımı – statik projede belirlenir"
     }
   },
   "unitTypes": {

@@ -10,7 +10,7 @@ export const LAYERS = {
   duvar: 'MM-DUVA-KAGIR', oda: 'MM-DUVA-BOLME', kesit: 'MM-TASI-KESIT', gorunen: 'MM-TASI-GORUNUS-1', kapi: 'MM-DOGR-KAPIPENCERE', acik: 'MM-DOGR-CEPHE',
   cekirdek: 'MM-MERD-CEKIRDEK', dolasim: 'MM-GENL-DOLASIM', daire: 'MM-GENL-DAIRESINIRI', mahal: 'MM-GENL-MAHAL', mobilya: 'MM-TEFR-MOBILYA', 'oda-etiket': 'MM-GENL-MAHALADI', 'mahal-no': 'MM-GENL-MAHALNO',
   etiket: 'MM-GENL-YAZI', olcu: 'MM-GENL-OLCU', aks: 'MM-AKSS-AKSKOLON', 'kesit-cizgi': 'MM-GENL-KESITHATTI', cephe: 'MM-CEPH-GORUNUS-1', cati: 'MM-CATI-PLAN', zemin: 'MM-CVRE-TABIIZEMIN',
-  parsel: 'HR-ADPL-PARSEL', cekme: 'HR-CKMS-YAKLASMA', oturum: 'MM-CVRE-BINAOTURUM', kuzey: 'MM-GENL-KUZEY', grid: 'MM-GENL-IZGARA', golge: 'MM-GENL-GOLGE',
+  parsel: 'HR-ADPL-PARSEL', cekme: 'HR-CKMS-YAKLASMA', oturum: 'MM-CVRE-BINAOTURUM', kuzey: 'MM-GENL-KUZEY', grid: 'MM-GENL-IZGARA', golge: 'MM-GENL-GOLGE', otopark: 'MM-GENL-OTOPARK', rampa: 'MM-GENL-RAMPA',
 };
 export const EMSAL_LAYERS = { dahil: 'MM-EMSL-DAHIL', haric: 'MM-EMSL-HARIC' };
 export function layerFor(name) {
@@ -25,5 +25,5 @@ export function fileName({ code, bina = '00', el = 'XXXX', tur, tip = 'MMC', kat
 }
 
 /** EK-5 Tablo 5.1 kategori kodları ve Tablo 5.3 varlık adı: MM-DVR-DIS_25CM (açıklamada "-" kullanılmaz) */
-const CAT = { IfcWall: 'DVR', IfcDoor: 'KAP', IfcWindow: 'PNC', IfcSlab: 'DSM', IfcSpace: 'MHL', IfcStair: 'MRD', IfcRoof: 'CAT', IfcFooting: 'TML', IfcRailing: 'KRK', IfcTransportElement: 'TSM', IfcOpeningElement: 'ACL', IfcBuilding: 'BNA', IfcBuildingStorey: 'BNK', IfcSite: 'SAH', IfcColumn: 'KLN' };
+const CAT = { IfcWall: 'DVR', IfcDoor: 'KAP', IfcWindow: 'PNC', IfcSlab: 'DSM', IfcSpace: 'MHL', IfcStair: 'MRD', IfcRamp: 'RMP', IfcRoof: 'CAT', IfcFooting: 'TML', IfcRailing: 'KRK', IfcTransportElement: 'TSM', IfcOpeningElement: 'ACL', IfcBuilding: 'BNA', IfcBuildingStorey: 'BNK', IfcSite: 'SAH', IfcColumn: 'KLN' };
 export const entityName = (cls, ...parts) => `MM-${CAT[cls] || 'DGR'}-${parts.filter((x) => x !== undefined && x !== '').map((x) => ascii(x).replace(/[^A-Z0-9.]+/g, '_').replace(/^_|_$/g, '')).join('_')}`;

@@ -1,6 +1,6 @@
 /* AYAZ STUDIO service worker – çevrimdışı uygulama kabuğu.
    Strateji: uygulama dosyaları "önce önbellek, arkada güncelle"; API ve sayfa "önce ağ". */
-const VERSION = 'ayaz-0.3.0';
+const VERSION = 'ayaz-0.4.0';
 const SHELL = ['./', 'assets/css/app.css', 'assets/js/main.js', 'rules/rules-tr.json', 'rules/furniture-tr.json', 'assets/img/icon.svg'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

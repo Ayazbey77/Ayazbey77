@@ -97,6 +97,7 @@ export function sanitizeProject(p) {
   p.design.penthouse = !!p.design.penthouse;
   const lim = (v, lo, hi, def) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.max(lo, Math.min(hi, Number(v))) : def);
   p.design.subasman = lim(p.design.subasman, -5, 5, 0);
+  { const b = p.design.basement || {}; p.design.basement = { scope: ['auto', 'bina', 'bahce', 'on'].includes(b.scope) ? b.scope : 'auto', ramp: ['auto', 'left', 'right'].includes(b.ramp) ? b.ramp : 'auto' }; }
   p.design.section = { a: lim((p.design.section || {}).a, 0, 1, null), b: lim((p.design.section || {}).b, 0, 1, null) };
   if (p.design.sun) p.design.sun = { lat: lim(p.design.sun.lat, -66, 66, 41), lon: lim(p.design.sun.lon, -180, 180, 29), north: lim(p.design.sun.north, -360, 360, 0), day: Math.round(lim(p.design.sun.day, 1, 366, 172)), hour: lim(p.design.sun.hour, 0, 24, 12) };
   p.kunye = p.kunye && typeof p.kunye === 'object' ? Object.fromEntries(Object.entries(p.kunye).filter(([k]) => /^[a-zA-Z]{1,20}$/.test(k)).slice(0, 20).map(([k, v]) => [k, str(v, 160)])) : {};

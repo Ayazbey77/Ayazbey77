@@ -227,9 +227,10 @@ export function projectQuantities(p) {
     W: f.W, D: f.D, height: i === 0 ? r.groundHeight : r.typicalHeight, units: f.units, circulation: f.circulation,
     coreRect: f.coreRect, core: alt.core, commercial: f.commercial, rooms: f.commercial ? {} : floorRooms(p, alt, i),
   }));
+  const bpl = basementPlan(p, alt), bp = bpl && bpl.ok ? bpl : null;
   return computeQuantities({
-    floors, basements: r.basementCount, basementArea: r.basementAreaEach,
-    basementPerimeter: r.buildable ? polyPerimeter(r.buildable) : 0,
+    floors, basements: r.basementCount, basementArea: bp ? bp.area / bp.levels.length : r.basementAreaEach,
+    basementPerimeter: bp ? bp.levels.reduce((s, l) => s + polyPerimeter(l.poly), 0) / bp.levels.length : r.buildable ? polyPerimeter(r.buildable) : 0,
     footprintArea: r.footprintArea, footprintPerimeter: 2 * (r.footprint.width + r.footprint.depth),
     roofType: (p.design.facade && p.design.facade.roof) || 'flat',
   }, rules);
@@ -240,7 +241,7 @@ export function projectCost(p) {
   if (!q) return null;
   const z = computeZoning(p).results;
   const V = p.buildingType === 'villa' ? computeVillas(p) : null;
-  const gross = V ? V.site.villas.length * V.site.Wv * V.site.Dv * (V.site.floors + (z.basementCount || 0)) : z.grossConstructionEstimate;
+  const gross = V ? V.site.villas.length * V.site.Wv * V.site.Dv * (V.site.floors + (z.basementCount || 0)) : z.plannedGrossArea + ((basementPlan(p) || {}).area || z.basementArea);
   const c = p.cost || {};
   const oh = c.overheadRatio !== undefined && c.overheadRatio !== null && c.overheadRatio !== '' ? Number(c.overheadRatio) : rulesFor(p).get('qty.overheadRatio');
   return { q, cost: computeCost(q, c.prices || {}, { overheadRatio: oh, grossArea: gross }), gross };
@@ -305,6 +306,7 @@ import { buildLedger } from './core/ledger.js';
 import { resolveFacade } from './core/facade.js';
 import { levels, roomSchedule, openingSchedule, computeAxes } from './core/schedule.js';
 import { buildSection, defaultCuts } from './core/section.js';
+import { planBasement } from './core/basement.js';
 
 export function projectRoof(p) { return resolveFacade(p.design.facade || {}).roof; }
 
@@ -319,11 +321,44 @@ export function compliance(p) {
   const rooms = (i) => floorRooms(p, alt, i);
   const items = runCompliance({
     zoningInput: zoningInput(p), z, alt, rooms, rules, nizam: val(p.zoning.nizam) || 'ayrik', subasman: p.design.subasman || 0,
-    roof: projectRoof(p), pending: pendingVerifications(p).length, party: partySides(p), ledger: alt ? buildLedger(z.results, alt, rules, rooms) : null,
+    roof: projectRoof(p), pending: pendingVerifications(p).length, party: partySides(p), ledger: alt ? ledgerOf(p) : null, basement: alt ? basementPlan(p) : null,
   }).filter((x) => !(villa && x.id === 'plan'));
   if (villa) items.push({ id: 'villa', group: 'Daireler', level: 'bilgi', title: 'Villa planları', detail: 'Villa iç planı ve merdiveni bu sürümde madde madde denetlenmez; parsel ve kütle satırları geçerlidir.', ref: '—' });
   ccache.key = key; ccache.val = items;
   return items;
+}
+
+/** Emsal defteri: bodrum planı varsa gerçek yerleşimle */
+export function ledgerOf(p, a = null) {
+  const alt = a || selectedAlternative(p);
+  return buildLedger(computeZoning(p).results, alt, rulesFor(p), (i) => floorRooms(p, alt, i), basementPlan(p, alt));
+}
+
+const bcache = { key: null, val: null };
+/** Bodrum kat planı (otopark, rampa, sığınak, teknik hacim). Bodrum yoksa ihtiyaç sayıları yine döner. */
+export function basementPlan(p, a = null) {
+  const z = computeZoning(p);
+  if (!z.ok || !z.results.footprint || p.buildingType === 'villa') return null;
+  const alt = a || selectedAlternative(p);
+  if (!alt) return null;
+  const r = z.results, rules = rulesFor(p), opts = p.design.basement || {};
+  const key = JSON.stringify([cache.zKey, cache.pKey, alt.id, alt.floors.map((f) => f.units.map((u) => [u.type, u.gross])), alt.core.width, opts, p.design.subasman || 0]);
+  if (bcache.key === key) return bcache.val;
+  const typ = alt.floors[Math.min(1, alt.floors.length - 1)], c = typ.coreRect, f = r.footprint;
+  // Kat holü: çekirdek genişliğindeki parça
+  const h = (typ.circulation.find((x) => x.kind === 'hall') || typ.circulation.find((x) => x.kind === 'corridor') || { rect: c }).rect;
+  const clip = [Math.max(h[0], c[0]), Math.max(h[1], c[1]), Math.min(h[2], c[2]), Math.min(h[3], c[3])], side = [Math.max(h[0], c[0]), h[1], Math.min(h[2], c[2]), h[3]], up = [h[0], Math.max(h[1], c[1]), h[2], Math.min(h[3], c[3])];
+  const ok = (q) => q[2] - q[0] > 1 && q[3] - q[1] > 1, lobby = ok(side) && !(ok(clip)) ? side : ok(up) ? up : h;
+  const cs = Math.cos(-f.frameAngle), sn = Math.sin(-f.frameAngle), O = f.world[0];
+  const parcel = p.parcel.points.map(([x, y]) => [(x - O[0]) * cs - (y - O[1]) * sn, (x - O[0]) * sn + (y - O[1]) * cs]);
+  const bh = rules.get('qty.basementHeight'), sub = p.design.subasman || 0, n = r.basementCount || 0;
+  const val = planBasement({
+    W: f.width, D: f.depth, parcel, roles: r.roles, edgeTypes: p.parcel.edgeTypes || {}, setbacks: r.edgeSetbacks, blind: partySides(p), coreRect: c, coreParts: typ.coreParts, lobby,
+    levels: Array.from({ length: n }, (_, i) => ({ index: i + 1, z: Math.round((sub - (i + 1) * bh) * 100) / 100, h: bh })), units: alt.floors.flatMap((x) => x.units), umumi: p.buildingType === 'ticari',
+    emsalArea: alt.floors.reduce((s, x) => s + x.floorArea, 0) - alt.core.width * alt.core.depth * alt.floors.length, rules, opts,
+  });
+  bcache.key = key; bcache.val = val;
+  return val;
 }
 
 /** Kesit, görünüş, pafta ve IFC'nin ortak kaynağı */
@@ -336,16 +371,25 @@ export function technicalModel(p) {
   const roof = { type: projectRoof(p), slope: rules.get('qty.roofSlope') };
   const W = r.footprint.width, D = r.footprint.depth;
   const lv = levels({ floors: alt.floors, groundHeight: r.groundHeight, typicalHeight: r.typicalHeight, subasman: p.design.subasman || 0, basements: r.basementCount || 0, basementHeight: rules.get('qty.basementHeight'), raft: rules.get('qty.raftThickness'), roof: roof.type, parapet: rules.get('roof.parapet'), ridge: (Math.min(W, D) / 2) * roof.slope });
-  const roomsOf = (i) => (alt.floors[i].commercial ? {} : floorRooms(p, alt, i));
+  const roomsOf = (i) => (alt.floors[i].commercial ? {} : floorRooms(p, alt, i)), basement = basementPlan(p);
   const typ = alt.floors[Math.min(1, alt.floors.length - 1)];
   const cuts = defaultCuts(typ, alt.core), sec = p.design.section || {};
   const len = (c) => (c.axis === 'y' ? W : D);
   if (Number.isFinite(sec.a)) cuts.a = { ...cuts.a, pos: sec.a * len(cuts.a), moved: true };
   if (Number.isFinite(sec.b)) cuts.b = { ...cuts.b, pos: sec.b * len(cuts.b), moved: true };
-  const base = { floors: alt.floors, core: alt.core, roomsOf, levels: lv, rules, roof, W, D };
+  // Kesit çizgisi bir duvarın tam üstüne gelirse o duvar boyunca kesmemek için en yakın mahal içine kaydırılır
+  for (const k of ['a', 'b']) {
+    const c = cuts[k], d = c.axis === 'y' ? 0 : 1, ed = new Set();
+    const put = (q) => { ed.add(Math.round(q[d] * 1000)); ed.add(Math.round(q[d + 2] * 1000)); };
+    alt.floors.forEach((f, i) => { f.units.forEach((u) => u.pieces.forEach(put)); f.circulation.forEach((x) => put(x.rect)); f.coreParts.forEach((x) => put(x.rect)); for (const res of Object.values(roomsOf(i) || {})) if (res && res.ok) res.rooms.forEach((x) => x.pieces.forEach(put)); });
+    if (basement && basement.ok) for (const l of basement.levels) [...l.rooms.map((x) => x.rect), ...l.aisles.map((x) => x.rect), ...l.stalls.map((x) => x.rect), l.inRamp.rect, l.outline].forEach(put);
+    const E = [...ed], free = (v) => v > 0.15 && v < len(c) - 0.15 && !E.some((e) => Math.abs(e / 1000 - v) < 0.06);
+    for (let s = 0; s <= 1.5; s += 0.05) { const v = [c.pos + s, c.pos - s].find(free); if (v !== undefined) { cuts[k] = { ...c, pos: Math.round(v * 1000) / 1000 }; break; } }
+  }
+  const base = { floors: alt.floors, core: alt.core, roomsOf, levels: lv, rules, roof, W, D, basement };
   return {
-    ...base, alt, r, cuts, axes: computeAxes(typ, rules.get('qty.columnSpan')),
+    ...base, alt, r, cuts, axes: basement && basement.ok ? basement.axes : computeAxes(typ, rules.get('qty.columnSpan')), columns: basement && basement.ok ? basement.columns : null,
     section: (k) => buildSection({ ...base, ...cuts[k] }),
-    rooms: () => roomSchedule(alt.floors, roomsOf), openings: () => openingSchedule(alt.floors, roomsOf, rules, r.groundHeight),
+    rooms: () => roomSchedule(alt.floors, roomsOf, basement), openings: () => openingSchedule(alt.floors, roomsOf, rules, r.groundHeight, basement),
   };
 }

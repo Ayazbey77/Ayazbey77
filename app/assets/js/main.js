@@ -25,19 +25,21 @@ import * as Denetim from './views/denetim.js';
 import * as Kesit from './views/kesit.js';
 import * as Pafta from './views/pafta.js';
 import * as Gunes from './views/gunes.js';
+import * as Bodrum from './views/bodrum.js';
 
-const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report, metraj: Cost, denetim: Denetim, kesit: Kesit, pafta: Pafta, gunes: Gunes };
+const VIEWS = { projeler: Projects, belge: Documents, parsel: Parcel, imar: Zoning, kurgu: Design, sonuc: Results, mevzuat: Rules, hesap: Account, rapor: Report, metraj: Cost, denetim: Denetim, kesit: Kesit, pafta: Pafta, gunes: Gunes, bodrum: Bodrum };
 const STEPS = [
   { id: 'belge', n: 1, label: 'Belge aktarımı', sub: 'İmar durumu, çap, koordinat' },
   { id: 'parsel', n: 2, label: 'Parsel geometrisi', sub: 'Köşeler, kenarlar, ön cephe' },
   { id: 'imar', n: 3, label: 'İmar hesabı', sub: 'TAKS, KAKS, çekmeler' },
   { id: 'kurgu', n: 4, label: 'Yapı kurgusu', sub: 'Kat ve daire dağılımı' },
   { id: 'sonuc', n: 5, label: 'Sonuç', sub: 'Planlar, özet, çıktı' },
-  { id: 'denetim', n: 6, label: 'Denetim', sub: 'Yönetmelik maddeleriyle' },
-  { id: 'kesit', n: 7, label: 'Kesit ve görünüş', sub: 'Kotlar, akslar, çatı' },
-  { id: 'gunes', n: 8, label: 'Güneş ve gölge', sub: 'Cephe güneşlenmesi' },
-  { id: 'pafta', n: 9, label: 'Pafta seti', sub: 'PDF, DXF, IFC, Excel' },
-  { id: 'metraj', n: 10, label: 'Metraj ve maliyet', sub: 'Miktarlar, maliyet, yatırım' },
+  { id: 'bodrum', n: 6, label: 'Bodrum kat', sub: 'Otopark, rampa, sığınak' },
+  { id: 'denetim', n: 7, label: 'Denetim', sub: 'Yönetmelik maddeleriyle' },
+  { id: 'kesit', n: 8, label: 'Kesit ve görünüş', sub: 'Kotlar, akslar, çatı' },
+  { id: 'gunes', n: 9, label: 'Güneş ve gölge', sub: 'Cephe güneşlenmesi' },
+  { id: 'pafta', n: 10, label: 'Pafta seti', sub: 'PDF, DXF, IFC, Excel' },
+  { id: 'metraj', n: 11, label: 'Metraj ve maliyet', sub: 'Miktarlar, maliyet, yatırım' },
 ];
 
 export const store = new Store();
@@ -78,7 +80,7 @@ function stepStatus(id) {
   if (id === 'imar') return !z ? 'todo' : z.ok ? (z.notes.some((n) => n.level === 'warn') ? 'warn' : 'done') : 'error';
   if (id === 'kurgu') { if (!z || !z.ok) return 'todo'; const pl = computePlan(p); return pl.ok ? (pl.warnings.length ? 'warn' : 'done') : 'error'; }
   if (id === 'denetim') { if (p.parcel.points.length < 3) return 'todo'; const c = countLevels(compliance(p)); return c.ihlal ? 'error' : c.eksik || c.uyari ? 'warn' : 'done'; }
-  if (['sonuc', 'metraj', 'kesit', 'gunes', 'pafta'].includes(id)) return z && z.ok ? 'ready' : 'todo';
+  if (['sonuc', 'metraj', 'kesit', 'gunes', 'pafta', 'bodrum'].includes(id)) return z && z.ok ? 'ready' : 'todo';
   return 'todo';
 }
 
