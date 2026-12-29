@@ -1,0 +1,1 @@
+{ "name": "ayaz-metraj", "private": true, "version": "1.0.0", "type": "module", "description": "DWG/DXF projeden metraj ve kullanıcı birim fiyatıyla maliyet", "scripts": { "test": "node --test \"tests/*.test.mjs\"" } }
