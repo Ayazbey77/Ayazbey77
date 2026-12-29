@@ -1,19 +1,22 @@
 /**
- * Fiyat motoru ve KESİNLİK KİLİDİ.
- * Kural (kullanıcı talebi): Bir kalemdeki bütün satırlar kesin değilse o kalem için FİYAT VERİLMEZ; yalnız metraj ve neden yazılır.
- * Bütün kalemler kesin ve fiyatlı olmadan genel toplam verilmez.
+ * Fiyat motoru.
+ * 1. Projede yazan değer esastır. Proje kendi içinde çelişiyor veya hatalı görünüyorsa satır 'uyarili' olur: projedeki değerle hesaplanır ve FİYATLANIR, uyarısı yanında gösterilir.
+ * 2. Projede hiç yazmayan / okunamayan değer 'belirsiz'dir: uydurulmaz. O kalemin metrajı kısmi gösterilir, fiyatı kullanıcı eksiği girene kadar verilmez.
+ * 3. araToplam = fiyatı çıkan kalemlerin toplamı (hangi kalemlerin dışında kaldığı yazılır). genelToplam yalnız eksik kalem yokken vardır.
  */
 import { KALEM } from './kalemler.js';
 
 const sayi = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 const yuvarla = (v) => Math.round(v * 100 + (v >= 0 ? 1e-7 : -1e-7)) / 100;
 
+const OKUNDU = new Set(['kesin', 'uyarili', 'onayli']);
+
 /** Satırın miktarı güvenilir mi? Bozuk değerli, sıfır/negatif veya birimi kataloğa uymayan "kesin" satır da belirsiz sayılır. */
 export function kesinMi(s) {
   const k = KALEM.get(s.kalem);
-  return (s.durum === 'kesin' || s.durum === 'onayli') && Number.isFinite(s.miktar) && s.miktar > 0 && !!k && s.birim === k.birim;
+  return OKUNDU.has(s.durum) && Number.isFinite(s.miktar) && s.miktar > 0 && !!k && s.birim === k.birim;
 }
-const nedenBul = (s) => s.durum !== 'kesin' && s.durum !== 'onayli' ? s.neden || 'miktar kesinleşmedi'
+const nedenBul = (s) => !OKUNDU.has(s.durum) ? s.neden || 'miktar kesinleşmedi'
   : !KALEM.has(s.kalem) ? 'tanınmayan kalem' : s.birim !== KALEM.get(s.kalem).birim ? `birim uyuşmuyor (${s.birim})` : 'geçersiz miktar';
 
 /**
@@ -26,7 +29,7 @@ export function hesapla(satirlar, fiyatlar = {}, { haric = [], eksikler = [], so
   const h = new Set(haric), m = new Map(), kimlik = new Set(), engeller = [];
   const al = (id, birim) => {
     let o = m.get(id);
-    if (!o) { const k = KALEM.get(id) || { grup: 'Diğer', ad: id, birim }; m.set(id, o = { id, grup: k.grup, ad: k.ad, birim: k.birim, ham: 0, satir: 0, belirsiz: 0, nedenler: [] }); }
+    if (!o) { const k = KALEM.get(id) || { grup: 'Diğer', ad: id, birim }; m.set(id, o = { id, grup: k.grup, ad: k.ad, birim: k.birim, ham: 0, satir: 0, belirsiz: 0, uyarili: 0, nedenler: [] }); }
     return o;
   };
   for (const s of satirlar) {
@@ -34,7 +37,7 @@ export function hesapla(satirlar, fiyatlar = {}, { haric = [], eksikler = [], so
     const etiket = `${s.kat ? s.kat + ' ' : ''}${s.ad}`;
     if (kimlik.has(s.id)) { o.belirsiz++; o.nedenler.push(`${etiket}: aynı eleman iki kez okundu`); continue; }
     kimlik.add(s.id); o.satir++;
-    if (kesinMi(s)) o.ham += s.miktar; else { o.belirsiz++; o.nedenler.push(`${etiket}: ${nedenBul(s)}`); }
+    if (kesinMi(s)) { o.ham += s.miktar; if (s.durum === 'uyarili') o.uyarili++; } else { o.belirsiz++; o.nedenler.push(`${etiket}: ${nedenBul(s)}`); }
   }
   for (const e of eksikler) {
     if (!KALEM.has(e.kalem)) { engeller.push({ id: e.kalem, ad: e.neden || e.kalem, sebep: 'belirsiz' }); continue; }

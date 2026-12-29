@@ -17,7 +17,7 @@ const cp1254 = new TextDecoder('windows-1254');
 /** Sta4CAD yazı sonu dolgusu (ÿ), %%c/ƒ çap işareti ve \U+XXXX kaçışlarını temizler */
 export function cleanText(s) {
   return s.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/%%[cC]/g, 'Ø').replace(/ƒ/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%%/g, '%').replace(/%%[uUoOkK]/g, '')
+    .replace(/%%[cC]/g, 'Ø').replace(/[ƒΦφϕø∅⌀]/g, 'Ø').replace(/%%[dD]/g, '°').replace(/%%[pP]/g, '±').replace(/%%%/g, '%').replace(/%%[uUoOkK]/g, '').replace(/%%(\d{3})/g, (_, k) => cp1254.decode(new Uint8Array([Number(k) & 255])))
     .replace(/ÿ+/g, '').replace(/\s+/g, ' ').trim();
 }
 export function cleanMText(s) {
@@ -51,14 +51,15 @@ export function parseDxf(bytes, onProgress) {
   const names = new Map();
   const intern = (s) => { const v = names.get(s); if (v !== undefined) return v; names.set(s, s); return s; };
 
-  const doc = { insunits: 0, layers: new Map(), blocks: new Map(), ents: [], okunmayan: {} };
+  const doc = { insunits: 0, layers: new Map(), blocks: new Map(), ents: [], okunmayan: {}, kagit: 0 };
   let section = '', table = '', type = '', e = null, block = null, poly = null, insert = null, hv = '', tick = 0, curLayer = null;
   const isEnt = () => section === 'ENTITIES' || section === 'BLOCKS';
   const flush = () => {
     if (!e) return;
     const x = e; e = null;
     if (x.type === 'BLOCK') { block = { x: x.x || 0, y: x.y || 0, ents: [] }; doc.blocks.set(x.name, block); return; }
-    if (x.hidden || x.paper) return;
+    if (x.paper) { doc.kagit++; return; }
+    if (x.hidden) return;
     if (x.type === 'VERTEX') { if (poly && !(x.flags & 16 && x.flags & 128)) { poly.pts.push([x.x || 0, x.y || 0]); poly.bulges.push(x.bulge || 0); } return; }
     if (x.type === 'SEQEND') { poly = null; insert = null; return; }
     if (x.type === 'ATTRIB') { if (insert) insert.attribs.push([x.tag || '', x.s || '']); return; }
@@ -186,5 +187,17 @@ export function flatten(doc, { skipHiddenLayers = true, maxDepth = 12, dedupe = 
     }
   };
   walk(doc.ents, ID, '', null, 0);
-  return { prims, inserts, duplicates, missing: [...missing], insunits: doc.insunits, okunmayan: doc.okunmayan, gizliKatman: gizli };
+  // Üst üste birebir aynı çizilmiş nesne (çizimde sık görülen kopya) bir kez sayılır
+  const gorulen = new Set(), tek = []; let ustUste = 0;
+  const f3 = (v) => Math.round(v * 1000);
+  const ox = prims.length ? (prims[0].x ?? prims[0].x1 ?? prims[0].pts[0][0]) : 0, oy = prims.length ? (prims[0].y ?? prims[0].y1 ?? prims[0].pts[0][1]) : 0;
+  for (const p of prims) {
+    let k = null;
+    if (p.t === 'T') k = `T${p.s}|${f3(p.x - ox)}|${f3(p.y - oy)}|${f3(p.h)}`;
+    else if (p.t === 'L') { const a = f3(p.x1 - ox), b = f3(p.y1 - oy), c = f3(p.x2 - ox), d = f3(p.y2 - oy); k = a < c || (a === c && b <= d) ? `${p.layer}|${a}|${b}|${c}|${d}` : `${p.layer}|${c}|${d}|${a}|${b}`; }
+    else if (p.t === 'P') k = `P${p.layer}|${p.closed}|${p.pts.map(([x, y]) => f3(x - ox) + ',' + f3(y - oy)).join(';')}`;
+    if (k !== null) { if (gorulen.has(k)) { ustUste++; continue; } gorulen.add(k); }
+    tek.push(p);
+  }
+  return { prims: tek, ustUste, inserts, duplicates, missing: [...missing], insunits: doc.insunits, okunmayan: doc.okunmayan, kagitUzayi: doc.kagit, gizliKatman: gizli };
 }

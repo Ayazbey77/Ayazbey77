@@ -40,6 +40,8 @@ test('LWPOLYLINE, eski POLYLINE ve ölçü', () => {
 test('yazı temizliği', () => {
   assert.equal(cleanText('27ƒ8/9 etr. l=150ÿÿÿÿ'), '27Ø8/9 etr. l=150');
   assert.equal(cleanText('%%c12  l=100'), 'Ø12 l=100');
+  assert.equal(cleanText('20 m%%178'), '20 m²');
+  assert.equal(cleanText('8Φ14 ve 3∅12'), '8Ø14 ve 3Ø12');
   assert.equal(cleanMText('{\\fArial|b0;Yatak\\POd.}'), 'Yatak Od.');
 });
 
@@ -68,4 +70,11 @@ test('KİLİT: aynı kimlik, yanlış birim, tanınmayan eksik, yanıtsız soru,
   assert.equal(hesapla([a], f, { sorular: [{ id: 'q', mesaj: 'kopya mı?' }] }).genelToplam, null);
   const r = hesapla([a, S('sap', null, 'belirsiz')], f, { haric: ['sap'] });
   assert.equal(r.genelToplam, 15000); assert.equal(r.kismi, true);
+});
+test('proje hatalıysa: projedeki değer fiyatlanır ve uyarı sayılır; yazmayan değer uydurulmaz', () => {
+  const f = { 'kalip.kolon': 1500, 'beton.merdiven': 3000 };
+  const r = hesapla([S('kalip.kolon', 10), S('kalip.kolon', 5, 'uyarili', { neden: 'iki farklı değer' })], f);
+  assert.equal(r.kalemler[0].tutar, 22500); assert.equal(r.kalemler[0].uyarili, 1); assert.equal(r.genelToplam, 22500);
+  const q = hesapla([S('kalip.kolon', 10), S('beton.merdiven', null, 'belirsiz', { birim: 'm³', neden: 'kalınlık yazmıyor' })], f);
+  assert.equal(q.araToplam, 15000); assert.equal(q.genelToplam, null); assert.equal(q.engeller.length, 1);
 });

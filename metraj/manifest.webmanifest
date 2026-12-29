@@ -1,0 +1,10 @@
+{
+  "name": "Ayaz Metraj", "short_name": "Metraj", "lang": "tr", "id": "./", "start_url": "./", "scope": "./", "display": "standalone",
+  "description": "DWG ve DXF projelerinden inşaat metrajı", "background_color": "#ffffff", "theme_color": "#0b4a99",
+  "icons": [
+    { "src": "img/icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "img/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
