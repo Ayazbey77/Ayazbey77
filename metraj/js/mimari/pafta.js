@@ -39,7 +39,7 @@ export function paftalar(flat) {
   const out = [], sorunlu = [];
   for (const t of basliklar) {
     const aday = cer.filter((k) => icinde(k, t.x, t.y)).sort((a, b) => (a[2] - a[0]) * (a[3] - a[1]) - (b[2] - b[0]) * (b[3] - b[1]));
-    let k = aday.find((q) => sayYazi(q, 12));
+    let k = aday.find((q) => sayYazi(q, 12)) || aday.findLast((q) => sayYazi(q, 4)); // az yazılı küçük paftada en dıştaki çerçeve
     if (k && basliklar.some((u) => u !== t && icinde(k, u.x, u.y))) {
       k = bol(k, t, cizgi); // çerçeve boydan boya çizgiyle ikiye bölünmüşse başlığın olduğu parça
       if (basliklar.some((u) => u !== t && icinde(k, u.x, u.y))) k = null; // birden çok başlığı saran çerçeve pafta değildir

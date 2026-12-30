@@ -125,15 +125,23 @@ function cizgiYeri(k, uz, b) {
   const m = (lo + hi) / 2 - a.en; return { x: a.x - uy * m, y: a.y + ux * m, ux, uy, oturdu: true };
 }
 
-export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set()) {
+export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set(), genis = false) {
   const e = etiketler(yaziHepsi), { mahal, adsiz } = mahaller(e, b);
   const ac = acikliklar(e, primsHepsi, b);
-  // çalışma penceresi: mahal ve doğrama yazılarının çevresi + 5 m
+  // çalışma penceresi: mahal ve doğrama yazılarının çevresi + 12 m
   const n = [...mahal.map((m) => m.t), ...adsiz.map((q) => q.t), ...ac.aciklik.map((o) => o.t)], k = [Infinity, Infinity, -Infinity, -Infinity];
   for (const t of n) { k[0] = Math.min(k[0], t.x); k[1] = Math.min(k[1], t.y); k[2] = Math.max(k[2], t.x); k[3] = Math.max(k[3], t.y); }
-  const pen = [Math.max(pf.kutu[0], k[0] - 500 * b), Math.max(pf.kutu[1], k[1] - 500 * b), Math.min(pf.kutu[2], k[2] + 500 * b), Math.min(pf.kutu[3], k[3] + 500 * b)];
-  const sonuc = { mahal, adsiz, aciklik: ac.aciklik, bosYay: ac.bosYay, kopya: ac.kopya, etiket: e, gecit: [], duvar: [], sivaVar: false };
+  const pay = (genis ? 3000 : 1200) * b; let pen = [Math.max(pf.kutu[0], k[0] - pay), Math.max(pf.kutu[1], k[1] - pay), Math.min(pf.kutu[2], k[2] + pay), Math.min(pf.kutu[3], k[3] + pay)];
+  const sonuc = { mahal, adsiz, aciklik: ac.aciklik, bosYay: ac.bosYay, kopya: ac.kopya, etiket: e, gecit: [], duvar: [], sivaVar: false, cati: !!pf.cati };
   if (!mahal.length || !(pen[2] > pen[0]) || (pen[2] - pen[0]) * (pen[3] - pen[1]) / b / b > 6e7) return sonuc;
+  // pencereyi yapının çizgilerine daralt (aks çizgileri ve boş kâğıt ızgaraya girmesin)
+  let daraldi = false;
+  if (!genis) {
+    const q = [Infinity, Infinity, -Infinity, -Infinity]; let say = 0; const kat = (x, y) => { if (x < pen[0] || x > pen[2] || y < pen[1] || y > pen[3]) return; if (x < q[0]) q[0] = x; if (x > q[2]) q[2] = x; if (y < q[1]) q[1] = y; if (y > q[3]) q[3] = y; };
+    for (const p of primsHepsi) { const s = katmanSinifi(p.layer); if (s !== 'duvar' && s !== 'kolon' && s !== 'aciklik') continue; say++; if (p.t === 'L') { kat(p.x1, p.y1); kat(p.x2, p.y2); } else if (p.t === 'P') for (const [x, y] of p.pts) kat(x, y); }
+    for (const t of n) kat(t.x, t.y);
+    if (say > 50) { const m = 150 * b, d = [Math.max(pen[0], q[0] - m), Math.max(pen[1], q[1] - m), Math.min(pen[2], q[2] + m), Math.min(pen[3], q[3] + m)]; daraldi = d.some((v, i) => v !== pen[i]); for (const i of [0, 1]) d[i] = pen[i] + Math.floor((d[i] - pen[i]) / b) * b; /* ızgara hizası değişmesin */ pen = d; }
+  }
   const iz = new Izgara(pen, b); sonuc.iz = iz;
   for (const t of yaziHepsi) { const q = /BRUT.*?ALAN.*?[:=]\s*(\d+[.,]?\d*)\s*M/.exec(t.S); if (q) { sonuc.brut = Number(q[1].replace(',', '.')); break; } }
   const parca = [], kolonP = [], bbox = [Infinity, Infinity, -Infinity, -Infinity], kanat = new Set([...ac.kanat].map((c) => c.slice(0, 4).join()));
@@ -161,6 +169,7 @@ export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set()) {
     }
     for (const [l, [v, t]] of say) if (v > 1500 && v > 0.45 * t) duvarKat.add(l);
   }
+  sonuc.duvarCizgi = parca.reduce((t, q) => t + (q[0] === 'duvar' || duvarKat.has(q[5]) ? 1 : 0), 0);
   const cizB = (q, uzat = 0) => { const L = Math.hypot(q[3] - q[1], q[4] - q[2]) || 1, a = ((q[3] - q[1]) / L) * uzat * b, c = ((q[4] - q[2]) / L) * uzat * b; return [q[1] - a, q[2] - c, q[3] + a, q[4] + c]; };
   const acikP = [];
   for (const q of parca) {
@@ -189,7 +198,7 @@ export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set()) {
     const km = (v[0] + v[1]) / 2; o.x -= o.uy * km * b; o.y += o.ux * km * b; o.kalin = v[1] - v[0];
   }
   const kapandi = (q) => { const mx = (q[1] + q[3]) / 2, my = (q[2] + q[4]) / 2; return kapanan.some((o) => { const dx = (mx - o.x) / b, dy = (my - o.y) / b; return Math.abs(dx * o.ux + dy * o.uy) < o.w / 2 + 12 && Math.abs(-dx * o.uy + dy * o.ux) < 26; }); };
-  for (const q of acikP) if (!kapandi(q)) iz.ciz(...cizB(q, 9), B.aciklik);
+  for (const q of acikP) iz.ciz(...cizB(q, 9), kapandi(q) ? B.ham : B.aciklik);
   const ekler = []; // boşta biten duvar uçları
   for (const q of parca) if (q[0] === 'siva' || q[0] === 'duvar' || q[0] === 'kolon' || duvarKat.has(q[5])) {
     const L = Math.hypot(q[3] - q[1], q[4] - q[2]); if (L < 15 * b) continue; const ux = (q[3] - q[1]) / L, uy = (q[4] - q[2]) / L;
@@ -201,18 +210,18 @@ export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set()) {
   const aciklikMi = (mx, my, ux, uy, L) => ac.aciklik.some((o) => o.cx !== undefined && Math.abs(o.ux * uy - o.uy * ux) < 0.1 && Math.abs((mx - o.cx) * -o.uy + (my - o.cy) * o.ux) < 40 && Math.abs((mx - o.cx) * o.ux + (my - o.cy) * o.uy) < o.w / 2 + 5 && L < o.w + 30);
   const kolonlar = kolonP.filter((q) => q.s === 'kolon'); sonuc.kolonlar = kolonlar;
   // --- odalar
-  const K0 = DUVARLIK | B.siva | B.kisa, S = [K0, K0 | B.ek, K0 | B.diger, K0 | B.ek | B.diger, 255]; let sivaK = [];
+  const K0 = DUVARLIK | B.siva | B.kisa, S = [K0, K0 | B.ek, K0 | B.diger, K0 | B.ek | B.diger, K0 | B.ham, K0 | B.ham | B.ek | B.diger, 255 | B.ham]; let sivaK = [];
   mahal.forEach((m, i) => { m.no = i + 1; });
   for (const m of [...mahal].sort((p, q) => (p.A ?? 1e9) - (q.A ?? 1e9))) {
     if (m.dos === undefined && m.duv === undefined && BOSLUK.test(m.S)) continue; // boşluk: kaplaması yok, ölçülmez
     let en = null, kaba = null; const [ax, ay] = orta(m.t, b);
-    let onceki = '';
+    let onceki = '', oncekiSay = 0;
     for (const maske of S) {
       if (en && en.acik < 5 && en.fark < 0.03) break;
       const s = iz.bos(iz.cx(ax), iz.cy(ay), maske | B.merdiven); if (!s) continue;
-      const r = iz.tasir(s[0], s[1], maske, m.A === null ? 3e6 : Math.max(2e4, 2.2 * m.A * 1e4)); if (!r) continue; const im = [r.say, r.x0, r.x1, r.y0, r.y1].join(); if (im === onceki) continue; onceki = im;
+      const r = iz.tasir(s[0], s[1], maske, m.A === null ? 3e6 : Math.max(2e4, 2.2 * m.A * 1e4)); if (!r) continue; const im = [r.x0, r.x1, r.y0, r.y1].join(); if (im === onceki && Math.abs(r.say - oncekiSay) < 0.01 * r.say) continue; onceki = im; oncekiSay = r.say; // yalnız içerideki eşya çizgisi değişti
       let ham = iz.kontur(r, maske); if (!ham || ham.length < 3) continue;
-      let bol = r; if (yarikVar(ham)) { const y = iz.yumusat(r); if (y) { bol = y; ham = iz.kontur(y, maske) || ham; } }
+      let bol = r; if ((m.A === null || Math.abs(olc(ham).alan - m.A) < 0.6 * m.A) && yarikVar(dikenAt(ham))) { const y = iz.yumusat(r); if (y) { bol = y; ham = iz.kontur(y, maske) || ham; } }
       const p0 = dikenAt(kasaDuzle(dikenAt(ham), aciklikMi)), kb = iz.kaba(p0, B.duvar | B.kolon, B.siva, medyan(sivaK) || 0); sivaK.push(...kb.kay); if (sivaK.length > 400) sivaK = sivaK.slice(-200);
       for (const p of kb.kay.length ? [p0, dikenAt(kasaDuzle(dikenAt(kb.p), aciklikMi))] : [p0]) {
         const o = olc(p), serbest = serbestKolon(p, kolonlar), ks = serbest.reduce((t, q) => t + q.alan, 0);
@@ -223,9 +232,12 @@ export function planOku(pf, yaziHepsi, primsHepsi, b, esya = new Set()) {
         if (uygun && (!en || (acik < 5 && en.acik >= 5) || (fark < en.fark - 0.002 && (acik < 5 || en.acik >= 5)))) { en = c; iz.boya(c.r, m.no); }
       }
     }
+    if (!kaba && m.A) m.isin = isinOlc(iz, ax, ay, m.A); // sınırı kapanmayan mahal: karşılıklı duvar aralığı
     m.iz = en; m.kaba = kaba; if (m.A === null && en) m.A = Math.round((en.alan - en.kol) * 100) / 100;
     if (!en && kaba && kaba.fark < 0.35) { const r = iz.tasir(kaba.tohum[0], kaba.tohum[1], kaba.maske, 4e6); if (r) iz.boya(r, m.no); } // ölçüsü tutmasa da boşluklar doğru mahalle bağlansın
   }
+  // daraltılan pencere bir mahalli kesmiş olabilir: o zaman geniş pencereyle baştan
+  if (daraldi && mahal.some((m) => !m.kaba && !(m.dos === undefined && m.duv === undefined && BOSLUK.test(m.S))) && kenarDolu(iz)) return planOku(pf, yaziHepsi, primsHepsi, b, esya, true);
   if (iz) yanlar(iz, ac.aciklik, mahal);
   duvarlar(iz, sonuc, b);
   sonuc.etiketsizPen = etiketsizPencere(primsHepsi, ac, b);
@@ -284,21 +296,25 @@ function duvarlar(iz, sonuc, b) {
   const { w, h, g, sahip } = iz, E = DUVARLIK | B.diger | B.kisa, n = w * h, kom = dizi('kom', Int32Array, n), st = dizi('st', Int32Array, n), dis = new Set();
   const engel = (i) => (g[i] & E) !== 0; let no = 0; const list = [null];
   // sıva çizgisi açıklık değildir; dış bölge kenardan taşar
-  const kos = (tohum, id) => (list[id] = { id, ...iz.doldur(tohum, E, kom, id, Infinity, true) });
+  const kos = (tohum, id) => (list[id] = { id, ...iz.parca(tohum, E, kom, id) });
   const kenar = []; for (let x = 0; x < w; x++) kenar.push(x, (h - 1) * w + x); for (let y = 0; y < h; y++) kenar.push(y * w, y * w + w - 1);
   // yapının dışı: çizgiler (sıva ve eksik duvar uzatması dahil, dış merdiven hariç) engel sayılarak kenardan taşırılır
   const disTasir = (M, hedef, id) => iz.doldur(kenar, M, hedef, id);
   disTasir(255 & ~B.merdiven, kom, ++no); list[1] = { id: 1, x0: 0, y0: 0, x1: w - 1, y1: h - 1, say: n, mah: 0 }; dis.add(1);
-  const tek = [0]; for (let i = 0; i < n; i++) if (!kom[i] && !(g[i] & E)) { tek[0] = i; kos(tek, ++no); }
+  for (let i = 0; i < n; i++) if (!kom[i] && !sahip[i] && !(g[i] & E)) kos(i, ++no);
   // hariç hücreler: kolonlar, kapı/pencere boşlukları, 'betonarme perde' yazılı parçalar
   const haric = dizi('haric', Uint8Array, n);
   for (const k of sonuc.kolonlar) { let a = w, c = h, d = 0, e = 0; for (const [x, y] of k.pts) { a = Math.min(a, x); c = Math.min(c, y); d = Math.max(d, x); e = Math.max(e, y); } for (let y = Math.max(0, Math.ceil(c)); y <= Math.min(h - 1, e); y++) for (let x = Math.max(0, Math.ceil(a)); x <= Math.min(w - 1, d); x++) if (noktaIcinde(k.pts, x, y)) haric[y * w + x] = 1; }
-  for (const o of sonuc.aciklik) if (o.cx !== undefined) for (let u = -o.w / 2; u <= o.w / 2; u += 0.5) for (let v = -25; v <= 25; v += 0.5) { const x = Math.round(o.cx + o.ux * u - o.uy * v), y = Math.round(o.cy + o.uy * u + o.ux * v); if (x >= 0 && y >= 0 && x < w && y < h) haric[y * w + x] = 1; }
+  for (const o of sonuc.aciklik) if (o.cx !== undefined) {
+    if (Math.abs(o.ux * o.uy) < 1e-4) { const X = Math.abs(o.ux) > 0.5 ? o.w / 2 : 25, Y = Math.abs(o.ux) > 0.5 ? 25 : o.w / 2, x1 = Math.min(w - 1, Math.round(o.cx + X)); for (let y = Math.max(0, Math.round(o.cy - Y)); y <= Math.min(h - 1, Math.round(o.cy + Y)); y++) haric.fill(1, y * w + Math.max(0, Math.round(o.cx - X)), y * w + x1 + 1); continue; }
+    for (let u = -o.w / 2; u <= o.w / 2; u += 0.5) for (let v = -25; v <= 25; v += 0.5) { const x = Math.round(o.cx + o.ux * u - o.uy * v), y = Math.round(o.cy + o.uy * u + o.ux * v); if (x >= 0 && y >= 0 && x < w && y < h) haric[y * w + x] = 1; }
+  }
   const perde = new Set(); for (const t of sonuc.etiket.perde) { const [ox, oy] = orta(t, b), s = iz.bos(iz.cx(ox), iz.cy(oy), E, 20); if (s) { const k = kom[s[1] * w + s[0]]; if (list[k] && !dis.has(k)) perde.add(k); } }
   sonuc.perdeParca = perde.size;
   const acikMah = new Set(sonuc.mahal.filter((m) => ACIK_MAHAL.test(m.S)).map((m) => m.no));
-  const uygun = (i) => kom[i] > 1 && !sahip[i] && !haric[i] && !perde.has(kom[i]);
-  const komsu = (i, adim, sinir) => { for (let d = 1, j = i; d < 14; d++) { j += adim; if (j < 0 || j >= n || (sinir && ((j / w) | 0) !== ((i / w) | 0))) return -1; if (sahip[j]) return sahip[j]; if (kom[j] === 1) return -1; } return 0; }; // yüzle sıva çizgisi arasındaki ince boşluk atlanır
+  // duvar içi olabilecek hücreler; sonraki adımlar yalnız bunları gezer
+  const uy = dizi('uy', Uint8Array, n); let nU = 0; for (let i = 0; i < n; i++) if (kom[i] > 1 && !haric[i] && !perde.has(kom[i])) { uy[i] = 1; st[nU++] = i; } const U = st.slice(0, nU);
+  const komsu = (i, adim, sinir) => { for (let d = 1, j = i; d < 20; d++) { j += adim; if (j < 0 || j >= n || (sinir && ((j / w) | 0) !== ((i / w) | 0))) return -1; if (sahip[j]) return sahip[j]; if (kom[j] === 1) return -1; } return 0; }; // yüzle sıva çizgisi arasındaki ince boşluk atlanır
   // --- geçitler: iki mahal arasında, iki ucu dik çizgiyle kapalı, yüzünde sıva çizgisi olmayan ve kolon/kapı olmayan parça
   if (sonuc.sivaVar) for (const k of list) if (k && k.id > 1 && !k.mah && !perde.has(k.id)) {
     const bw = k.x1 - k.x0 + 2, bh = k.y1 - k.y0 + 2, kal = Math.min(bw, bh), uz = Math.max(bw, bh); if (kal < 5 || kal > 45 || uz < 60 || uz > 450 || k.say < 0.95 * (bw - 1) * (bh - 1)) continue;
@@ -308,24 +324,27 @@ function duvarlar(iz, sonuc, b) {
     const m = sah.map((q) => [...q].sort((p, r) => r[1] - p[1])[0]?.[0] || 0);
     if (yuz[0] < 0.15 * ornek && yuz[1] < 0.15 * ornek && m[0] && m[1] && m[0] !== m[1] && !acikMah.has(m[0]) && !acikMah.has(m[1]) && m.every((q) => sivaOrani(iz, sonuc.mahal[q - 1]) > 0.25)) sonuc.gecit.push({ en: uz, kal, m, kutu: [k.x0, k.y0, k.x1, k.y1], id: k.id });
   }
-  const gec = new Set(sonuc.gecit.map((q) => q.id));
+  const gec = new Set(sonuc.gecit.map((q) => q.id)); if (gec.size) for (let z = 0; z < nU; z++) if (gec.has(kom[U[z]])) uy[U[z]] = 0;
   // --- kalınlığa göre boy
   const boy = new Map(), kalH = dizi('kalH', Uint8Array, n), disH = dizi('disH', Uint8Array, n); const ekle = (t, d, v) => { const q = (d ? 'dis|' : 'ic|') + t; boy.set(q, (boy.get(q) || 0) + v); };
-  const vr = dizi('vr', Uint16Array, n), hrz = dizi('hrz', Uint16Array, n);
-  for (let i = 0; i < n; i++) vr[i] = g[i] & E ? 0 : i >= w ? vr[i - w] + 1 : 1; // yukarı doğru sayım, sonra geri yay
-  for (let i = n - w - 1; i >= 0; i--) if (vr[i] && vr[i + w]) vr[i] = vr[i + w];
-  for (let y = 0; y < h; y++) for (let x = 0; x < w;) { const i = y * w + x; if (engel(i)) { x++; continue; } let e = x; while (e < w && !engel(y * w + e)) e++; for (let j = x; j < e; j++) hrz[y * w + j] = e - x; x = e; }
-  const isle = (i, adim, t, sinir, karsi) => { let u = 0, k = 0; for (let q = 0, j = i; q < t; q++, j += adim) { if (uygun(j) && !gec.has(kom[j])) u++; if (karsi[j] > t) k++; } if (u < 0.6 * t || k < 0.5 * t) return; const a = komsu(i, -adim, sinir), c = komsu(i + (t - 1) * adim, adim, sinir), d = a === -1 || c === -1 || acikMah.has(a) || acikMah.has(c); ekle(t + 1, d, 1); for (let q = 0, j = i; q < t; q++, j += adim) { kalH[j] = t + 1; disH[j] = d ? 1 : 0; } };
-  for (let i = 0; i < n; i++) if (!engel(i)) {
-    const x = i % w; if (hrz[i] >= 6 && hrz[i] <= 44 && (x === 0 || engel(i - 1))) isle(i, 1, hrz[i], true, vr);
-    if (vr[i] >= 6 && vr[i] <= 44 && (i < w || engel(i - w))) isle(i, w, vr[i], false, hrz);
+  const uzun = (j, adim, t) => { let k = 1; for (let q = j + adim; q >= 0 && q < n && !(g[q] & E); q += adim) if (++k > t) return true; for (let q = j - adim; q >= 0 && q < n && !(g[q] & E); q -= adim) if (++k > t) return true; return false; };
+  // iki yüzü de duvar/kolon/doğrama çizgisi olmalı (mobilya, tefriş çizgileri duvar sayılmaz); katmanı hiç tanınmayan çizimde her çizgi olur
+  const yuzBit = sonuc.duvarCizgi > 40 ? DUVARLIK | B.kisa : E;
+  const isle = (i, adim, t, dik) => { const y0 = i - adim, y1 = i + t * adim; if (y0 >= 0 && !(g[y0] & yuzBit) || y1 < n && !(g[y1] & yuzBit)) return; let u = 0, k = 0; for (let q = 0, j = i; q < t; q++, j += adim) { if (uy[j]) u++; if (uzun(j, dik, t)) k++; } if (u < 0.6 * t || k < 0.5 * t) return; const sinir = adim === 1, a = komsu(i, -adim, sinir), c = komsu(i + (t - 1) * adim, adim, sinir), d = a === -1 || c === -1 || acikMah.has(a) || acikMah.has(c); if (sonuc.cati && !(a > 0 || c > 0)) return; /* çatı planında parapet ve çatı çizgisi duvar değildir */ ekle(t + 1, d, 1); for (let q = 0, j = i; q < t; q++, j += adim) { kalH[j] = t + 1; disH[j] = d ? 1 : 0; } };
+  // kesit: iki duvar çizgisi arasında 6-44 cm; her kesit ilk uygun hücresinde bir kez işlenir
+  for (const [adim, dik] of [[1, w], [w, 1]]) for (let z = 0; z < nU; z++) {
+    const i = U[z]; if (!uy[i] || uy[i - adim]) continue; let a = i, b = i, ilk = true;
+    while (a - adim >= 0 && !(g[a - adim] & E) && i - a <= 45 * adim) { a -= adim; if (uy[a]) { ilk = false; break; } } if (!ilk) continue;
+    while (b + adim < n && !(g[b + adim] & E) && b - a <= 45 * adim) b += adim;
+    const t = (b - a) / adim + 1; if (t >= 6 && t <= 44) isle(a, adim, t, dik);
   }
   // köşe ve T birleşimleri: hiçbir doğrultuda ince olmayan küçük parça, komşu duvara (dış duvar öncelikli) orta çizgi boyu olarak eklenir
   const gz = dizi('gz', Uint8Array, n);
-  for (let i0 = 0; i0 < n; i0++) {
-    if (kalH[i0] || gz[i0] || g[i0] & E || kom[i0] < 2 || !uygun(i0) || gec.has(kom[i0])) continue;
+  for (let z = 0; z < nU; z++) {
+    const i0 = U[z];
+    if (kalH[i0] || gz[i0] || !uy[i0]) continue;
     let m = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; const kmu = new Map(); gz[i0] = 1; st[m++] = i0; let bas = 0;
-    while (bas < m && m < 6000) { const i = st[bas++], y = (i / w) | 0, x = i - y * w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (const j of [i + 1, i - 1, i + w, i - w]) { if (j < 0 || j >= n || g[j] & E) continue; if (kalH[j]) { const k = (disH[j] ? 1000 : 0) + kalH[j]; kmu.set(k, (kmu.get(k) || 0) + 1); } else if (!gz[j] && uygun(j)) { gz[j] = 1; st[m++] = j; } } }
+    while (bas < m && m < 6000) { const i = st[bas++], y = (i / w) | 0, x = i - y * w; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; for (let yon = 0; yon < 4; yon++) { const j = yon === 0 ? i + 1 : yon === 1 ? i - 1 : yon === 2 ? i + w : i - w; if (j < 0 || j >= n || g[j] & E) continue; if (kalH[j]) { const k = (disH[j] ? 1000 : 0) + kalH[j]; kmu.set(k, (kmu.get(k) || 0) + 1); } else if (!gz[j] && uy[j]) { gz[j] = 1; st[m++] = j; } } }
     if (!kmu.size || x1 - x0 > 60 || y1 - y0 > 60 || m < 9) continue;
     const [k] = [...kmu].sort((p, q) => (q[0] >= 1000) - (p[0] >= 1000) || q[1] - p[1])[0], t = k % 1000; ekle(t, k >= 1000, ((x1 - x0 + 2) * (y1 - y0 + 2)) * (m / ((x1 - x0 + 1) * (y1 - y0 + 1))) / t);
   }
@@ -376,4 +395,16 @@ function etiketsizPencere(prims, ac, b) {
 export function alanOlc(iz, t, b) {
   const [x, y] = orta(t, b);
   for (const maske of [DUVARLIK | B.siva | B.kisa, 255 & ~B.merdiven]) { const s = iz.bos(iz.cx(x), iz.cy(y), maske); if (!s) continue; const r = iz.tasir(s[0], s[1], maske, 2e6); if (!r || r.say < 2500) continue; const p = iz.kontur(r, maske); if (p) return { p, ...olc(p) }; } return null;
+}
+
+/** Pencerenin kenarına (20 cm) duvar benzeri çizgi değiyor mu */
+function kenarDolu(iz) { const { w, h, g } = iz, m = B.duvar | B.kolon | B.aciklik; for (let k = 0; k < 20; k++) { for (let x = 0; x < w; x++) if (g[k * w + x] & m || g[(h - 1 - k) * w + x] & m) return true; for (let y = 0; y < h; y++) if (g[y * w + k] & m || g[y * w + w - 1 - k] & m) return true; } return false; }
+
+/** Yazı yerinden dört yöne ilk duvar çizgisine kadar ölçer; kesin aralık + yazılı alandan dikdörtgen çevre. -> { en, boy, cevre (cm) } ya da null */
+function isinOlc(iz, ax, ay, A) {
+  const { w, h, g } = iz, M = DUVARLIK | B.siva | B.kisa | B.ham, cx = iz.cx(ax), cy = iz.cy(ay);
+  const git = (x, y, dx, dy) => { for (let k = 0; k < 3000; k++) { const X = x + dx * k, Y = y + dy * k; if (X < 0 || Y < 0 || X >= w || Y >= h) return null; if (g[Y * w + X] & M) return k; } return null; };
+  const ara = (dx, dy) => { const l = []; for (let o = -40; o <= 40; o += 10) { const x = cx + dy * o, y = cy + dx * o, a = git(x, y, dx, dy), c = git(x, y, -dx, -dy); if (a !== null && c !== null && a + c > 60) l.push(a + c); } return medyan(l); };
+  const d = [ara(1, 0), ara(0, 1)].filter((q) => q !== null).sort((p, q) => p - q); if (!d.length) return null;
+  const en = d[0], boy = d[1] && Math.abs((d[0] * d[1]) / 1e4 - A) < 0.1 * A ? d[1] : (A * 1e4) / en; return boy > 12 * en ? null : { en, boy, cevre: 2 * (en + boy) };
 }

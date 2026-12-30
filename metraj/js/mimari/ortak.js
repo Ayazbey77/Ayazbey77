@@ -1,5 +1,7 @@
 /** Mimari okuyucunun ortak yardımcıları: Türkçe metin sadeleştirme, sayı biçimi, katman sınıfı, geometri. */
-export const sade = (s) => s.toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/\s+/g, ' ').trim();
+const sadeBellek = new Map();
+export const sade = (s) => { let v = sadeBellek.get(s); if (v === undefined) { if (sadeBellek.size > 20000) sadeBellek.clear(); sadeBellek.set(s, (v = sadeYap(s))); } return v; };
+const sadeYap = (s) => s.toLocaleUpperCase('tr').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G').replace(/Ü/g, 'U').replace(/Ö/g, 'O').replace(/Ç/g, 'C').replace(/\s+/g, ' ').trim();
 export const yuv = (v, n = 2) => { const k = 10 ** n; return Math.round(v * k + (v >= 0 ? 1e-7 : -1e-7)) / k; };
 export const sy = (v, n = 2) => yuv(v, n).toFixed(n).replace('.', ',');
 export const icinde = (k, x, y) => x >= k[0] && x <= k[2] && y >= k[1] && y <= k[3];
@@ -20,7 +22,9 @@ export function formulHesapla(f) {
 }
 
 /** Katman adı yalnız ipucudur: 'siva' | 'kolon' | 'duvar' | 'acikilik' | 'merdiven' | 'disla' | 'bilinmeyen' */
-export function katmanSinifi(ad) {
+const sinifBellek = new Map();
+export function katmanSinifi(ad) { let v = sinifBellek.get(ad); if (v === undefined) sinifBellek.set(ad, (v = sinifBul(ad))); return v; }
+function sinifBul(ad) {
   const s = sade(ad);
   if (/ESYA|MOBIL|TEFRIS|FURN|BITKI|VEGET|AKS|OLCU|DIMEN|YAZI|TEXT|TARAMA|HATCH|KESIT|ARRED|LEJAND|ACILIS|BLOCK|WWW|PAFTA|DEFPOINT|SAYA|MF_|KOYUCAYAN/.test(s)) return 'disla';
   if (/SIVA|PLASTER/.test(s)) return 'siva';

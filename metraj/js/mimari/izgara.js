@@ -1,7 +1,7 @@
 /** 1 cm'lik ızgarada oda taraması: engel çizgileri basılır, oda içinden taşırılır, dış kontur gerçek çizgi koordinatına oturtulur. */
 import { alan2, cevre } from './ortak.js';
 
-export const B = { duvar: 1, siva: 2, kolon: 4, aciklik: 8, diger: 16, merdiven: 32, ek: 64, kisa: 128 };
+export const B = { duvar: 1, siva: 2, kolon: 4, aciklik: 8, diger: 16, merdiven: 32, ek: 64, kisa: 128, ham: 256 };
 // Büyük ızgara dizileri planlar arasında yeniden kullanılır (telefonda bellek)
 const havuz = new Map();
 export function dizi(ad, T, n) { let a = havuz.get(ad); if (!a || a.length < n) havuz.set(ad, (a = new T(n))); else a.fill(0, 0, n); return a.length === n ? a : a.subarray(0, n); }
@@ -12,7 +12,7 @@ export class Izgara {
     this.x0 = kutu[0] - 0.137 * b; this.y0 = kutu[1] - 0.137 * b; this.b = b; // tam/yarım cm'ye oturan çizgilerde yuvarlama kararsızlığı olmasın
     this.w = Math.ceil((kutu[2] - kutu[0]) / b) + 1; this.h = Math.ceil((kutu[3] - kutu[1]) / b) + 1;
     const n = this.w * this.h;
-    this.g = dizi('g', Uint8Array, n); this.sahip = dizi('sahip', Uint16Array, n); this.damga = dizi('damga', Int32Array, n); this.no = 0; this.yigin = new Int32Array(1 << 16);
+    this.g = dizi('g', Uint16Array, n); this.sahip = dizi('sahip', Uint16Array, n); this.damga = dizi('damga', Int32Array, n); this.no = 0; this.yigin = new Int32Array(1 << 16);
     this.dik = new Map(); this.yat = new Map(); // tam koordinatlar: sütun/satır -> [bit, a, b, tam]
   }
   cx(x) { return Math.round((x - this.x0) / this.b); }
@@ -45,19 +45,27 @@ export class Izgara {
     }
     return 0;
   }
-  /** Satır taramalı taşırma: hedef[] = id yazar. -> {say, x0, x1, y0, y1, kenar} ; enCok aşılırsa null */
-  doldur(tohum, maske, hedef, id, enCok = Infinity, sahipSay = false) { // sahipSay: yalnız boş (0) hücrelere yazar ve mahalli hücreleri sayar
-    const { w, h, g, sahip } = this; let st = this.yigin, m = 0, say = 0, mah = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
-    for (const t of tohum) { if (m >= st.length) { const s = new Int32Array(st.length * 2); s.set(st); this.yigin = st = s; } st[m++] = t; }
+  /** Satır taramalı taşırma: hedef[] = id yazar. -> {say, x0, x1, y0, y1} ; enCok aşılırsa null */
+  doldur(tohum, maske, hedef, id, enCok = Infinity) {
+    const { w, h, g } = this; let st = this.yigin, m = 0, say = 0, x0 = w, x1 = -1, y0 = h, y1 = -1; const n = w * h;
+    if (st.length < tohum.length + 2 * w) this.yigin = st = new Int32Array(2 * (tohum.length + 2 * w)); for (let t = 0; t < tohum.length; t++) st[m++] = tohum[t];
     while (m) {
-      const i = st[--m]; if ((sahipSay ? hedef[i] !== 0 : hedef[i] === id) || g[i] & maske) continue;
-      const y = (i / w) | 0, bas = y * w, son = bas + w; let a = i, b = i; if (sahipSay) { while (a > bas && !hedef[a - 1] && !(g[a - 1] & maske)) a--; while (b + 1 < son && !hedef[b + 1] && !(g[b + 1] & maske)) b++; } else { while (a > bas && hedef[a - 1] !== id && !(g[a - 1] & maske)) a--; while (b + 1 < son && hedef[b + 1] !== id && !(g[b + 1] & maske)) b++; }
-      for (let k = a; k <= b; k++) hedef[k] = id; if (sahipSay) for (let k = a; k <= b; k++) if (sahip[k]) mah++;
-      say += b - a + 1; if (a - bas < x0) x0 = a - bas; if (b - bas > x1) x1 = b - bas; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      const i = st[--m]; if (hedef[i] === id || g[i] & maske) continue;
+      const y = (i / w) | 0, bas = y * w, son = bas + w; let a = i, b = i + 1; hedef[i] = id;
+      while (a > bas && hedef[a - 1] !== id && !(g[a - 1] & maske)) hedef[--a] = id; while (b < son && hedef[b] !== id && !(g[b] & maske)) hedef[b++] = id;
+      say += b - a; if (a - bas < x0) x0 = a - bas; if (b - bas - 1 > x1) x1 = b - bas - 1; if (y < y0) y0 = y; if (y > y1) y1 = y;
       if (say > enCok) return null;
       if (m + 2 * w > st.length) { const s = new Int32Array(st.length * 2 + 2 * w); s.set(st); this.yigin = st = s; }
-      for (const d of [-w, w]) { if (d < 0 ? y === 0 : y === h - 1) continue; let acik = false; for (let k = a + d, z = b + d; k <= z; k++) { if ((sahipSay ? !hedef[k] : hedef[k] !== id) && !(g[k] & maske)) { if (!acik) { st[m++] = k; acik = true; } } else acik = false; } }
+      if (a >= w) { let acik = false; for (let k = a - w, z = b - w; k < z; k++) { if (hedef[k] === id || g[k] & maske) acik = false; else if (!acik) { st[m++] = k; acik = true; } } }
+      if (b + w <= n) { let acik = false; for (let k = a + w, z = b + w; k < z; k++) { if (hedef[k] === id || g[k] & maske) acik = false; else if (!acik) { st[m++] = k; acik = true; } } }
     }
+    return { say, x0, x1, y0, y1 };
+  }
+  /** Mahal ve dış olmayan bitişik hücreler (duvar içi, şaft): yalnız boş (0) hücrelere yazar; mahalle doğrudan değiyorsa mah > 0 */
+  parca(tohum, maske, hedef, id) {
+    const { w, h, g, sahip } = this, n = w * h; let st = this.yigin, m = 0, say = 0, mah = 0, x0 = w, x1 = -1, y0 = h, y1 = -1; st[m++] = tohum; hedef[tohum] = id;
+    const bak = (j) => { if (hedef[j] || g[j] & maske) return; if (sahip[j]) { mah++; return; } hedef[j] = id; if (m >= st.length) { const s = new Int32Array(st.length * 2); s.set(st); this.yigin = st = s; } st[m++] = j; };
+    while (m) { const i = st[--m], y = (i / w) | 0, x = i - y * w; say++; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (x + 1 < w) bak(i + 1); if (x) bak(i - 1); if (i + w < n) bak(i + w); if (i >= w) bak(i - w); }
     return { say, mah, x0, x1, y0, y1 };
   }
   /** Tohumdan taşır. enCok hücreyi aşar veya kenara değerse null. */
@@ -69,22 +77,25 @@ export class Izgara {
   bos(cx, cy, maske, r = 12) { for (let k = 0; k <= r; k++) for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx += Math.abs(dy) === k ? 1 : 2 * k || 1) { const x = cx + dx, y = cy + dy; if (x > 0 && y > 0 && x < this.w - 1 && y < this.h - 1 && !(this.g[y * this.w + x] & maske)) return [x, y]; } return null; }
   /** Bölgeyi kare elemanla kapatıp açar: 2r cm'den ince yarık ve dikenler kaybolur, dik köşeler ve kolon basamakları aynen kalır */
   yumusat(r, k = 4, ac = k) {
-    const { w, damga } = this, P = 2 * Math.max(k, ac) + 2, W = r.x1 - r.x0 + 1 + 2 * P, H = r.y1 - r.y0 + 1 + 2 * P; let a = new Uint8Array(W * H);
+    const { w, damga } = this, P = 2 * Math.max(k, ac) + 2, W = r.x1 - r.x0 + 1 + 2 * P, H = r.y1 - r.y0 + 1 + 2 * P; let a = dizi('yA', Uint8Array, W * H);
     for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (damga[y * w + x] === r.no) a[(y - r.y0 + P) * W + x - r.x0 + P] = 1;
-    const son = new Int32Array(W);
-    const kay = (s, v, k) => { // v=1 genişlet, v=0 daralt (kare eleman, yatay+düşey ayrık, satır sıralı)
-      const t = new Uint8Array(W * H), u = new Uint8Array(W * H); if (!v) { t.fill(1); u.fill(1); }
-      for (let y = 0, i = 0; y < H; y++) { let q = -99; const bas = i; for (let x = 0; x < W; x++, i++) { if (s[i] === v) q = x; if (x - q <= k) t[i] = v; } q = 1e9; for (let x = W - 1, z = bas + W - 1; x >= 0; x--, z--) { if (s[z] === v) q = x; if (q - x <= k) t[z] = v; } }
-      son.fill(-99); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { if (t[i] === v) son[x] = y; if (y - son[x] <= k) u[i] = v; }
-      son.fill(1e9); for (let y = H - 1, i = W * H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { if (t[i] === v) son[x] = y; if (son[x] - y <= k) u[i] = v; }
-      return u;
+    const son = new Int32Array(W), t = dizi('yT', Uint8Array, W * H), u = dizi('yU', Uint8Array, W * H);
+    // v=1 genişlet, v=0 daralt: kare eleman, önce yatay (s->t) sonra düşey (t->u), satır sıralı
+    const kay = (s, u, v, k) => {
+      const N = W * H, v2 = 1 - v; t.fill(v2); u.fill(v2);
+      for (let y = 0; y < H; y++) { // satırdaki v koşularını iki yana k kadar uzat
+        const bas = y * W, bit = bas + W; let x = bas;
+        while (x < bit) { while (x < bit && s[x] !== v) x++; if (x >= bit) break; let e = x + 1; while (e < bit && s[e] === v) e++; t.fill(v, Math.max(bas, x - k), Math.min(bit, e + k)); x = e; }
+      }
+      son.fill(-99); for (let i = 0, y = 0; i < N; y++) for (let x = 0; x < W; x++, i++) { if (t[i] === v) { son[x] = y; u[i] = v; } else if (y - son[x] <= k) u[i] = v; }
+      son.fill(1e9); for (let i = N - 1, y = H - 1; i >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { if (t[i] === v) son[x] = y; else if (son[x] - y <= k) u[i] = v; }
     };
-    a = kay(kay(kay(kay(a, 1, k), 0, k), 0, ac), 1, ac);
+    const a2 = a; kay(a2, u, 1, k); kay(u, a2, 0, k + ac); kay(a2, u, 1, ac); a = u; // kapat + aç
     // en büyük parçayı yeni damga olarak yaz
-    const no = ++this.no, o = { no, say: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1 }, kom = new Uint8Array(W * H); let en = null, st = new Int32Array(1 << 14);
+    const no = ++this.no, o = { no, say: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1 }, kom = dizi('yK', Uint8Array, W * H); let en = null, st = dizi('ySt', Int32Array, W * H);
     for (let i = 0; i < W * H; i++) if (a[i] && !kom[i]) {
       let bas = 0, m = 0; kom[i] = 1; st[m++] = i;
-      while (bas < m) { const j = st[bas++]; if (m + 4 > st.length) { const s2 = new Int32Array(st.length * 2); s2.set(st); st = s2; } if (a[j + 1] && !kom[j + 1]) { kom[j + 1] = 1; st[m++] = j + 1; } if (a[j - 1] && !kom[j - 1]) { kom[j - 1] = 1; st[m++] = j - 1; } if (a[j + W] && !kom[j + W]) { kom[j + W] = 1; st[m++] = j + W; } if (a[j - W] && !kom[j - W]) { kom[j - W] = 1; st[m++] = j - W; } }
+      while (bas < m) { const j = st[bas++]; if (a[j + 1] && !kom[j + 1]) { kom[j + 1] = 1; st[m++] = j + 1; } if (a[j - 1] && !kom[j - 1]) { kom[j - 1] = 1; st[m++] = j - 1; } if (a[j + W] && !kom[j + W]) { kom[j + W] = 1; st[m++] = j + W; } if (a[j - W] && !kom[j - W]) { kom[j - W] = 1; st[m++] = j - W; } }
       if (!en || m > en.length) en = st.slice(0, m);
     }
     if (!en) return null;
