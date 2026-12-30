@@ -9,7 +9,7 @@ import { paftalar } from './pafta.js';
 import { etiketler, mahaller, birimBul, ACIK_MAHAL } from './plan.js';
 import { kotOku } from './kesit.js';
 
-const BIRIM = { 'hafriyat.kazi': 'm³', 'hafriyat.dolgu': 'm³', 'hafriyat.blokaj': 'm³', 'beton.grobeton': 'm³', 'cati.oluk': 'm', korkuluk: 'm', denizlik: 'm', esik: 'm', basamak: 'm' };
+const BIRIM = { 'yalitim.drenaj': 'm', 'cephe.sove': 'm', riht: 'm', 'cati.baca': 'adet', 'hafriyat.kazi': 'm³', 'hafriyat.dolgu': 'm³', 'hafriyat.blokaj': 'm³', 'beton.grobeton': 'm³', 'cati.oluk': 'm', korkuluk: 'm', denizlik: 'm', esik: 'm', basamak: 'm' };
 const trSayi = (s) => Number(String(s).replace(',', '.'));
 const kotYaz = (k) => `${k < 0 ? '-' : '+'}${sy(Math.abs(k))}`;
 const ortaNokta = (t, b) => { const h = t.h || 12 * b, w = t.s.length * h * 0.4, r = (t.rot * Math.PI) / 180; return [t.x + Math.cos(r) * w - Math.sin(r) * h / 2, t.y + Math.sin(r) * w + Math.cos(r) * h / 2]; };
@@ -151,7 +151,7 @@ class Raster {
       A += ax * qy - qx * ay; cev += Math.abs(qx - ax) + Math.abs(qy - ay);
       k[0] = Math.min(k[0], ax); k[1] = Math.min(k[1], ay); k[2] = Math.max(k[2], ax); k[3] = Math.max(k[3], ay);
     }
-    return { alan: Math.abs(A) / 2 / b / b / 1e4, cevre: cev / b / 100, kutu: k, kenar };
+    return { alan: Math.abs(A) / 2 / b / b / 1e4, cevre: cev / b / 100, kutu: k, kenar, nokta: P };
   }
 }
 
@@ -425,7 +425,7 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
     const n = cizgiler.length, anahtar = `${rel(secenek.etiket)}|${rel(secenek.balkon)}|${secenek.kanat}`;
     let o = bellek.get(anahtar);
     if (!o || Math.abs(o.n - n) > 0.005 * o.n) { bellek.set(anahtar, (o = { s: disSinir(p, cizgiler, b, secenek), ax, ay, n })); return o.s; }
-    const dx = ax - o.ax, dy = ay - o.ay, tasi = (q) => (q.kutu ? { ...q, kutu: [q.kutu[0] + dx, q.kutu[1] + dy, q.kutu[2] + dx, q.kutu[3] + dy] } : q);
+    const dx = ax - o.ax, dy = ay - o.ay, tasi = (q) => (q.kutu ? { ...q, kutu: [q.kutu[0] + dx, q.kutu[1] + dy, q.kutu[2] + dx, q.kutu[3] + dy], nokta: q.nokta?.map(([x, y]) => [x + dx, y + dy]) } : q);
     return { get dis() { return tasi(o.s.dis); }, bina: tasi(o.s.bina), balkonlar: o.s.balkonlar.map(tasi), oran: o.s.oran };
   };
 
@@ -443,15 +443,17 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
         sinir.set(p, { get dis() { return s.dis; }, bina: s.bina, balkonlar: s.balkonlar, oran: s.oran, mahal: m, yazili: yaziliKontrol(s, yazilar.get(p), olculer.get(p), b) });
       }
     }
-    const kl = [], ksY = [], tasma = [], gen = [];
+    const kl = [], ksY = [], tasma = [], gen = [], cukur = [];
     for (const p of ks) {
+      const c = sevCukuru(icerik.get(p).cizgi, b);
+      if (c) cukur.push({ ...c, ad: p.baslik, radye: radyeTasma(icerik.get(p).cizgi, kotlar(yazilar.get(p), b), b)[0]?.gen ?? null });
       const Y = yazilar.get(p), l = kotlar(Y, b);
       kl.push(...l); ksY.push(...Y.map((t) => t.S)); for (const r of radyeTasma(icerik.get(p).cizgi, l, b)) { tasma.push(r.e); gen.push(r.gen); }
     }
     const enAlt = [...sinir.keys()].sort((p, q) => katNo(p.katlar[0]) - katNo(q.katlar[0]))[0];
     const d = enAlt && sinir.get(enAlt).dis, e = tasma.length ? yuv(topla(tasma) / tasma.length / 100, 2) : null;
     const mimariA = d && d.alan > 0 && e !== null ? d.alan + d.cevre * e + 4 * e * e : null;
-    return { blok, katPl, cati, ks, sinir, kl, ksY, tasma, gen, enAlt, mimariA };
+    return { blok, katPl, cati, ks, sinir, kl, ksY, tasma, gen, cukur, enAlt, mimariA };
   });
   // statik temel hangi bloğa ait: tek blok, aynı ad ya da alanı açıkça en yakın olan tek blok
   let yapiV = null;
@@ -463,8 +465,10 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
     if (!yapiV) uyari('uyari', `Statik temel alanı (${sy(yapiTemel.A)} m²) hangi bloğa ait belirlenemedi; temel altı kalemlerinde mimariden türetilen alan kullanıldı.`);
   }
 
+  const cepheler = [];
+  CEPHE_BELLEK.set(flat, cepheler);
   for (const V of veri) {
-    const { blok, katPl, cati, ks, sinir, kl, ksY, tasma, enAlt } = V;
+    const { blok, katPl, cati, ks, sinir, kl, ksY, tasma, cukur, enAlt } = V;
     const bAd = blok ? `${blok} blok: ` : '';
     const yazar = (re) => ksY.some((s) => re.test(s));
     const kotS = (re) => kl.filter((q) => re.test(q.ad)).map((q) => q.k);
@@ -506,26 +510,66 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
     if (yazar(/BLOKAJ/)) {
       const t = hafriyat.v !== null && tAlt.v !== null && gro !== null ? yuv(tAlt.v - hafriyat.v - gro, 2) : null;
       if (t === null || t <= 0.04) satir('hafriyat.blokaj', { ad: 'Blokaj', tur: 'temel', kat: 'TEMEL', blok, neden: `${bAd}blokaj yazılı ("bak. S.P.") ama kalınlığı kesit kotlarından çıkarılamadı`, kutu: temelKutu });
-      else temelSatir('hafriyat.blokaj', 'Blokaj', sy(t), 'kalınlık', `${bAd}blokaj kalınlığı yazılı değil; temel altı ${kotYaz(tAlt.v)} − hafriyat ${kotYaz(hafriyat.v)} − grobeton ${sy(gro)} = ${sy(t)} m alındı`);
+      else {
+        // kesitte blokaj hizasında aynı değerde düşey ölçü varsa kalınlık yazılıdır
+        const olculu = ks.some((p) => flat.prims.some((q) => q.t === 'D' && icinde(p.kutu, q.x1, q.y1) && Math.abs(q.val / b - 100 * t) < 1 && Math.abs(Math.abs(q.y2 - q.y1) - q.val) < b));
+        temelSatir('hafriyat.blokaj', 'Blokaj', sy(t), olculu ? 'kesitteki ölçü' : 'kalınlık', olculu ? null : `${bAd}blokaj kalınlığı için kesitte ölçü bulunamadı; temel altı ${kotYaz(tAlt.v)} − hafriyat ${kotYaz(hafriyat.v)} − grobeton ${sy(gro)} = ${sy(t)} m alındı`);
+      }
     }
 
     /* --- kazı, dolgu --- */
     const ustKot = dogal.hepsi.length ? topla(dogal.hepsi) / dogal.hepsi.length : tesviye.v;
-    if (hafriyat.v === null) uyari('bilgi', `${bAd}projede hafriyat kotu yazmıyor, temel kazısı ve geri dolgu metraja katılmadı.`);
+    const sonZemin = tesviye.v ?? (dogal.hepsi.length ? topla(dogal.hepsi) / dogal.hepsi.length : null);
+    const Hp = bodrum && sonZemin !== null && tUst.v !== null ? yuv(sonZemin - tUst.v, 2) : null;
+    // kesitlerde çizilen şevli çukur (iki yön)
+    let cukurF = null, cukurNot = '', cukurH = null;
+    const yon = [...new Map(cukur.map((c) => [sade(c.ad), c])).values()];
+    if (yon.length >= 2 && temel) {
+      // derinlik yazılı kotlardan (zemin − hafriyat); kot yoksa çizimden. Kesit asansör çukurundan geçince şev çizgisi daha derine iner
+      const [p, q] = yon, h = yuv(hafriyat.v !== null && ustKot !== null && ustKot !== undefined ? ustKot - hafriyat.v : Math.min(p.h, q.h), 2), alanUygun = p.alt * q.alt >= 0.95 * temel.A;
+      const olcu = `alt ${sy(p.alt)}×${sy(q.alt)}, üst ${sy(p.ust)}×${sy(q.ust)}, derinlik ${sy(h)} m`;
+      if (alanUygun) {
+        cukurF = `${sy(h / 6, 4)}×(${sy(p.alt)}×${sy(q.alt)}+${sy(p.ust)}×${sy(q.ust)}+(${sy(p.alt)}+${sy(p.ust)})×(${sy(q.alt)}+${sy(q.ust)}))`;
+        cukurNot = `${bAd}kesitlerde çizilen şevli çukur (${olcu}); çukur planı dikdörtgen kabul edildi`;
+      } else {
+        // kesit dar yerden geçiyor: radye kenarından ölçülen pay temel dış sınırına uygulanır
+        const paylar = yon.filter((c) => c.radye), d1 = paylar.length ? yuv(topla(paylar.map((c) => c.alt - c.radye)) / paylar.length / 2, 2) : null;
+        const d2 = paylar.length ? yuv(topla(paylar.map((c) => c.ust - c.radye)) / paylar.length / 2, 2) : null;
+        const P = yapiTemel && V === yapiV ? yapiTemel.P : taban ? taban.cevre + 8 * (e ?? 0) : null;
+        if (d1 !== null && d1 >= 0 && P) {
+          const A = (d) => `(${temel.f}+${sy(P)}×${sy(d)}+4×${sy(d)}×${sy(d)})`;
+          cukurF = `${sy(h / 6, 4)}×(${A(d1)}+4×${A(yuv((d1 + d2) / 2, 2))}+${A(d2)})`;
+          cukurNot = `${bAd}kesitte çizilen şevli çukur: kesit temelin dar yerinden geçtiği için çizilen çalışma payı (altta ${sy(d1)} m, üstte ${sy(d2)} m) temel dış sınırına uygulandı, derinlik ${sy(h)} m`;
+        }
+      }
+      if (cukurF) { cukurH = h; const derin = Math.max(p.h, q.h); if (Math.abs(derin - h) > 0.1) cukurNot += `; bir kesitte şev çizgisi ${sy(derin)} m derinliğe iniyor, kot farkı ${sy(h)} m kullanıldı`; }
+    }
+    if (cukurF) {
+      const kazi = temel.mimari === undefined && temel.neden ? `; ${temel.neden}` : '';
+      satir('hafriyat.kazi', { ad: 'Temel kazısı (şevli)', tur: 'temel', kat: 'TEMEL', blok, formul: cukurF, neden: cukurNot + kazi, kutu: temelKutu, secenekler: hafriyat.v !== null && ustKot !== null && ustKot !== undefined ? [{ etiket: 'Şevsiz düşey kazı (temel dış sınırı × derinlik)', formul: `${temel.f}×${sy(ustKot - hafriyat.v)}` }] : null });
+    } else if (hafriyat.v === null) uyari('bilgi', `${bAd}projede hafriyat kotu yazmıyor, temel kazısı ve geri dolgu metraja katılmadı.`);
     else if (ustKot === undefined || ustKot === null) eksik('hafriyat.kazi', `${bAd}hafriyat kotu yazılı ama zemin (tesviye / doğal eğim) kotu okunamadı`);
     else {
       const H = yuv(ustKot - hafriyat.v, 2);
       const n = [dogal.hepsi.length ? `zemin kotu kesitteki doğal eğim kotlarının ortalaması (${dogal.hepsi.map(kotYaz).join(' / ')})` : `zemin kotu tesviye üstü ${kotYaz(ustKot)}`,
-        'çalışma payı ve şev eklenmedi (yalnız temel dış sınırı × derinlik)', new Set(hafriyat.hepsi).size > 1 ? `hafriyat kotu kesitlerde farklı: ${hafriyat.hepsi.map(kotYaz).join(' / ')}` : ''].filter(Boolean).join('; ');
-      const sec = dogal.hepsi.length && tesviye.v !== null && tesviye.v !== undefined && temel ? [{ etiket: `Tesviye kotundan (${kotYaz(tesviye.v)})`, formul: `${temel.f}×${sy(tesviye.v - hafriyat.v)}` }] : null;
-      temelSatir('hafriyat.kazi', 'Temel kazısı', sy(H), 'derinlik', `${bAd}${n}`, sec);
+        'kesitte şev çizilmemiş, düşey kazı alındı', new Set(hafriyat.hepsi).size > 1 ? `hafriyat kotu kesitlerde farklı: ${hafriyat.hepsi.map(kotYaz).join(' / ')}` : ''].filter(Boolean).join('; ');
+      uyari('bilgi', `${bAd}kesitte hafriyat şevi çizilmemiş; kazı temel dış sınırından düşey alındı.`);
+      temelSatir('hafriyat.kazi', 'Temel kazısı', sy(H), 'derinlik', `${bAd}${n}`, null);
     }
-    const sonZemin = tesviye.v ?? (dogal.hepsi.length ? topla(dogal.hepsi) / dogal.hepsi.length : null);
-    const Hp = bodrum && sonZemin !== null && tUst.v !== null ? yuv(sonZemin - tUst.v, 2) : null;
-    if (hafriyat.v !== null && Hp > 0 && temel && taban.alan > 0) {
-      satir('hafriyat.dolgu', { ad: 'Temel çevresi geri dolgu', tur: 'temel', kat: 'TEMEL', blok, formul: `(${temel.f}-${sy(taban.alan)})×${sy(Hp)} [(temel alanı − bodrum dış alanı) × (zemin − temel üstü)]`, neden: `${bAd}yalnız radye üstünde bodrum perdesi dışında kalan şerit; şev, çalışma payı ve blokaj/grobeton kenarı dahil değil${temel.neden ? '; ' + temel.neden : ''}`, kutu: temelKutu });
+    if (cukurF && tUst.v !== null && hafriyat.v !== null && taban?.alan > 0 && bodrum) {
+      const altY = yuv(tUst.v - hafriyat.v, 2), bodY = yuv(cukurH - altY, 2);
+      satir('hafriyat.dolgu', { ad: 'Geri dolgu (şevli çukur)', tur: 'temel', kat: 'TEMEL', blok, formul: `${cukurF}-${temel.f}×${sy(altY)}-${sy(taban.alan)}×${sy(bodY)} [çukur − (blokaj+grobeton+radye) − zemin altındaki bodrum]`, neden: cukurNot + ek2(altFark), kutu: temelKutu });
+    } else if (hafriyat.v !== null && Hp > 0 && temel && taban.alan > 0) {
+      satir('hafriyat.dolgu', { ad: 'Temel çevresi geri dolgu', tur: 'temel', kat: 'TEMEL', blok, formul: `(${temel.f}-${sy(taban.alan)})×${sy(Hp)} [(temel alanı − bodrum dış alanı) × (zemin − temel üstü)]`, neden: `${bAd}yalnız radye üstünde bodrum perdesi dışında kalan şerit (şev çizilmemiş)${temel.neden ? '; ' + temel.neden : ''}`, kutu: temelKutu });
     } else if (hafriyat.v !== null && bodrum) eksik('hafriyat.dolgu', `${bAd}geri dolgu için bodrum dış sınırı, temel alanı veya kotlar okunamadı`);
     else if (hafriyat.v !== null) uyari('bilgi', `${bAd}projede bodrum kat planı yok, temel çevresi geri dolgusu metraja katılmadı.`);
+
+    /* --- drenaj --- */
+    if (ksY.some((t) => /DRENAJ/.test(t))) {
+      const P = yapiTemel && V === yapiV ? sy(yapiTemel.P) : taban?.cevre && e !== null ? `${sy(taban.cevre)}+8×${sy(e)}` : null;
+      if (P) satir('yalitim.drenaj', { ad: 'Drenaj borusu', tur: 'temel', kat: 'TEMEL', blok, formul: `${P} [temel dış çevresi]`, neden: `${bAd}drenaj borusu kesitte temel kenarında çizili; planda güzergâhı yok, temel dış çevresi alındı`, kutu: temelKutu });
+      else uyari('uyari', `${bAd}kesitte drenaj borusu yazılı ama temel çevresi okunamadı; metraja katılmadı.`);
+    }
 
     /* --- temel ve perde yalıtımı --- */
     const su = yazar(/SU YALITIM|SU VE ISI YALITIM|MEMBRAN/), isi = yazar(/ISI YALITIM/);
@@ -547,21 +591,25 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
     // döşeme kotları: birbirine 1,5 m'den yakın olanlar (kademeli döşeme) tek kat sayılır
     const dos = [];
     for (const v of kl.filter((q) => /DOSEME USTU/.test(q.ad) && !/ASANSOR|MERDIVEN|BODRUM/.test(q.ad) && q.k > -1).map((q) => q.k).sort((x, y) => x - y)) if (!dos.length || v - dos.at(-1) > 1.5) dos.push(v);
-    if ((manto || boya) && ustler.length) {
-      ustler.forEach(({ p, kat }, i) => {
-        const s = sinir.get(p); if (!s) return;
-        const alt = i === 0 && zemin !== null ? Math.min(zemin, dos[0] ?? zemin) : dos[i], ust = dos[i + 1];
-        const e2 = etk.get(p), disKapi = e2.kapi.filter((q) => q.w >= 100 && yakinSinir(s, q.t, b, 90)), pen = tekil(e2.pen, b);
-        const bosluk = [...pen, ...tekil(disKapi, b)];
-        const kalemler = [manto && ['cephe.mantolama', 'Mantolama'], boya && ['cephe.boya', 'Dış cephe boyası']].filter(Boolean);
-        for (const [kalem, ad] of kalemler) {
-          if (alt === undefined || ust === undefined) { satir(kalem, { ad, tur: 'duvar', kat, blok, neden: `${bAd}${kat} için cephe yüksekliği kesit döşeme kotlarından bulunamadı`, kutu: s.bina.kutu }); continue; }
-          const m = new Map(); for (const q of bosluk) { const k = `${sy(q.w / 100)}×${sy(q.h / 100)}`; m.set(k, (m.get(k) || 0) + 1); }
-          const dus = [...m].map(([k, n]) => `-${n > 1 ? n + '×' : ''}${k}`).join('');
-          satir(kalem, { ad, tur: 'duvar', kat, blok, formul: `${sy(s.bina.cevre)}×${sy(ust - alt)}${dus} [dış çevre × yükseklik − pencere ve dış kapılar]`, neden: `${bAd}balkonlar hariç plan dış çevresi ve ${kotYaz(alt)} … ${kotYaz(ust)} yüksekliği; parapet, saçak altı, döşeme alınları ve söve yüzleri dahil değil${s.oran <= 0.97 ? '; kat dış sınırı tam kapanmıyor' : ''}${ek2(s.yazili)}`, kutu: s.bina.kutu });
-        }
-      });
-    } else if (ustler.length) {
+    ustler.forEach(({ p, kat }, i) => {
+      const s = sinir.get(p); if (!s) return;
+      const alt = i === 0 && zemin !== null ? Math.min(zemin, dos[0] ?? zemin) : dos[i], ust = dos[i + 1];
+      const e2 = etk.get(p), pen = tekil(e2.pen, b), giris = yazilar.get(p).filter((t) => /(BINA|APARTMAN|OFIS|DUKKAN|ANA) GIRIS/.test(t.S)), disKapi = tekil(e2.kapi, b).filter((q) => disKapiMi(s, q.t, b) || giris.some((t) => Math.hypot(t.x - q.t.x, t.y - q.t.y) < 250 * b));
+      const m = new Map();
+      for (const [tur, l] of [['pencere', pen], ['kapi', disKapi]]) for (const q of l) { const k = `${tur}|${q.ad}|${q.w}|${q.h}`; const o = m.get(k) || m.set(k, { tur, ad: q.ad, w: q.w / 100, h: q.h / 100, adet: 0 }).get(k); o.adet++; }
+      const bosluklar = [...m.values()];
+      const c = { blok, kat, cevre: s.bina.cevre, alt, ust, yukseklik: null, bosluklar, alan: null, formul: '', neden: `${bAd}${kat} için cephe yüksekliği kesit döşeme kotlarından bulunamadı`, kutu: s.bina.kutu };
+      if (alt !== undefined && ust !== undefined) {
+        const gr = new Map(); for (const q of bosluklar) { const k = `${sy(q.w)}×${sy(q.h)}`; gr.set(k, (gr.get(k) || 0) + q.adet); }
+        c.yukseklik = yuv(ust - alt, 2);
+        c.formul = `${sy(s.bina.cevre)}×${sy(ust - alt)}${[...gr].map(([k, n]) => `-${n > 1 ? n + '×' : ''}${k}`).join('')} [dış çevre × yükseklik − pencere ve dış kapılar]`;
+        c.alan = yuv(formulHesapla(c.formul), 2);
+        c.neden = `${bAd}balkonlar hariç plan dış çevresi ve ${kotYaz(alt)} … ${kotYaz(ust)} yüksekliği; parapet, saçak altı, döşeme alınları ve söve yüzleri dahil değil${s.oran <= 0.97 ? '; kat dış sınırı tam kapanmıyor' : ''}${ek2(s.yazili)}`;
+      }
+      cepheler.push(c);
+      for (const [kalem, ad, var_] of [['cephe.mantolama', 'Mantolama', manto], ['cephe.boya', 'Dış cephe boyası', boya]]) if (var_) satir(kalem, { ad, tur: 'duvar', kat, blok, formul: c.formul || null, neden: c.neden, kutu: c.kutu });
+    });
+    if (ustler.length) {
       if (!manto) uyari('bilgi', `${bAd}projede dış cephe yalıtımı (mantolama) yazmıyor, metraja katılmadı.`);
       if (!boya) uyari('bilgi', `${bAd}projede dış cephe sıvası/boyası yazmıyor, metraja katılmadı.`);
     }
@@ -574,6 +622,23 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
       const egim = [...Y.map((t) => /%\s*(\d{1,3})\s*EGIM|EGIM\w*\s*[:=]?\s*%\s*(\d{1,3})/.exec(t.S)).filter(Boolean).map((m) => Number(m[1] ?? m[2]) / 100)];
       const ortu = Y.find((t) => /KIREMIT|SHINGLE|CATI ORTU|SANDVIC|KENET|MEMBRAN/.test(t.S));
       const oluk = Y.filter((t) => /(YAGMUR )?OLU[GK]/.test(t.S));
+      // şeffaf örtü: kapalı çerçevesi ölçülür ve kiremit alanından düşülür
+      const seffaf = [];
+      // çatı nesneleri bloğun herhangi bir çatı planında çizili olabilir: her biri en çok yazıldığı plandan alınır
+      const nerede = (re) => [...cati].map((q) => ({ q, l: yazilar.get(q).filter((t) => re.test(t.S)) })).sort((x, y) => y.l.length - x.l.length)[0];
+      for (const t of nerede(/SEFFAF/).l) { const a = sarilanAlan(flat.prims, t, b); if (!a) uyari('uyari', `${bAd}çatı planında "${t.s}" yazılı ama sınırı okunamadı; metraja katılmadı, kiremit alanından düşülmedi.`, [t.x, t.y, t.x, t.y]); else if (!seffaf.some((q) => String(q.k) === String(a.k))) seffaf.push(a); }
+      for (const a of seffaf) satir('cati.seffaf', { ad: 'Şeffaf çatı örtüsü', tur: 'doseme', kat: 'ÇATI', blok, formul: `${sy(a.A)} [çatı planındaki çerçeve alanı]`, neden: `${bAd}yatay izdüşüm alanı; eğim katsayısı uygulanmadı`, kutu: a.k });
+      const sDus = topla(seffaf.map((a) => yuv(a.A, 2)));
+      const hb = nerede(/^H\.?B\.?$|^BACA$/).l;
+      if (hb.length) satir('cati.baca', { ad: 'Baca (hava/duman)', tur: 'doseme', kat: 'ÇATI', blok, formul: String(kumeSay(hb, 100 * b)), neden: `${bAd}çatı planındaki H.B./baca kutuları sayıldı (1 m içindeki komşu kutular tek baca)`, kutu: [Math.min(...hb.map((t) => t.x)), Math.min(...hb.map((t) => t.y)), Math.max(...hb.map((t) => t.x)), Math.max(...hb.map((t) => t.y))] });
+      const gunes = nerede(/GUNES PANEL/).l.length;
+      if (gunes) uyari('uyari', `${bAd}çatı planında ${gunes} güneş paneli var; metraja katılmadı.`, p.kutu);
+      const { q: parapetPf, l: parapet } = nerede(/PARAPET DUVAR/);
+      if (parapet.length) {
+        const m = parapet.map((t) => /H ?[:=] ?(\d+(?:[.,]\d+)?) ?CM/.exec(t.S)).find(Boolean), H = m ? trSayi(m[1]) / 100 : null, boy = etiketliBoy(parapet, icerik.get(parapetPf).cizgi, b);
+        if (!(boy > 0) || H === null) uyari('uyari', `${bAd}parapet duvarı yazılı ("${parapet[0].s}") ama ${H === null ? 'yüksekliği' : 'boyu'} okunamadı; metraja katılmadı.`, p.kutu);
+        else satir('duvar.parapet', { ad: `Parapet duvarı h=${sy(H)}`, tur: 'duvar', kat: 'ÇATI', blok, formul: `${sy(boy)}×${sy(H)} [etiketli parapet boyu × yazılı yükseklik]`, neden: `${bAd}çatı planında parapet etiketi olan kenarlar ölçüldü`, kutu: p.kutu });
+      }
       if (ortu || egim.length || oluk.length) {
         const merkez = Y.filter((t) => /KIREMIT|EGIM|OLU[GK]|PARAPET/.test(t.S)).map((t) => ({ x: t.x, y: t.y }));
         // çatı, katların dış sınırından küçük olamaz: küçükse sınır çizgisi kapanmıyor demektir
@@ -585,11 +650,11 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
           if (eg === null) satir('cati.ortu', { ad: 'Çatı örtüsü', tur: 'doseme', kat: 'ÇATI', blok, neden: `${bAd}çatı eğimi yazılı değil; yatay izdüşüm ${sy(s.alan)} m²`, kutu: s.kutu });
           else if (!(s.alan > 0) && !katEn) satir('cati.ortu', { ad: 'Çatı örtüsü', tur: 'doseme', kat: 'ÇATI', blok, neden: `${bAd}çatı planında dış sınır kapanmıyor`, kutu: p.kutu });
           else if (!(s.alan > 0)) {
-            ortuF = `${sy(katEn)}×${sy(Math.sqrt(1 + eg * eg), 4)}`;
+            ortuF = `${sDus ? `(${sy(katEn)}-${sy(sDus)})` : sy(katEn)}×${sy(Math.sqrt(1 + eg * eg), 4)}`;
             satir('cati.ortu', { ad: `Çatı örtüsü %${Math.round(eg * 100)}`, tur: 'doseme', kat: 'ÇATI', blok, formul: `${ortuF} [üst kat dış sınırı × √(1+eğim²)]`, neden: `${bAd}çatı planında dış sınır kapanmıyor; üst kat dış sınırı alındı (saçak taşması dahil değil)`, kutu: p.kutu });
           } else {
-            const k = yuv(Math.sqrt(1 + eg * eg), 4); ortuF = `${sy(s.alan)}×${sy(k, 4)}`;
-            satir('cati.ortu', { ad: `Çatı örtüsü %${Math.round(eg * 100)}`, tur: 'doseme', kat: 'ÇATI', blok, formul: `${sy(s.alan)}×${sy(k, 4)} [çatı planı alanı × √(1+eğim²)]`, neden: `${bAd}baca ve çatı çıkışı boşlukları düşülmedi${new Set(egim).size > 1 ? `; farklı eğim yazıları var: ${[...new Set(egim)].map((v) => '%' + Math.round(v * 100)).join(', ')}` : ''}${Y.some((t) => /PARAPET/.test(t.S)) ? '; dış sınır parapet dış yüzünü içerebilir' : ''}`, kutu: s.kutu });
+            const k = yuv(Math.sqrt(1 + eg * eg), 4); ortuF = `${sDus ? `(${sy(s.alan)}-${sy(sDus)})` : sy(s.alan)}×${sy(k, 4)}`;
+            satir('cati.ortu', { ad: `Çatı örtüsü %${Math.round(eg * 100)}`, tur: 'doseme', kat: 'ÇATI', blok, formul: `${ortuF} [${sDus ? '(çatı planı alanı − şeffaf örtü)' : 'çatı planı alanı'} × √(1+eğim²)]`, neden: `${bAd}baca ve çatı çıkışı boşlukları düşülmedi${new Set(egim).size > 1 ? `; farklı eğim yazıları var: ${[...new Set(egim)].map((v) => '%' + Math.round(v * 100)).join(', ')}` : ''}${Y.some((t) => /PARAPET/.test(t.S)) ? '; dış sınır parapet dış yüzünü içerebilir' : ''}`, kutu: s.kutu });
           }
         }
         if (oluk.length) {
@@ -634,6 +699,14 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
         const [adet, r] = ters ? [c, a] : [a, c];
         if (Number.isInteger(adet)) merd.push({ n: adet, r, g: trSayi(m[3]), x: t.x, y: t.y, belirsizSira: Number.isInteger(a) && Number.isInteger(c) && a !== c });
       }
+      // söve: etiketinin yanındaki pencerenin dört kenarı
+      const soveli = new Map(), sove = Y.filter((t) => /\bSOVE\b/.test(t.S));
+      for (const t of sove) {
+        let en = null, d = 300 * b;
+        for (const q of pen) { if (soveli.has(q)) continue; const f = Math.hypot(q.t.x - t.x, q.t.y - t.y); if (f < d) { d = f; en = q; } }
+        if (en) soveli.set(en, t);
+      }
+      if (sove.length && !soveli.size) uyari('uyari', `${bAd}${p.katlar[0]}: söve yazılı ama ait olduğu pencere bulunamadı; metraja katılmadı.`, p.kutu);
       const tavan = s ? s.mahal.filter((m) => /ASMA ?TAVAN|ALCIPAN/.test(sade(m.tav || ''))) : [];
       if (tavan.length) asma = true;
       for (const kat of p.katlar) {
@@ -642,8 +715,10 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
         if (deniz.length) satir('denizlik', { ad: 'Denizlik', tur: 'pencere', kat, blok, formul: grupla(deniz.map((q) => q.w / 100)), neden: deniz.some((q) => q.parapet === null) ? `${bAd}${deniz.filter((q) => q.parapet === null).length} pencerede parapet yüksekliği yazmıyor; denizlik var kabul edildi` : null, kutu: p.kutu });
         const esikler = [...kapi, ...pen.filter((q) => q.parapet === 0)];
         if (esikler.length) satir('esik', { ad: 'Kapı eşiği', tur: 'kapi', kat, blok, formul: grupla(esikler.map((q) => q.w / 100)), neden: `${bAd}projede eşik detayı yazılı değil; bütün kapıların ve parapetsiz (h=0) balkon kapılarının genişliği toplandı`, kutu: p.kutu });
+        if (soveli.size) { const gr = new Map(); for (const q of soveli.keys()) { const k = `2×(${sy(q.w / 100)}+${sy(q.h / 100)})`; gr.set(k, (gr.get(k) || 0) + 1); } satir('cephe.sove', { ad: 'Söve', tur: 'pencere', kat, blok, formul: [...gr].map(([k, n]) => (n > 1 ? `${n}×${k}` : k)).join('+'), neden: `${bAd}söve yazısı olan pencerelerin dört kenarı toplandı`, kutu: p.kutu }); }
         for (const [i, q] of merd.entries()) {
           const kendi = kolGenisligi(icerik.get(p).tum, q.x, q.y, q.g, b), w = kendi ?? medyan(kolW), ad = `Basamak${merd.length > 1 ? ' ' + (i + 1) : ''} R ${q.n}×${sy(q.r)}/${sy(q.g, 0)}`, kutu = [q.x - 300 * b, q.y - 200 * b, q.x + 300 * b, q.y + 200 * b];
+          if (w !== null) satir('riht', { ad: `Rıht${merd.length > 1 ? ' ' + (i + 1) : ''} ${sy(q.r)} cm`, tur: 'merdiven', kat, blok, formul: `${q.n}×${sy(w)} [rıht sayısı × kol genişliği]`, neden: `${bAd}kol genişliği basamak çizgilerinden ölçüldü`, kutu });
           if (w === null) satir('basamak', { ad, tur: 'merdiven', kat, blok, neden: `${bAd}merdiven kol genişliği planda ölçülemedi (${q.n} basamak)`, kutu });
           else satir('basamak', { ad, tur: 'merdiven', kat, blok, formul: `${q.n}×${sy(w)} [basamak sayısı × kol genişliği]`, neden: `${bAd}kol genişliği ${kendi === null ? 'bu katta ölçülemedi, aynı bloğun diğer katındaki basamak çizgilerinden alındı' : 'basamak çizgilerinden ölçüldü'}; sahanlık ve dönüş basamaklarının geniş yüzü ayrıca hesaplanmadı${q.belirsizSira ? '; yazıdaki iki sayı da tam, ilki basamak sayısı alındı' : ''}`, kutu });
           satir('korkuluk', { ad: `Merdiven korkuluğu${merd.length > 1 ? ' ' + (i + 1) : ''}`, tur: 'merdiven', kat, blok, formul: `${q.n}×${sy(Math.hypot(q.r, q.g) / 100, 3)} [basamak sayısı × eğik basamak boyu]`, neden: `${bAd}merdiven korkuluk detayı çizili/yazılı değil; kol eğik boyu alındı, sahanlık düzlükleri dahil değil`, kutu });
@@ -661,7 +736,112 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
     else uyari('bilgi', `${bAd}projede ıslak hacim su yalıtımı yazmıyor, metraja katılmadı.`);
     if (!ks.length) uyari('uyari', `${bAd}kesit paftası bulunamadı; kota bağlı kalemler (kazı, blokaj, yalıtım, cephe) çıkarılamadı.`);
   }
+  bahceDuvari(flat, yazi, b, satir, uyari);
   return sonuc;
+}
+
+/**
+ * Kesitte çizilen şevli hafriyat çukuru: aşağı doğru daralan iki eğik çizgi (aynı taban kotunda).
+ * -> { alt, ust, h (m), tabanY } | null
+ */
+function sevCukuru(cizgiler, b) {
+  const egik = cizgiler.map(([x1, y1, x2, y2]) => (y1 <= y2 ? { ax: x1, ay: y1, ux: x2, uy: y2 } : { ax: x2, ay: y2, ux: x1, uy: y1 }))
+    .filter((q) => { const dx = Math.abs(q.ux - q.ax), dy = q.uy - q.ay; return dy > 200 * b && dx > 60 * b && dy < 4 * dx; });
+  let en = null;
+  for (const sol of egik) if (sol.ux < sol.ax) for (const sag of egik) {
+    if (sag.ux < sag.ax || Math.abs(sag.ay - sol.ay) > 15 * b || sag.ax - sol.ax < 400 * b) continue;
+    const c = { alt: (sag.ax - sol.ax) / b / 100, ust: (sag.ux - sol.ux) / b / 100, h: (sag.uy - sag.ay + sol.uy - sol.ay) / 2 / b / 100, tabanY: sol.ay };
+    if (!en || c.alt > en.alt) en = c;
+  }
+  return en;
+}
+
+/**
+ * Etiketli duvar boyu: her etikete en yakın paralel çizgi parçası (60 cm içinde); aynı doğru üstündeki
+ * parçalar (duvarın iki yüzü dahil, 30 cm) birleştirilir, bir kez sayılır. -> m
+ */
+function etiketliBoy(etiketler_, cizgiler, b, enKisa = 80, kilavuzlu = false) {
+  const dogru = [];
+  for (const t of etiketler_) {
+    const a = (t.rot * Math.PI) / 180, tx = Math.cos(a), ty = Math.sin(a);
+    let en = null, d = 60 * b;
+    for (const [x1, y1, x2, y2] of cizgiler) {
+      const L = Math.hypot(x2 - x1, y2 - y1); if (L < enKisa * b) continue;
+      const ux = (x2 - x1) / L, uy = (y2 - y1) / L; if (!kilavuzlu && Math.abs(ux * ty - uy * tx) > 0.09) continue;
+      const boy = (t.x - x1) * ux + (t.y - y1) * uy, dik = Math.abs(-(t.x - x1) * uy + (t.y - y1) * ux);
+      if (boy > -50 * b && boy < L + 50 * b && dik < d) { d = dik; en = [x1, y1, x2, y2]; }
+    }
+    if (!en) continue;
+    let aci = Math.atan2(en[3] - en[1], en[2] - en[0]); if (aci < -0.05) aci += Math.PI; if (aci >= Math.PI - 0.05) aci -= Math.PI;
+    const ux = Math.cos(aci), uy = Math.sin(aci), ofs = -en[0] * uy + en[1] * ux, p = [en[0] * ux + en[1] * uy, en[2] * ux + en[3] * uy].sort((m, n) => m - n);
+    let g = dogru.find((q) => Math.abs(q.aci - aci) < 0.06 && Math.abs(q.ofs - ofs) < 30 * b);
+    if (!g) dogru.push((g = { aci, ofs, l: [] }));
+    g.l.push(p);
+  }
+  let top = 0;
+  for (const g of dogru) { g.l.sort((m, n) => m[0] - n[0]); let [x, y] = g.l[0]; for (const [u, v] of g.l) { if (u > y) { top += y - x; x = u; y = v; } else y = Math.max(y, v); } top += y - x; }
+  return top / b / 100;
+}
+
+/** Yazının çevresindeki en küçük kapalı çokgen (çift çizgide dıştaki) -> m², yoksa null */
+function sarilanAlan(prims, t, b) {
+  const l = [];
+  for (const p of prims) {
+    if (p.t !== 'P' || p.pts.length < 4) continue;
+    const xs = p.pts.map((q) => q[0]), ys = p.pts.map((q) => q[1]);
+    if (t.x < Math.min(...xs) || t.x > Math.max(...xs) || t.y < Math.min(...ys) || t.y > Math.max(...ys)) continue;
+    const A = Math.abs(p.pts.reduce((s2, q, i) => { const r = p.pts[(i + 1) % p.pts.length]; return s2 + q[0] * r[1] - r[0] * q[1]; }, 0)) / 2 / b / b / 1e4;
+    if (A >= 0.5 && A <= 50) l.push({ A, k: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] });
+  }
+  if (!l.length) return null;
+  l.sort((p, q) => p.A - q.A);
+  return l.filter((q) => q.A <= 1.15 * l[0].A).at(-1);
+}
+
+/** Yakın duran yazılar tek nesne sayılır -> küme sayısı */
+function kumeSay(l, uzak) {
+  const kume = [];
+  for (const t of l) { const y = kume.filter((k) => k.some((q) => Math.hypot(q.x - t.x, q.y - t.y) < uzak)); const yeni = [t, ...y.flat()]; for (const k of y) kume.splice(kume.indexOf(k), 1); kume.push(yeni); }
+  return kume.length;
+}
+
+/** Vaziyet planı kalemleri: bahçe duvarı. Aynı çizim birkaç paftada yinelenirse bir kez alınır. */
+function bahceDuvari(flat, yazi, b, satir, uyari) {
+  const tum = yazi.filter((t) => /BAHCE DUVARI/.test(t.S));
+  if (!tum.length) return;
+  const kume = [];
+  for (const t of tum) { const k = kume.filter((q) => q.some((o) => Math.abs(o.x - t.x) < 4000 * b && Math.abs(o.y - t.y) < 4000 * b)); const yeni = [t, ...k.flat()]; for (const q of k) kume.splice(kume.indexOf(q), 1); kume.push(yeni); }
+  const l = kume.sort((p, q) => q.length - p.length || p[0].y - q[0].y || p[0].x - q[0].x)[0];
+  const kutu = [Math.min(...l.map((t) => t.x)), Math.min(...l.map((t) => t.y)), Math.max(...l.map((t) => t.x)), Math.max(...l.map((t) => t.y))];
+  const m = l.map((t) => /H ?[:=] ?(\d+(?:[.,]\d+)?) ?CM/.exec(t.S)).find(Boolean), H = m ? trSayi(m[1]) / 100 : null;
+  const cizgiler = [];
+  for (const p of flat.prims) if (p.t === 'L' || p.t === 'P') for (const c of parcalar(p)) if (c[0] > kutu[0] - 500 * b && c[0] < kutu[2] + 500 * b && c[1] > kutu[1] - 500 * b && c[1] < kutu[3] + 500 * b) cizgiler.push(c);
+  const boy = etiketliBoy(l, cizgiler, b, 250, true);
+  if (!(boy > 0) || H === null) { uyari('uyari', `Bahçe duvarı yazılı ("${l[0].s}") ama ${H === null ? 'yüksekliği' : 'boyu çizimden'} okunamadı; metraja katılmadı.`, kutu); return; }
+  satir('duvar.bahce', { ad: `Bahçe duvarı h=${sy(H)}`, tur: 'duvar', kat: 'VAZİYET', formul: `${sy(boy)}×${sy(H)} [etiketli duvar boyu × yazılı yükseklik]`, neden: 'vaziyet planında "bahçe duvarı" etiketlerinin gösterdiği çizgi parçaları toplandı (yinelenen paftalar bir kez); etiketsiz parçalar dahil değil', kutu });
+}
+
+/**
+ * Kat kat dış cephe: { blok, kat, cevre, alt, ust, yukseklik, bosluklar:[{tur,ad,w,h,adet}], alan (net m²), formul, neden, kutu }
+ * Mimari okuyucunun dış sıvası ile mantolama/boya aynı hesabı kullanır.
+ */
+const CEPHE_BELLEK = new WeakMap();
+export function cepheHesapla(flat, secenek = {}) {
+  if (!CEPHE_BELLEK.has(flat)) ekOku(flat, secenek);
+  return CEPHE_BELLEK.get(flat) || [];
+}
+
+/** Kapı, kat dış sınırının kendisiyle aynı doğrultudaki bir kenarında mı (dış kapı) */
+function disKapiMi(s, t, b) {
+  const P = s.bina.nokta; if (!P) return false;
+  const [x, y] = ortaNokta(t, b), yatayYazi = Math.abs(Math.sin((t.rot * Math.PI) / 180)) < 0.5;
+  for (let i = 0; i < P.length; i++) {
+    const [ax, ay] = P[i], [qx, qy] = P[(i + 1) % P.length], yatay = Math.abs(ay - qy) < Math.abs(ax - qx);
+    if (yatay !== yatayYazi || Math.hypot(qx - ax, qy - ay) < 60 * b) continue;
+    const d = yatay ? Math.abs(y - ay) : Math.abs(x - ax), u = yatay ? x : y, [u0, u1] = (yatay ? [ax, qx] : [ay, qy]).sort((m, n) => m - n);
+    if (d < 55 * b && u > u0 && u < u1) return true;
+  }
+  return false;
 }
 
 /**

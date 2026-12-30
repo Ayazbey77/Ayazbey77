@@ -15,7 +15,7 @@ import { blokAlanlari } from './referans.js';
 
 const YAPISAL = /^(beton|kalip|demir)\.(?!grobeton)/;
 /** ek.js kapsamı: kesit, çatı ve doğrama yazılarından çıkan işler */
-const EK = /^(hafriyat|yalitim|cephe|cati|korkuluk|denizlik|esik|basamak)(\.|$)|^tavan\.asma$|^beton\.grobeton$/;
+const EK = /^(hafriyat|yalitim|cephe|cati|korkuluk|denizlik|esik|basamak|riht)(\.|$)|^duvar\.(parapet|bahce)$|^tavan\.asma$|^beton\.grobeton$/;
 const kapsam = (r) => KALEMLER.map((k) => k.id).filter((id) => r.test(id));
 export const OKUYUCULAR = [
   { id: 'beton', ad: 'Beton ve kalıp', tur: 'statik', kalemler: kapsam(/^(beton|kalip)\.(?!grobeton)/), al: async () => (await import('../statik/beton.js')).betonKalipOku },

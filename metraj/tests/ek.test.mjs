@@ -78,3 +78,29 @@ test('çerçevesiz havuz çizimi tek uyarıyla bildirilir', () => {
   const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), kesit(5000), [T('A-A KESİTİ Ölçek:1/50', 20000, 200, 30), T('YÜZME HAVUZU', 20100, 300), T('B-B KESİTİ Ölçek:1/50', 20000, 900, 30)]));
   assert.equal(s.uyarilar.filter((u) => /Havuz projesi metraja katılmadı/.test(u.mesaj)).length, 1);
 });
+
+test('şevli hafriyat: çizilen alt/üst ölçülerden kesik prizma, dolgu çukur eksi yapı', () => {
+  // radye 11×7, alt çukur 12×8, üst 16×12, derinlik 4,30
+  const sev = (x, alt) => { const y = 800, x0 = x + 1000 - alt * 50, x1 = x + 1000 + alt * 50; return [L(x0, y - 430, x0 - 200, y, 'KAZI'), L(x1, y - 430, x1 + 200, y, 'KAZI')]; };
+  const B = kesit(9500).map((q) => (q.s && /KESİTİ/.test(q.s) ? { ...q, s: 'B-B KESİTİ Ölçek:1/50' } : q));
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), plan(2500, 'BODRUM KAT PLANI'), kesit(5000), sev(5000, 12), B, sev(9500, 8), cati(7500)));
+  const V = (4.3 / 6) * (12 * 8 + 16 * 12 + (12 + 16) * (8 + 12));
+  yakin(s, 'hafriyat.kazi', V, 0.01); yakin(s, 'hafriyat.dolgu', V - 77 * (-3 - -4.3) - 60 * 3, 0.02);
+});
+test('parapet, söve, rıht, şeffaf örtü, baca, güneş paneli, bahçe duvarı', () => {
+  const ek = [T('15 cm söve', 700, 1000), T('R:15*20/30', 1200, 700), L(1100, 500, 1220, 500, 'MERDİVEN'), L(1100, 530, 1220, 530, 'MERDİVEN'), L(1100, 560, 1220, 560, 'MERDİVEN'), L(1100, 590, 1220, 590, 'MERDİVEN'), L(1100, 620, 1220, 620, 'MERDİVEN')];
+  const ust = [R(7500 + 700, 700, 7500 + 900, 800, 'CATI'), T('Şeffaf örtü', 7500 + 760, 750), T('H.B.', 7500 + 1200, 700), T('H.B.', 7500 + 1250, 700), T('GÜNEŞ PANELİ', 7500 + 1100, 900), T('PARAPET DUVAR H:80cm', 7500 + 800, 365)];
+  const bahce = [L(0, 3000, 1000, 3000, 'PARSEL'), T('Bahçe Duvarı h:100cm', 300, 3040), L(20000, 3000, 21000, 3000, 'PARSEL'), T('Bahçe Duvarı h:100cm', 20300, 3040)];
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), ek, plan(2500, 'BODRUM KAT PLANI'), kesit(5000), cati(7500), ust, bahce));
+  yakin(s, 'cephe.sove', 2 * (1.2 + 1.4), 0.001); yakin(s, 'riht', 15 * 1.2, 0.01); yakin(s, 'cati.seffaf', 2, 0); yakin(s, 'cati.ortu', (77 - 2) * Math.hypot(1, 0.33));
+  yakin(s, 'cati.baca', 1, 0); yakin(s, 'duvar.parapet', 11 * 0.8, 0.01); yakin(s, 'duvar.bahce', 10, 0.01);
+  assert.ok(s.uyarilar.some((u) => /1 güneş paneli/.test(u.mesaj)));
+});
+test('blokaj kalınlığı kesitteki ölçüyle okunur; cepheHesapla kat başına çevre ve boşluk verir', async () => {
+  const { cepheHesapla } = await import('../js/mimari/ek.js');
+  const olcu = { t: 'D', layer: 'OLCU', val: 70, x1: 5300, y1: 370, x2: 5300, y2: 440, rot: 90 };
+  const f = flat(plan(0, 'ZEMİN KAT PLANI'), plan(2500, 'BODRUM KAT PLANI'), kesit(5000), [olcu, T('+3.00', 5100, 1126), T('1. Kat Döşeme Üstü Kotu', 5160, 1100)], cati(7500));
+  const beton = { satirlar: [{ kalem: 'beton.temel', formul: '77×0,50', blok: null }, { kalem: 'kalip.temel', formul: '36×0,50' }] };
+  assert.equal(ekOku(f, { beton }).satirlar.find((q) => q.kalem === 'hafriyat.blokaj').durum, 'kesin');
+  const c = cepheHesapla(f); assert.ok(c.length && c[0].bosluklar.some((q) => q.w === 1.2 && q.h === 1.4) && Math.abs(c[0].cevre - 32) < 0.2);
+});
