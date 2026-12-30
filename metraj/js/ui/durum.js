@@ -103,7 +103,7 @@ export function girdiSecenek(s, d) {
 }
 export function ortakGirdi(satirlar, d) { const l = satirlar.filter((s) => s.girdi).map((s) => [s, girdiSecenek(s, d)]).filter(([, q]) => q); if (!l.length) return null; const o = secim(l[0][1].etiket); for (const [s, q] of l) secimeEkle(o, s, q); return o; }
 
-/** Kat × tür eleman sayısı. Bir eleman birçok kalemde satır verir; sayı, o türün en çok satırlı kaleminden alınır (demir hariç). */
+/** Kat × tür eleman sayısı. Bir eleman birçok kalemde satır verir; sayı, o türün en çok satırlı kaleminden alınır (demir hariç). İç ve dış kapı ayrı kalemdir, toplanır. Birleşik yazılan döşeme ("D201, D203") ad sayısı kadar sayılır. */
 /** Her tür yalnız kendi işinin satırlarından sayılır: perde yalıtımı perde, çatı örtüsü döşeme, eşik kapı sayılmaz */
 const SAYIM_KALEMI = { kapi: /^dograma\./, pencere: /^dograma\./, duvar: /^duvar\.(ic|dis)$/, mahal: /./ };
 export function elemanSay(satirlar) {
@@ -114,12 +114,13 @@ export function elemanSay(satirlar) {
     if (!o) m.set(a, o = { blok: s.blok, kat: s.kat, tur: s.tur, k: new Map() });
     const c = s.kalem.startsWith('demir') ? '~demir' : s.kalem;
     let q = o.k.get(c); if (!q) o.k.set(c, q = { n: 0, ad: new Set() });
-    q.n += (s.birim === 'adet' && Number.isFinite(s.miktar) ? s.miktar : s.carpan || 1); q.ad.add(s.ad);
+    const parca = s.tur === 'doseme' ? s.ad.split(/\s*[,+]\s*/).filter(Boolean).length || 1 : 1;
+    q.n += (s.birim === 'adet' && Number.isFinite(s.miktar) ? s.miktar : (s.carpan || 1) * parca); q.ad.add(s.ad);
   }
   // Betonu okunan türde yalnız demiri olan kat (ör. temeldeki filizler) ayrı eleman sayılmaz
   const govdeli = new Set([...m.values()].filter((o) => [...o.k.keys()].some((c) => c !== '~demir')).map((o) => `${o.blok || ''}|${o.tur}`));
   return [...m.values()].filter((o) => !govdeli.has(`${o.blok || ''}|${o.tur}`) || [...o.k.keys()].some((c) => c !== '~demir')).map(({ k, ...o }) => {
-    const d = [...k].filter(([c]) => c !== '~demir'); const n = d.length ? Math.max(...d.map(([, q]) => q.n)) : k.get('~demir').ad.size;
+    const d = [...k].filter(([c]) => c !== '~demir'); const n = d.length ? (o.tur === 'kapi' ? d.reduce((t, [, q]) => t + q.n, 0) : Math.max(...d.map(([, q]) => q.n))) : k.get('~demir').ad.size;
     return { ...o, n };
   });
 }

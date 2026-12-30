@@ -148,3 +148,10 @@ test('durdurulan okuma AbortError verir; parmak izi ve sıralama doğru', async 
   assert.deepEqual(['1.NORMAL KAT', '1. KAT', '2. NORMAL KAT', 'Bodrum Kat', '1. BODRUM KAT', '2.BODRUM', 'ZEMİN KATI', 'ÇATI', 'TEMEL', 'KULE'].map(katNorm), ['1. NORMAL KAT', '1. NORMAL KAT', '2. NORMAL KAT', 'BODRUM KAT', 'BODRUM KAT', '2. BODRUM KAT', 'ZEMİN KAT', 'ÇATI KATI', 'TEMEL', 'KULE']);
   assert.equal(blokNorm('c blok'), blokNorm('C'));
 });
+
+test('özet sayımı: iç ve dış kapı toplanır, birleşik döşeme ad sayısı kadar sayılır', () => {
+  const t = { blok: 'X', kat: '1. KAT' };
+  const r = elemanSay([{ ...t, kalem: 'dograma.icKapi', tur: 'kapi', ad: 'K1', birim: 'adet', miktar: 3 }, { ...t, kalem: 'dograma.disKapi', tur: 'kapi', ad: 'K3', birim: 'adet', miktar: 2 },
+    { ...t, kalem: 'beton.doseme', tur: 'doseme', ad: 'D1, D2, D3', birim: 'm³', miktar: 4 }, { ...t, kalem: 'kalip.doseme', tur: 'doseme', ad: 'D1, D2, D3', birim: 'm²', miktar: 9 }]);
+  assert.equal(r.find((e) => e.tur === 'kapi').n, 5); assert.equal(r.find((e) => e.tur === 'doseme').n, 3);
+});
