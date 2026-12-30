@@ -24,7 +24,7 @@ const denetle = (S) => {
     assert.equal(!!r.sorunGrubu, r.durum !== 'kesin');
     if (r.secenekler) { // bütün okumalar hesaplı, birbirinden farklı ve satırdaki değer onlardan biri
       assert.ok(r.durum === 'uyarili' && r.secenekler.length > 1); assert.equal(r.secenekler[0].miktar, r.miktar); assert.equal(new Set(r.secenekler.map((q) => q.miktar)).size, r.secenekler.length);
-      for (const q of r.secenekler) { assert.ok(q.etiket && Math.abs(hesapla(q.formul) - q.miktar) < 1e-5); }
+      for (const q of r.secenekler) { if (q.yok) { assert.equal(q.miktar, 0); continue; } assert.ok(q.etiket && Math.abs(hesapla(q.formul) - q.miktar) < 1e-5); }
     }
   }
   return S;
@@ -110,10 +110,11 @@ const temel = (n = 40) => [...pafta(400, 60, 'RADYE TEMEL UYGULAMA PLANI 1/50'),
   L(420, 20, 430, 20), L(420, 30, 430, 30), L(420, 20, 420, 30), L(430, 20, 430, 30), T(425, 25, 'RADYE', { h: 0.4 }),
   T(424, 12, 'A-A TEMEL KESITI (1/50)', { h: 0.25 }), T(425, 10.05, `${n}Ø12/25 l=990`), L(420, 10, 429.9, 10),
   T(424, 27.05, '7Ø12/33 l=400 (alt)'), L(423, 27, 427, 27), T(405, 3, '100Ø14 l=130 (sehpa 1 adet/m2)')];
-test('temel: hasır radye boyutuyla sağlanır, sehpa sayılmaz', () => {
+test('temel: hasır radye boyutuyla sağlanır; adet ve boyuyla yazılı sehpa uyarılı sayılır', () => {
   const S = denetle(demirOku(flat(temel())));
-  assert.equal(S.satirlar.length, 2); assert.ok(S.satirlar.every((r) => r.durum === 'kesin'), JSON.stringify(S.satirlar));
-  assert.ok(S.uyarilar.some((u) => /Sehpa.*katılmadı/.test(u.mesaj)));
+  const sehpa = bul(S, 'Sehpa', 'sehpa'); assert.equal(sehpa.length, 1); assert.equal(S.satirlar.length, 3); assert.ok(S.satirlar.every((r) => r.durum === 'kesin' || r === sehpa[0]));
+  assert.equal(sehpa[0].durum, 'uyarili'); assert.equal(sehpa[0].formul, '100×1,3×1,208'); assert.match(sehpa[0].neden, /resmî hakedişte ayrıca ödenmeyebilir/); assert.deepEqual(sehpa[0].secenekler[1], { etiket: 'Sayma', miktar: 0, formul: 'hesaba katılmaz', yok: true });
+  const bos = demirOku(flat(temel().map((p) => (/sehpa/.test(p.s || '') ? { ...p, s: 'Ø14/100 (sehpa)' } : p)))); assert.equal(bul(bos, 'Sehpa', 'sehpa').length, 0); assert.ok(bos.uyarilar.some((u) => /sehpa/.test(u.mesaj)));
   const Y = denetle(demirOku(flat(temel(30)))); assert.match(bul(Y, 'Radye A-A', 'hasır')[0].neden, /750 cm.*1000 cm/);
 });
 
@@ -218,4 +219,40 @@ test('olanaksız boy çizimden ölçülür; göze sığmayan adet uyarılır', (
   const y = yapi(bina({ boyHata: { KZ02: -4 } })), e = y.sayfalar[0].sayfa.e.find((q) => q.t === 'T' && /8\/20 l=/.test(q.s)), n = Number(e.s.match(/^\d+/)[0]); ayni(oku(y.sayfalar), y.gercek);
   e.s = e.s.replace(/^\d+/, '99'); const S = oku(y.sayfalar), r = S.satirlar.find((q) => /^99/.test(q.yazi)), k = S.satirlar.find((q) => /-4/.test(q.neden || ''));
   assert.equal(k.durum, 'uyarili'); assert.match(k.neden, /ölçülen \d+ cm/); assert.equal(r.durum, 'uyarili'); assert.equal(r.sorunGrubu, 'adet-goz'); assert.match(r.formul, /^99×/); assert.ok(Math.abs(Number(r.secenekler[1].formul.split('×')[0]) - n) <= 2);
+});
+
+test('çiroz yalnız tablodan: aynı hizaya rastlayan kat boyu perde çubuğu kolona yazılmaz', () => {
+  const plan = [...kolonPlan, T(228, 30.3, 'P901 (25/300)', { h: 0.15 }), T(228, 30, '26Ø12 l=365'), T(228, 30.9, '13Ø12 l=365')]; // S901 ile aynı satırda, solunda ad yok
+  const S1 = denetle(demirOku(flat(plan, T(224, 30, 'S901'), kolonDusey()))); // solunda kolon adı var, b sütunu yok
+  assert.deepEqual(S1.satirlar.filter((r) => r.rol === 'çiroz').map((r) => r.yazi), ['40Ø8 l=47']); assert.ok(!S1.satirlar.some((r) => r.tur === 'kolon' && /l=365/.test(r.yazi)));
+  const S2 = denetle(demirOku(flat(plan, T(224, 30, 'S901'), T(226, 30, '25'), kolonDusey()))); assert.ok(!S2.satirlar.some((r) => r.rol === 'çiroz' && /l=365/.test(r.yazi))); // arada sayı olsa da kat boyu çubuk çiroz değildir
+});
+test('bir donatı yazısı iki elemanda sayılmaz', () => {
+  const S = demirOku(flat(kiris(), kalip, kolonPlan, kolonDusey(), temel())), m = new Map();
+  for (const r of S.satirlar.filter((q) => q.tur !== 'kolon')) { const k = r.yazi + '|' + r.kutu.slice(0, 2).join(), o = m.get(k); assert.ok(!o || o === r.ad, `${k}: ${o} ve ${r.ad}`); m.set(k, r.ad); }
+  assert.ok(!S.uyarilar.some((u) => /hem .* için okundu/.test(u.mesaj)));
+});
+test('etriye adedinde 1 fark yuvarlamadır; tablo boyu iki etriye toplamıysa öyle yazılır', () => {
+  assert.equal(bul(denetle(demirOku(flat(kiris(12)))), 'K901', 'etriye')[0].durum, 'kesin'); assert.equal(bul(denetle(demirOku(flat(kiris(13)))), 'K901', 'etriye')[0].durum, 'uyarili');
+  const tablo = (b, l) => [T(440, 35, 'S901'), T(442, 35, `4Ø8/8 l=${l}`), T(444, 35, '25'), T(445, 35, String(b))], ned = (b, l) => bul(denetle(demirOku(flat(kolonPlan, kolonDusey(), temel(), tablo(b, l)))), 'S901', 'temel içi etriye')[0];
+  assert.match(ned(120, 306).neden, /iki etriyenin toplam boyu olabilir/); assert.match(ned(90, 246).neden, /sığmaz/); assert.equal(ned(55, 176).durum, 'kesin');
+});
+test('tekil temel: adet × detay, adetsiz yazı kenardan; donatısız bağ kirişi adıyla kapanır', () => {
+  const temelPl = (detay, plan = ['T1 150/180/50', 'T1 150/180/50', 'T1 150/180/50']) => [...pafta(400, 60, 'TEMEL PLANI 1/50'), ...plan.map((y, i) => T(410 + i * 5, 30, y, { h: 0.13 })), T(445, 9, 'T1 TEMEL DETAYI', { h: 0.2 }), ...detay];
+  const d = [T(445, 6.05, '12Ø14/15 l=140'), L(445, 6, 446.4, 6), T(445, 5.05, 'Ø14/15 l=170'), L(445, 5, 446.7, 5)], R = (...a) => denetle(demirOku(flat(temelPl(...a)))).satirlar.filter((r) => r.tur === 'temel');
+  const r = R(d); assert.deepEqual(r.map((q) => [q.ad, q.formul, q.durum]), [['Tekil temel T1', '3×12×1,4×1,208', 'kesin'], ['Tekil temel T1', '3×10×1,7×1,208', 'uyarili']]); assert.match(r[1].neden, /\(150 − 2×5\) \/ 15 \+ 1 = 10 adet/);
+  const f = R([...d, T(445, 8.6, '4 ADET', { h: 0.15 })]); assert.match(f[0].formul, /^4×12×/); assert.equal(f[0].durum, 'uyarili'); assert.match(f[0].neden, /detayında 4 adet yazıyor, planda 3 adet/);
+  assert.equal(R([...d, T(445, 8.6, '3 ADET', { h: 0.15 })])[0].durum, 'kesin');
+  const S = demirOku(flat(temelPl(d), T(412, 25, 'BK01 (25/50)', { h: 0.1 }), T(420, 20, 'T2 200/200/50', { h: 0.13 }))); for (const id of IKI) assert.ok(S.eksikler.some((e) => e.kalem === id && /Bağ kirişi .*BK01/.test(e.neden)) && S.eksikler.some((e) => e.kalem === id && /Tekil temel \(1 adet: T2\)/.test(e.neden)));
+});
+test('asmolen: diş çubuğu her diş için; diş donatısı yoksa kapanır; çift yönlü hasır gözden ölçülür', () => {
+  const goz = [...pafta(100, 40, 'ZEMİN KAT KALIP PLANI 1/50'), T(110.5, 24.5, 'D901', { h: 0.13 }), T(110.5, 24.2, 'ASMOLEN 12/32'), L(110, 20, 110, 25), L(116, 20, 116, 25), L(110, 20, 116, 20), L(110, 25, 116, 25), ...[21, 22, 23].flatMap((y) => [L(110, y, 116, y), L(110, y + 0.12, 116, y + 0.12)])];
+  const cb = [T(112, 22.1, '2Ø12 l=500'), P([110.5, 22.06], [115.5, 22.06])], S = denetle(demirOku(flat(goz, cb, T(113, 24, 'Ø8/20 çift yön'))));
+  const r = S.satirlar.find((q) => q.cap === 12); assert.match(r.formul, /^3×2×5×/); assert.equal(r.durum, 'uyarili'); assert.deepEqual(S.satirlar.filter((q) => q.cap === 8).map((q) => q.formul), ['26×6×0,395', '31×5×0,395']);
+  assert.ok(demirOku(flat(goz)).eksikler.some((e) => e.kalem === 'demir.kalin' && /asmolen .*D901/.test(e.neden)));
+});
+test('merdiven: donatısı yoksa yalnız merdiven kalemi kapanır; blok olmadan çizilen kolun demiri merdivene yazılır', () => {
+  const kol = Array.from({ length: 9 }, (_, i) => L(120 + i * 0.3, 10, 120 + i * 0.3, 11.2)), taban = [...pafta(100, 40, 'ZEMİN KAT KALIP PLANI 1/50'), T(121, 12, 'MERDİVEN'), ...kol];
+  const e = demirOku(flat(taban)).eksikler.filter((q) => /merdiven/.test(q.neden)); assert.deepEqual(e.map((q) => q.kalem), ['demir.merdiven']);
+  const S = denetle(demirOku(flat(taban, T(120.5, 10.64, '12Ø12/10 l=300'), P([119.7, 10.6], [122.7, 10.6])))); assert.equal(S.satirlar.find((r) => r.cap === 12).kalem, 'demir.merdiven'); assert.ok(!S.eksikler.some((q) => q.kalem === 'demir.merdiven'));
 });

@@ -6,7 +6,7 @@
  *   Kolon/perde: düşey açılım (adlar listelenmişse her ada bir kez); etriye boyu 'etriye açılımları'ndan, çiroz tablodan.
  *   Döşeme     : kalıp planındaki 'nØd/s l=' yazıları.   Temel: kesit açılımları + plandaki ilave (alt/üst) + filiz ve etriye tabloları.
  * Projede ne yazıyorsa o: çelişen/şüpheli donatı elemanın KENDİ detayındaki değerle (yoksa tablo > plan > komşu görünüş) 'uyarili' olur, öbür okumalar 'secenekler'dedir.
- * Yazılmamış adet/boy çizimden ölçülebiliyorsa ölçülür ('uyarili'), ölçülemiyorsa 'belirsiz' kalır. Sayılmaz: sehpa, fire ve projede çizilmeyen bindirme.
+ * Yazılmamış adet/boy çizimden ölçülebiliyorsa ölçülür ('uyarili'), ölçülemiyorsa 'belirsiz' kalır. Sayılmaz: fire ve projede çizilmeyen bindirme. Adet ve boyuyla yazılı sehpa 'uyarili' sayılır.
  * Merdiven donatısının tamamı 'demir.merdiven' kalemindedir.
  */
 import { demirKgM } from '../core/kalemler.js';
@@ -29,7 +29,7 @@ export function donatiCoz(yazi) {
   let boy = b ? Number(b[1].replace(',', '.')) : null;
   if (b && /[.,]/.test(b[1])) boy *= 100; // ondalıklı boy metredir
   const ek = son.replace(/\b[lL]\s*=\s*\S+/, '').trim();
-  if (!b && ek && !/^(ila|mon|gov|gövde|uç|etr|pil|düz|alt|[uü]st|\()/i.test(ek)) return null;
+  if (!b && !m[6] && ek && !/^(ila|mon|gov|gövde|uç|etr|pil|düz|alt|[uü]st|\()/i.test(ek)) return null;
   return { carpan: m[2] ? Number(m[2]) : 1, parca, aralik: m[6] ? Number(m[6].replace(',', '.')) : null, ucAralik: m[7] ? Number(m[7]) : null, boy,
     degisken: /[lL]\s*=\s*DE[ĞG][İI][ŞS]KEN/i.test(son), ek, etr: !!m[1] || /etr/i.test(son) };
 }
@@ -40,7 +40,7 @@ const topYaz = (o) => [...o].sort((a, b) => b[0] - a[0]).map(([d, n]) => `${n}Ø
 
 /** Belirsizlik nedeninden kısa, kalıcı grup adı: aynı sorunlar kullanıcıya bir kez sorulabilir */
 const GRUPLAR = [[/^\S+ detayında \d+ adet|adı planda \d+ yerde|kirişlerinin adetleri/, 'eleman-adet'], [/olanaksız/, 'olanaksiz-boy'], [/değişken yazılmış/, 'degisken-boy'], [/adet yazılmamış/, 'adet-yok'], [/adet toplam mı/, 'alt-ust'], [/^yazıda boy/, 'boy-cizim'], [/^yazıda \d+ adet/, 'adet-aralik'], [/sığmıyor, yazılan/, 'adet-goz'],
-  [/elemana sığmaz/, 'temel-etriye-olcu'], [/^temel içinde/, 'temel-etriye-tablo'], [/^tabloda/, 'temel-etriye-adet'], [/^filiz boyu/, 'filiz-boy'], [/^filiz/, 'filiz-adet'], [/etriye adedi kendi/, 'etriye-adet-gorunus'],
+  [/elemana sığmaz|iki etriyenin toplam boyu/, 'temel-etriye-olcu'], [/^sehpa/, 'sehpa'], [/^temel içinde/, 'temel-etriye-tablo'], [/^tabloda/, 'temel-etriye-adet'], [/^filiz boyu/, 'filiz-boy'], [/^filiz/, 'filiz-adet'], [/etriye adedi kendi/, 'etriye-adet-gorunus'],
   [/^açılımda aralık/, 'etriye-aralik'], [/^açılımda Ø/, 'etriye-cap'], [/^düşey açılımda/, 'boyuna-kesit'], [/^başka görünüşte/, 'boyuna-gorunus'], [/^boy bir görünüşte/, 'boyuna-boy'], [/^perde boyu/, 'perde-boy'], [/^perde adedi/, 'perde-adet'],
   [/radye boyutu/, 'radye-hasir'], [/çizelgesinde olmayan/, 'cap'], [/kaç parça/, 'etriye-parca'], [/boy yazılmamış|boyu yaz|boy yok/, 'boy-yok']];
 /** Temelde bağ kirişi adı: BK01, BH2, 'BAĞ KİRİŞİ 3' */
@@ -184,6 +184,7 @@ function blokOku(flat, paftalar, blok, O) {
    * neden: metin | {m, okuma, engel} | bunların dizisi. okuma: [{etiket, carpanlar?, boy?, d?}], ilki satırda kullanılan (yazılmayan alan satırınkidir).
    * engel: değer okunmuş sayılamaz (satır belirsiz kalır). secenekler: kullanılan okuma + her sorunun öbür okumaları.
    */
+  const sahip = O.sahip ??= new Map();
   const planSay = new Map(); // kat|ad -> kalıp planında ölçüsüyle birlikte kaç yerde yazıyor
   /** Eleman adedi: detaydaki 'n ADET' ile planda aynı adı taşıyan eleman sayısı. liste: detayın kapsadığı ad sayısı */
   const tekrarBul = (kat, ad, adet, liste = 1) => {
@@ -191,7 +192,9 @@ function blokOku(flat, paftalar, blok, O) {
     if (adet) return { n: adet, neden: adet === p ? null : `${ad} detayında ${adet} adet yazıyor, planda ${p} adet var; detaydaki ${adet} adet kullanıldı` };
     return { n: p, neden: p > 1 ? `${ad} adı planda ${p} yerde yazıyor; detay ${p} adet için kullanıldı` : null };
   };
-  const ekle = ({ ad, tur, kat, rol, carpanlar, d, boy, kutu, neden, yazi, tekrar }) => {
+  const ekle = ({ ad, tur, kat, rol, carpanlar, d, boy, kutu, neden, yazi, tekrar, et, ortak }) => {
+    // Bir donatı yazısı yalnız bir elemanda sayılır (ortak: aynı detayı paylaşan benzer elemanlar)
+    if (et) { const k = `${blok || ''}|${tur}|${ad}`, o = sahip.get(et.ham); if (!o) sahip.set(et.ham, { k, ad, ortak }); else if (o.k !== k && !(ortak && o.ortak === ortak)) { uyar('uyari', `"${et.s}" hem ${o.ad} hem ${ad} için okundu; yalnız ${o.ad} için sayıldı`, kutu); return; } }
     const sorun = [], kg = demirKgM(d);
     for (const n of [neden, tekrar?.neden].flat()) if (n) { const o = n.m ? n : { m: n }; if (!sorun.some((q) => q.m === o.m)) sorun.push(o); }
     if (kg === null) sorun.push({ m: `Ø${d} donatı çizelgesinde olmayan bir çap; yazıyı kontrol edin` });
@@ -204,7 +207,7 @@ function blokOku(flat, paftalar, blok, O) {
     let secenekler = null; const okumali = h ? sorun.filter((q) => q.okuma) : [];
     if (okumali.length) {
       secenekler = [{ etiket: okumali.map((q) => q.okuma[0].etiket).join(', '), ...h }];
-      for (const q of okumali) for (const o of q.okuma.slice(1)) { const r = hesap(o.carpanlar || carpanlar, o.boy ?? boy, o.d ? demirKgM(o.d) : kg); if (r && !secenekler.some((z) => z.miktar === r.miktar)) secenekler.push({ etiket: o.etiket, ...r }); }
+      for (const q of okumali) for (const o of q.okuma.slice(1)) { if (o.yok) { secenekler.push({ etiket: o.etiket, miktar: 0, formul: 'hesaba katılmaz', yok: true }); continue; } const r = hesap(o.carpanlar || carpanlar, o.boy ?? boy, o.d ? demirKgM(o.d) : kg); if (r && !secenekler.some((z) => z.miktar === r.miktar)) secenekler.push({ etiket: o.etiket, ...r }); }
       if (secenekler.length < 2) secenekler = null;
     }
     const temel = `demir|${blok ? blok + '|' : ''}${kat}|${ad}|${rol}|${d}|${boy}`, sira = (kimlik.get(temel) || 0) + 1; kimlik.set(temel, sira);
@@ -231,7 +234,7 @@ function blokOku(flat, paftalar, blok, O) {
   };
   const adetDenetle = (t, L, kat = 1) => {
     const { aralik: a } = t.don, n = topla(t.don.parca.map((p) => p.n || 0)); if (!a || !L || !n) return null;
-    if (Math.abs(n / kat - L / a) <= 1.5) return null;
+    const fark = n / kat - L / a; if (fark >= -1.5 && fark <= 2) return null; // aralık sayısı + 1'den en çok 1 fark yuvarlamadır
     const v = kat * (Math.floor(L / a) + 1); return { m: `yazıda ${n} adet, ama ${L} cm / ${a} cm aralıktan ${kat > 1 ? kat + ' kollu ' : ''}yaklaşık ${v} adet çıkıyor; yazılan ${n} adet kullanıldı`, n, v };
   };
 
@@ -272,7 +275,7 @@ function blokOku(flat, paftalar, blok, O) {
       const ned = []; const ol = boyAl(t, c, olcek); if (ol.neden) ned.push(ol.neden);
       if (ek === 'ilave' && (hataSatir.get(r) || []).includes(p0.n + 'Ø' + p0.d)) ned.push(`${p0.n}Ø${p0.d} ilave sayısı görünüşte ve açılımda farklı`);
       if (ek !== 'ilave' && !(icinde.get(r) || []).some((q) => q.don.parca.some((v) => v.d === p0.d))) ned.push(`Ø${p0.d} donatı görünüşte ve kesitte hiç yazmıyor`);
-      for (const p of t.don.parca) ekle({ tekrar: ort.every((q) => tekrarBul(kat, q.ad, q.adet).n === tekrarBul(kat, ort[0].ad, ort[0].adet).n) ? tekrarBul(kat, ort[0].ad, ort[0].adet) : { n: 1, neden: `${ort.map((q) => q.ad).join(', ')} kirişlerinin adetleri farklı yazılmış; çubuk bir kez sayıldı` }, ad: ort.length > 1 ? `${ort[0].ad}–${ort.at(-1).ad}` : ort[0].ad, tur: turK, kat, rol: ek, carpanlar: [t.don.carpan, p.n], d: p.d, boy: ol.boy, kutu: kutusu(t, ...(c ? c.noktalar : [])), neden: ned, yazi: t.s });
+      for (const p of t.don.parca) ekle({ et: t, tekrar: ort.every((q) => tekrarBul(kat, q.ad, q.adet).n === tekrarBul(kat, ort[0].ad, ort[0].adet).n) ? tekrarBul(kat, ort[0].ad, ort[0].adet) : { n: 1, neden: `${ort.map((q) => q.ad).join(', ')} kirişlerinin adetleri farklı yazılmış; çubuk bir kez sayıldı` }, ad: ort.length > 1 ? `${ort[0].ad}–${ort.at(-1).ad}` : ort[0].ad, tur: turK, kat, rol: ek, carpanlar: [t.don.carpan, p.n], d: p.d, boy: ol.boy, kutu: kutusu(t, ...(c ? c.noktalar : [])), neden: ned, yazi: t.s });
     }
     for (const t of etr) {
       const b = kirisi(t.ox, t.y), L = bolgeBoyu(s, t); if (!b) { uyar('hata', `"${t.s}" hangi kirişe ait, bulunamadı`, kutusu(t)); continue; }
@@ -283,7 +286,7 @@ function blokOku(flat, paftalar, blok, O) {
         if (!sk.length) ned.push(`etriye boyu ${d.boy} cm için etriye şekli bulunamadı`);
         const an = adetDenetle(t, L, kol > 1 && sk.length >= kol ? kol : 1); if (an) ned.push({ m: an.m, okuma: [{ etiket: `${an.n} adet (yazı)` }, { etiket: `${an.v} adet (aralıktan)`, carpanlar: [d.carpan, an.v] }] }); if (!L) ned.push('etriye bölgesinin boyu okunamadı');
       }
-      ekle({ tekrar: tekrarBul(kat, b.ad, b.adet), ad: b.ad, tur: turK, kat, rol: d.etr ? 'etriye' : 'askı etriyesi', carpanlar: [d.carpan, n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(t), neden: ned, yazi: t.s });
+      ekle({ et: t, tekrar: tekrarBul(kat, b.ad, b.adet), ad: b.ad, tur: turK, kat, rol: d.etr ? 'etriye' : 'askı etriyesi', carpanlar: [d.carpan, n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(t), neden: ned, yazi: t.s });
     }
     for (const t of D.filter((q) => !okunan.has(q.ham))) { okunan.add(t.ham); ekle({ ad: kirisi(t.ox, t.y)?.ad || 'Kiriş', tur: turK, kat, rol: 'okunamayan', carpanlar: [0], d: t.don.parca[0].d, boy: t.don.boy, kutu: kutusu(t), neden: `"${t.s}" yazısında adet veya boy yok; çizimden tamamlanamadı`, yazi: t.s }); }
     for (const b of B) if (!b.etr) eksikler.push({ kalem: 'demir.ince', neden: `${kat} ${b.ad}: kiriş açılımında etriye yazısı bulunamadı` });
@@ -296,12 +299,15 @@ function blokOku(flat, paftalar, blok, O) {
     const adYazi = [];
     for (const t of s.yazi) { const m = t.s.match(AD); if (!m || !/[SP]/.test(m[1][0])) continue; if (t.s[0] === '.') continue; adYazi.push({ ad: m[1], t }); const e = eleman(m[1]); if (m[2] || m[4]) { e.b = +(m[2] || m[4]); e.h = +(m[3] || m[5]); } else { const o = s.yazi.find((q) => /^\(\d+\/\d+\)$/.test(q.s) && (t.dik === q.dik) && Math.abs(q.x - t.x) < 3 * t.h && Math.abs(q.y - t.y) < 3 * t.h); if (o && !e.b) [e.b, e.h] = o.s.match(/\d+/g).map(Number); } e.kutu ??= kutusu(t); }
     // Çiroz tablosu: aynı satırda ad | b | nØd l=
-    const ciroz = s.yazi.some((t) => /[ÇC][İI]ROZ DONAT/.test(TR(t.s)));
+    const ciroz = s.yazi.some((t) => /[ÇC][İI]ROZ DONAT/.test(TR(t.s))), adayC = [], tabloX = [];
     for (const t of D) if (t.don.boy !== null && !t.don.aralik && !t.don.etr && t.don.parca[0].n) {
       const sat = s.yazi.filter((q) => q !== t && !q.dik && !t.dik && Math.abs(q.y - t.y) < 0.4 * t.h && q.x < t.x && t.x - q.x < 40 * t.h), a = sat.map((q) => [q, q.s.match(AD)]).filter(([, m]) => m).sort((p, q) => q[0].x - p[0].x)[0];
       if (!a || !ciroz) continue;
-      okunan.add(t.ham); t.tablo = true; const w = sat.find((q) => /^\d+$/.test(q.s) && q.x > a[0].x); eleman(a[1][1]).ciroz.push({ t, b: w ? Number(w.s) : null });
+      // aynı hizaya rastlayan plan yazısı çiroz değildir: ad ile donatı arasında b sütunu bulunmalı ve boy b + kancalar kadar olmalı
+      const w = sat.find((q) => /^\d+$/.test(q.s) && q.x > a[0].x), b = w ? Number(w.s) : null; if (b === null || t.don.boy < b || t.don.boy > b + 40) { adayC.push({ t, ad: a[1][1], b }); continue; }
+      okunan.add(t.ham); t.tablo = true; tabloX.push(t.x); eleman(a[1][1]).ciroz.push({ t, b });
     }
+    for (const { t, ad, b } of adayC) if (b !== null && tabloX.some((x) => Math.abs(x - t.x) < 0.5 * t.h)) { okunan.add(t.ham); t.tablo = true; eleman(ad).ciroz.push({ t, b }); } // tablo sütununda ama ölçüsü tutmuyor: uyarılı
     // Etriye açılımları: '.AD' listeleri; şekil, solu en yakın olan ve altında listesi bulunan gruba aittir
     const nok = s.yazi.filter((t) => t.s[0] === '.' && AD.test(t.s)).sort((p, q) => q.y - p.y), G = [];
     for (const t of nok) { const g = G.find((q) => Math.abs(q.x - t.x) < 0.5 * t.h && q.alt - t.y < 3 * t.h && q.alt > t.y); if (g) { g.alt = t.y; g.ad.push(t.s.slice(1)); } else G.push({ x: t.x, ust: t.y, alt: t.y, h: t.h, ad: [t.s.slice(1)] }); }
@@ -453,7 +459,7 @@ function blokOku(flat, paftalar, blok, O) {
           if (tip === 'tekil' && yatik && ortu !== null && d.aralik) { adet = Math.floor((yatik[1] - 2 * ortu) / d.aralik + 1e-6) + 1; ned.push(`"${t.s}": adet yazılmamış; (${yatik[1]} − 2×${virgul(ortu)}) / ${d.aralik} + 1 = ${adet} adet${pp === null ? ' (paspayı çubuk boyundan)' : ''}`); }
           else ned.push(`"${t.s}": ${TIPAD[tip].toLocaleLowerCase('tr')} ${ad} donatısının adedi yazılmamış, ${tip === 'tekil' ? 'temel kenarı veya paspayı okunamadı' : 'dağıldığı boy ölçülemedi'}`);
         }
-        for (const q of d.parca) { ekle({ ad: `${TIPAD[tip]} ${ad}`.replace('Sürekli temel Sürekli temel', 'Sürekli temel').replace(/Bağ kirişi BA[ĞG] K[İI]R[İI][ŞS][İI]/, 'Bağ kirişi'), tur: 'temel', kat: 'TEMEL', rol: d.etr ? 'etriye' : /[üu]st/i.test(d.ek) ? 'üst' : tip === 'tekil' ? 'taban' : 'boyuna/enine', carpanlar: [d.carpan, q.n ?? adet ?? 0], d: q.d, boy, kutu: kutusu(t, ...(c ? c.noktalar : [])), neden: ned, yazi: t.s, tekrar }); oldu = true; }
+        for (const q of d.parca) { ekle({ et: t, ad: `${TIPAD[tip]} ${ad}`.replace('Sürekli temel Sürekli temel', 'Sürekli temel').replace(/Bağ kirişi BA[ĞG] K[İI]R[İI][ŞS][İI]/, 'Bağ kirişi'), tur: 'temel', kat: 'TEMEL', rol: d.etr ? 'etriye' : /[üu]st/i.test(d.ek) ? 'üst' : tip === 'tekil' ? 'taban' : 'boyuna/enine', carpanlar: [d.carpan, q.n ?? adet ?? 0], d: q.d, boy, kutu: kutusu(t, ...(c ? c.noktalar : [])), neden: ned, yazi: t.s, tekrar }); oldu = true; }
       } return oldu; };
     for (const a of detay) {
       if (!a.etiket.length) continue; let hedef = [...plan.values()].filter((p) => p.tip === a.tip && (a.ad ? p.ad === a.ad : true));
@@ -480,7 +486,7 @@ function blokOku(flat, paftalar, blok, O) {
       else if (t.don.boy !== null && t.don.aralik && say.length >= 2) { etrT.set(a.s, { t, a: say[0], b: say[1], s }); okunan.add(t.ham); }
     }
     const ozel = temelSistem(s, D); // tekil/sürekli temel ve bağ kirişi
-    const L = D.filter((t) => !okunan.has(t.ham) && t.don.boy !== null), kes = s.yazi.filter((t) => /KES[İI]T/.test(TR(t.s)) && /TEMEL/.test(TR(t.s)));
+    const L = D.filter((t) => !okunan.has(t.ham) && t.don.boy !== null && !/sehpa/i.test(t.s)), kes = s.yazi.filter((t) => /KES[İI]T/.test(TR(t.s)) && /TEMEL/.test(TR(t.s)));
     const [cz, olcek] = cizgiler(s, L.filter((t) => t.don.aralik), 2.2);
     const ana = [];
     // Kesitlerde derinlik yönü çoğu kez büyütülür (ör. 2 kat); büyütme, ölçüsü yazılı kenarlardan bulunur
@@ -511,10 +517,13 @@ function blokOku(flat, paftalar, blok, O) {
         else for (const q of l) q.t.satir.neden = `kesitlerdeki adetler × aralık ${top} cm tutuyor, radye boyutu ${Math.round(hedef)} cm; hasırın bir bölümü eksik ya da fazla gösterilmiş olabilir`;
       }
     } else if (ana.length) uyar('uyari', 'Radye dış ölçüsü bulunamadı; hasır adetleri radye boyutuyla sağlanamadı');
-    for (const [t] of cz) ekle(t.satir);
+    for (const [t] of cz) ekle({ et: t, ...t.satir });
     for (const t of L) if (!t.don.aralik) { okunan.add(t.ham);
-      if (/sehpa/i.test(t.s)) uyar('bilgi', `Sehpa donatısı (${t.s}) metraja katılmadı`, kutusu(t));
-      else if (t.don.parca[0].n) ekle({ ad: 'Radye', tur: 'temel', kat: 'TEMEL', rol: 'diğer', carpanlar: [t.don.carpan, t.don.parca[0].n], d: t.don.parca[0].d, boy: t.don.boy, kutu: kutusu(t), neden: `"${t.s}": radyedeki yeri ve tekrar olup olmadığı çizimden anlaşılamadı`, yazi: t.s }); }
+      if (t.don.parca[0].n) ekle({ et: t, ad: 'Radye', tur: 'temel', kat: 'TEMEL', rol: 'diğer', carpanlar: [t.don.carpan, t.don.parca[0].n], d: t.don.parca[0].d, boy: t.don.boy, kutu: kutusu(t), neden: `"${t.s}": radyedeki yeri ve tekrar olup olmadığı çizimden anlaşılamadı`, yazi: t.s }); }
+    for (const t of D) if (!okunan.has(t.ham) && /sehpa/i.test(t.s)) { okunan.add(t.ham); const d = t.don, n = d.carpan * (d.parca[0].n || 0);
+      if (n > 0 && d.boy > 0) for (const p of d.parca) ekle({ et: t, ad: 'Sehpa', tur: 'temel', kat: 'TEMEL', rol: 'sehpa', carpanlar: [d.carpan, p.n], d: p.d, boy: d.boy, kutu: kutusu(t), yazi: t.s,
+        neden: { m: `sehpa donatısı projede adet ve boyuyla yazılı (${t.s}); yazılan değer kullanıldı, resmî hakedişte ayrıca ödenmeyebilir`, okuma: [{ etiket: `${n} adet sehpa` }, { etiket: 'Sayma', yok: true }] } });
+      else uyar('uyari', `"${t.s}": sehpa donatısının adedi veya boyu yazılmamış; eklenmedi`, kutusu(t)); }
     if (!ana.length && !(ozel.var_ && !ozel.radye)) eksikIki('Temel paftasında radye/temel donatısının adet ve boyu bulunamadı; donatı listesi tek başına metraj için yeterli değil');
   }
   if (!temelS.length) eksikIki('Temel donatı paftası bulunamadı');
@@ -533,6 +542,7 @@ function blokOku(flat, paftalar, blok, O) {
     if (e.det.length > 1) uyar('uyari', `${e.ad}: birden fazla düşey açılımı var, ilki sayıldı`, kutusu(e.det[1].b.t));
     if (!kaynak) { eksikIki(`${e.kat ? e.kat + ' ' : ''}${e.ad}: planda var, düşey donatı açılımı bulunamadı`); }
     const ky = kaynak && kutusu(kaynak.b.t);
+    if (kaynak?.b.tip) { const artik = [...kaynak.filiz.slice(1), ...kaynak.tEtr.slice(1), ...(perde ? [] : kaynak.hepsi.filter((t) => (t.don.boy === null ? !t.don.aralik : !t.don.parca[0].n)))]; if (artik.length) uyar('uyari', `${e.kat ? e.kat + ' ' : ''}${e.ad} detayındaki ${artik.map((t) => `"${t.s}"`).join(', ')} yazısı sayılmadı (boyu/adedi yok ya da ikinci kez yazılmış); kontrol edin`, kutusu(artik[0])); }
     if (kaynak && !perde) {
       // Boyuna donatı
       const mb = kaynak.boyuna[0]; if (!mb) eksikler.push({ kalem: 'demir.kalin', neden: `${e.kat ? e.kat + ' ' : ''}${e.ad}: boyuna donatı yazısı bulunamadı` });
@@ -552,7 +562,7 @@ function blokOku(flat, paftalar, blok, O) {
         // çizilen çubuk boyu
         for (const t of sayilan) {
           let mboy = t.don.boy; const nb = []; if (kaynak.b.tip || mboy <= 0) { const ol = boyAl(t, donatiCizgisi(kaynak.s, t, 3, kaynak.s.olcek), kaynak.s.olcek); mboy = ol.boy; if (ol.neden) nb.push(ol.neden); }
-          for (const p of t.don.parca) yaz({ rol: 'boyuna', carpanlar: [p.n], d: p.d, boy: mboy, kutu: kutusu(t), neden: [...ned, ...nb, ...capNed.get(p.d)], yazi: t.s });
+          for (const p of t.don.parca) yaz({ et: t, ortak: kaynak.b, rol: 'boyuna', carpanlar: [p.n], d: p.d, boy: mboy, kutu: kutusu(t), neden: [...ned, ...nb, ...capNed.get(p.d)], yazi: t.s });
         }
       }
       // Etriye
@@ -571,7 +581,7 @@ function blokOku(flat, paftalar, blok, O) {
           if (l.some((q) => q.don.parca[0].d !== t.don.parca[0].d)) ned.push({ m: `açılımda Ø${dl.join('/')}, etriye şeklinde Ø${t.don.parca[0].d}; Ø${cap} kullanıldı`, okuma: [{ etiket: `Ø${cap} (düşey açılım)` }, { etiket: `Ø${t.don.parca[0].d} (etriye şekli)`, d: t.don.parca[0].d }] });
           const parcaN = t.es ? t.es.length : 1, baska = [...new Set(digerUc.map(([, o]) => n(digerAd(o))).filter((v) => v && v !== ad))];
           if (baska.length && ad) ned.push({ m: `etriye adedi kendi detayında ${ad}, komşu görünüşte ${baska.join(' / ')}; kendi detayı kullanıldı`, okuma: [{ etiket: `${ad} adet (kendi detayı)`, carpanlar: [ad, parcaN] }, ...baska.map((v) => ({ etiket: `${v} adet (komşu görünüş)`, carpanlar: [v, parcaN] }))] });
-          yaz({ rol, carpanlar: [ad, t.es ? t.es.length : 1], d: cap, boy: t.don.boy, kutu: l[0] ? kutusu(l[0]) : ky, neden: ned, yazi: `${l.map((q) => q.s).join(' + ')} | ${t.s}` });
+          yaz({ et: l[0], ortak: kaynak.b, rol, carpanlar: [ad, t.es ? t.es.length : 1], d: cap, boy: t.don.boy, kutu: l[0] ? kutusu(l[0]) : ky, neden: ned, yazi: `${l.map((q) => q.s).join(' + ')} | ${t.s}` });
         }
       };
       if (ac.length) { // perde tipi: kapalı etriye uçlarda, açık (yarım) parçalar gövdede
@@ -590,17 +600,17 @@ function blokOku(flat, paftalar, blok, O) {
           if (diger.length || ana !== n) l.push({ m: `filiz Ø${p.d}: ${et0} ${n} adet${diger.map((v) => `, ${ik([p.d, v])} ${v} adet`).join('')}${ana !== n ? `, kolon boyuna donatısı ${ana || 0} adet` : ''}; ${n} kullanıldı`,
             okuma: [{ etiket: `${n} adet (${et0})` }, ...diger.map((v) => ({ etiket: `${v} adet (${ik([p.d, v])})`, carpanlar: [v] })), ...(ana && ana !== n && !diger.includes(ana) ? [{ etiket: `${ana} adet (kolon boyuna donatısı kadar)`, carpanlar: [ana] }] : [])] });
           const yok = acilim.some((o) => [...o.keys()].some((d) => !top.has(d))) || [...a.keys()].some((d) => !top.has(d)); if (yok) l.push(`filiz ${topYaz(top)}, ama kolonda veya açılımda bu listede olmayan bir çap var`);
-          yaz({ temel: true, rol: 'filiz', carpanlar: [p.n], d: p.d, boy, kutu: kutusu(kf || (ft ? ft.t : fg[0])), neden: l, yazi: kf ? kf.s : ft ? `${ft.t.s} l=${boy}` : fg[0].s });
+          yaz({ et: kf || (ft ? ft.t : fg[0]), ortak: kf ? kaynak.b : undefined, temel: true, rol: 'filiz', carpanlar: [p.n], d: p.d, boy, kutu: kutusu(kf || (ft ? ft.t : fg[0])), neden: l, yazi: kf ? kf.s : ft ? `${ft.t.s} l=${boy}` : fg[0].s });
         }
       }
       // Temel içindeki etriye
       const et = etrT.get(e.ad), eg = [...e.det, ...e.gor].map((g) => g.tEtr[0]).filter(Boolean);
       if (et) {
         const ned = [], d = et.t.don, h = 2 * (et.a + et.b) + 16, uzun = Math.max(e.b || 0, e.h || 0), kapN = topla(kap.map((t) => t.es.length)) || 1;
-        if (uzun && Math.max(et.a, et.b) > uzun) ned.push(`temel etriyesi ${et.a}×${et.b} cm yazıyor, eleman ${e.b}/${e.h} cm; etriye elemana sığmaz; tablodaki boy ${d.boy} cm kullanıldı`);
+        if (uzun && Math.max(et.a, et.b) > uzun) ned.push(`temel etriyesi ${et.a}×${et.b} cm yazıyor, eleman ${e.b}/${e.h} cm; ${Math.abs(Math.max(et.a, et.b) - 2 * uzun) <= 10 ? 'iki etriyenin toplam boyu olabilir' : 'etriye elemana sığmaz'}; tablodaki boy ${d.boy} cm kullanıldı`);
         else if (Math.abs(h - d.boy) > 6) ned.push(`tabloda ${et.a}×${et.b} etriye için boy ${d.boy} cm yazıyor, kenarlardan ${h} cm çıkıyor`);
         for (const t of eg) if (d.parca[0].n % t.don.parca[0].n || (d.parca[0].n / t.don.parca[0].n !== 1 && d.parca[0].n / t.don.parca[0].n !== kapN)) ned.push(`tabloda ${d.parca[0].n} adet, açılımda ${t.don.parca[0].n} adet`);
-        yaz({ temel: true, rol: 'temel içi etriye', carpanlar: [d.parca[0].n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(et.t), neden: ned, yazi: et.t.s });
+        yaz({ et: et.t, temel: true, rol: 'temel içi etriye', carpanlar: [d.parca[0].n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(et.t), neden: ned, yazi: et.t.s });
       } else if (eg.length) {
         const t = eg[0]; if (kap.length) for (const q of kap) yaz({ temel: true, rol: 'temel içi etriye', carpanlar: [t.don.parca[0].n, q.es.length], d: t.don.parca[0].d, boy: q.don.boy, kutu: kutusu(t), neden: `temel içinde ${t.s} yazıyor ama ${etrT.size ? 'kolon etriye tablosunda bu eleman yok' : 'boyu yazmıyor'}; hangi etriyelerin temele indiğini kontrol edin`, yazi: t.s });
         else yaz({ temel: true, rol: 'temel içi etriye', carpanlar: [0], d: t.don.parca[0].d, boy: null, kutu: kutusu(t), neden: `temel içinde ${t.s} yazıyor, boyu bulunamadı`, yazi: t.s });
@@ -624,14 +634,14 @@ function blokOku(flat, paftalar, blok, O) {
         let boy = d.boy; if (boy <= 0) { // aynı boşluğun öbür yanındaki eş etriye: adet, çap ve aralığı aynı
           const es = say.filter((q) => q !== t && q.don.boy > 0 && q.don.etr === d.etr && q.don.aralik === d.aralik && q.don.parca[0].n === d.parca[0].n && q.don.parca[0].d === d.parca[0].d), eb = new Set(es.map((q) => q.don.boy));
           if (eb.size === 1) { boy = es[0].don.boy; ned.push(`"${t.s}": boy ${d.boy} cm yazılmış, olanaksız; aynı boşluğun öbür yanındaki eş etiketin (${es[0].s}) boyu ${boy} cm kullanıldı`); } else ned.push(boyDenetle(t)); }
-        yaz({ temel: filiz, rol: filiz ? 'filiz' : d.etr ? 'boşluk etriyesi' : d.aralik && d.parca[0].d <= 10 && !t.dik === false ? 'yatay' : 'düşey/boşluk çevresi', carpanlar: car, d: d.parca[0].d, boy, kutu: kt, neden: ned, yazi: yz });
+        yaz({ et: t, temel: filiz, rol: filiz ? 'filiz' : d.etr ? 'boşluk etriyesi' : 'perde donatısı', carpanlar: car, d: d.parca[0].d, boy, kutu: kt, neden: ned, yazi: yz });
       }
       for (const t of kaynak.hepsi) if (t.don.boy === null && t.don.parca[0].n) yaz({ rol: 'okunamayan', carpanlar: [0], d: t.don.parca[0].d, boy: null, kutu: kutusu(t), neden: `"${t.s}" perde görünüşünde boyu yazılmadan verilmiş; boyunu kontrol edin`, yazi: t.s });
       if (ft && !filizVar) for (const p of ft.parca) yaz({ temel: true, rol: 'filiz', carpanlar: [p.n], d: p.d, boy: ft.boy, kutu: kutusu(ft.t), neden: 'filiz tabloda var, perde görünüşünde yok', yazi: ft.t.s });
       if (!say.length) eksikler.push({ kalem: 'demir.ince', neden: `${e.kat ? e.kat + ' ' : ''}${e.ad}: perde donatısı görünüşte bulunamadı` });
     }
     // Çiroz
-    for (const c of e.ciroz) { const d = c.t.don; yaz({ rol: 'çiroz', carpanlar: [d.parca[0].n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(c.t), neden: c.b && (d.boy < c.b || d.boy > c.b + 40) ? `çiroz boyu ${d.boy} cm, b=${c.b} cm ile uyuşmuyor` : '', yazi: c.t.s }); }
+    for (const c of e.ciroz) { const d = c.t.don; yaz({ et: c.t, rol: 'çiroz', carpanlar: [d.parca[0].n], d: d.parca[0].d, boy: d.boy, kutu: kutusu(c.t), neden: c.b && (d.boy < c.b || d.boy > c.b + 40) ? `çiroz boyu ${d.boy} cm, b=${c.b} cm ile uyuşmuyor` : '', yazi: c.t.s }); }
   }
 
   // ------------------------------------------------------------------ MERDİVEN ÖLÇÜMÜ (kalıp planındaki merdiven çizimi)
@@ -689,15 +699,32 @@ function blokOku(flat, paftalar, blok, O) {
     if (kirisDonatili.has(kat)) { const y = [...kir].filter((k) => !kirisDonatili.get(kat).has(k)); if (y.length) eksikIki(`${kat}: ${y.join(', ')} kalıp planında var, kiriş açılımında donatısı bulunamadı`); }
     // elemanı sınırlayan çizgiler (donatı ve ince işaretler hariç)
     const cubuk = new Set(cl.flatMap(([, c]) => (c?.cizgiler ? [...c.cizgiler] : []))), sd = s.dikey.filter((q) => q.b - q.a > 0.6 && !cubuk.has(q.c)), sy = s.yatay.filter((q) => q.b - q.a > 0.6 && !cubuk.has(q.c));
+    // Asmolen (dişli) döşeme: birbirine 8–20 cm uzak koşut uzun çizgi çiftleri dişlerdir
+    const birim = olcek || 1, dis = { y: [], d: [] }, asm = s.yazi.some((t) => !t.don && (/ASMOLEN|NERV|D[İI][ŞS]L[İI] D|KASET/.test(TR(t.s)) || /^N\s?\d{1,2}\/\d{2}\b|(?:^|[=(\s])\d{1,2}\s*\+\s*[1-4]\d(?!\d)/.test(t.s)));
+    if (asm) {
+      for (const [k, l] of [['y', sy], ['d', sd]]) { const u = l.filter((q) => q.b - q.a > birim).sort((p, q) => p.k - q.k); for (let i = 1; i < u.length; i++) for (let j = i - 1; j >= 0 && u[i].k - u[j].k < 0.21 * birim; j--) if (u[i].k - u[j].k > 0.075 * birim && Math.abs(u[i].a - u[j].a) < 0.05 && Math.abs(u[i].b - u[j].b) < 0.05) { dis[k].push({ a: u[i].a, b: u[i].b, k0: u[j].k, k1: u[i].k, c: [u[i].c, u[j].c] }); break; } }
+      const dc = new Set([...dis.y, ...dis.d].flatMap((q) => q.c)); for (const l of [sd, sy]) for (let i = l.length - 1; i >= 0; i--) if (dc.has(l[i].c)) l.splice(i, 1);
+    }
+    // Merdiven kolu: eşit aralıklı (22–36 cm) en az 5 kısa koşut rıht çizgisi
+    const kollar = []; for (const [k, l] of [['d', s.dikey], ['y', s.yatay]]) {
+      const g = new Map(); for (const q of l) { const u = (q.b - q.a) / birim; if (u < 0.7 || u > 3) continue; const a = `${Math.round(q.a / birim * 50)}|${Math.round(q.b / birim * 50)}`; if (!g.has(a)) g.set(a, new Set()); g.get(a).add(Math.round(q.k / birim * 1000) / 1000); }
+      for (const [a, ks] of g) { const v = [...ks].sort((p, q) => p - q), [a0, b0] = a.split('|').map((z) => z / 50); if (v.length < 5) continue;
+        for (const p of v) for (const ad of new Set(v.map((q) => Math.round((q - p) * 1000) / 1000).filter((q) => q >= 0.22 && q <= 0.36))) { let n = 1; while (v.some((q) => Math.abs(q - p - n * ad) < 0.012)) n++; if (n >= 5 && !v.some((q) => Math.abs(p - q - ad) < 0.012)) { const z = [p, p + (n - 1) * ad]; kollar.push({ k, box: (k === 'd' ? [z[0], a0, z[1], b0] : [a0, z[0], b0, z[1]]).map((q) => q * birim) }); } } }
+    }
     const kutu = (x, y) => { const b = [-Infinity, -Infinity, Infinity, Infinity]; for (const q of sd) if (q.a < y && q.b > y) { if (q.k < x) b[0] = Math.max(b[0], q.k); else b[2] = Math.min(b[2], q.k); } for (const q of sy) if (q.a < x && q.b > x) { if (q.k < y) b[1] = Math.max(b[1], q.k); else b[3] = Math.min(b[3], q.k); } return b; };
     const merdivenSrc = new Set(D.filter((t) => t.don.degisken).map((t) => t.src)), mer = s.yazi.find((t) => /^MERD[İI]VEN/.test(TR(t.s)));
-    const mOlcu = new Map(); for (const src of merdivenSrc) if (src.includes('/')) for (const [t, v] of merdivenOlc(s, D, src, olcek)) mOlcu.set(t, v);
+    const kolBul = (t, c) => { const x = c ? (t.dik ? c.k : (c.a + c.b) / 2) : t.ox, y = c ? (t.dik ? (c.a + c.b) / 2 : c.k) : t.oy; return kollar.find(({ box: q }) => x > q[0] - 0.3 * birim && x < q[2] + 0.3 * birim && y > q[1] - 0.1 * birim && y < q[3] + 0.1 * birim); };
+    const mOlcu = new Map(); let merSatir = false, disDonati = false; for (const src of merdivenSrc) if (src.includes('/')) for (const [t, v] of merdivenOlc(s, D, src, olcek)) mOlcu.set(t, v);
     for (const t of D) {
-      okunan.add(t.ham); const d = t.don, c = cz.get(t), merdiven = d.degisken || (merdivenSrc.has(t.src) && t.src.includes('/')), ned = [], p = d.parca[0];
+      okunan.add(t.ham); const d = t.don, c = cz.get(t), merdiven = d.degisken || (merdivenSrc.has(t.src) && t.src.includes('/')) || (!merdivenSrc.size && !!kolBul(t, c)), ned = [], p = d.parca[0];
       let ad = merdiven ? (mer ? mer.s : 'Merdiven') : null, mx = t.ox, my = t.oy; if (c) { if (t.dik) { mx = c.k; my = (c.a + c.b) / 2; } else { my = c.k; mx = (c.a + c.b) / 2; } }
       const en = dos.map((q) => [q, Math.hypot(q.x - mx, q.y - my)]).sort((a, b) => a[1] - b[1])[0];
       if (!ad) { const k = kutu(mx, my), ic = dos.find((q) => q.x > k[0] && q.x < k[2] && q.y > k[1] && q.y < k[3]); ad = ic ? ic.ad : en ? `${en[0].ad} yakını` : 'Döşeme'; }
-      let boy = d.boy, adet = null; const mo = mOlcu.get(t), es = (v) => String(v).replace('.', ',');
+      if (merdiven) merSatir = true; if (asm && !merdiven && !d.aralik && p.n) disDonati = true;
+      if (!merdiven && d.aralik && !p.n && d.boy === null && /[ÇC][İI]FT|HER [İI]K[İI]|[İI]K[İI] Y[ÖO]N|X\s*VE\s*Y/.test(TR(d.ek))) { // çift yönlü hasır: gözün çizilen net ölçüsünden
+        const k = kutu(t.ox, t.oy), w = Math.round((k[2] - k[0]) / birim * 100), h = Math.round((k[3] - k[1]) / birim * 100);
+        if (Number.isFinite(w) && Number.isFinite(h)) { for (const [yon, u, en] of [['x', w, h], ['y', h, w]]) ekle({ et: t, ad, tur: 'doseme', kat, rol: `çift yönlü hasır (${yon})`, carpanlar: [Math.floor(en / d.aralik) + 1], d: p.d, boy: u, kutu: kutusu(t), neden: `"${t.s}": boy ve adet yazılmamış; gözün çizilen net ölçüsünden (${w}×${h} cm) ölçüldü, kiriş içi ankraj eklenmedi`, yazi: t.s }); continue; } }
+      let boy = d.boy, adet = null, disN = 1; const mo = mOlcu.get(t), es = (v) => String(v).replace('.', ',');
       if (d.degisken) {
         if (p.n && mo?.boy > 0) { boy = mo.boy; const egim = mo.r && mo.boy !== mo.plan;
           ned.push({ m: `"${t.s}": çubuk boyları değişken yazılmış; planda çizilen temsilî çubuktan ölçüldü: ${mo.plan} cm${egim ? `, basamak eğimiyle (rıht/basamak ${es(mo.r.h)}/${es(mo.r.t)}, ${mo.riht} rıht) ${mo.boy} cm` : '; eğim payı eklenmedi, rıht/basamak yazısı bulunamadı'}`, okuma: egim ? [{ etiket: `${mo.boy} cm (eğimli boy)` }, { etiket: `${mo.plan} cm (plandaki izdüşüm)`, boy: mo.plan }] : null });
@@ -708,6 +735,9 @@ function blokOku(flat, paftalar, blok, O) {
           const w = [0.05, 0.25, 0.5, 0.75, 0.95].map((q) => { const z = c.a + q * (c.b - c.a), k = t.dik ? kutu(c.k, z) : kutu(z, c.k); return (t.dik ? k[2] - k[0] : k[3] - k[1]) / (olcek || 1) * 100; }).filter(Number.isFinite), en1 = Math.round(Math.min(...w)), en2 = Math.round(Math.max(...w)), say = (v) => Math.floor(v / d.aralik) + 1;
           if (w.length) { adet = say(en1); ned.push({ m: `"${t.s}": adet yazılmamış; çubuğun bulunduğu şeridin çizilen eni ${en1} cm / ${d.aralik} cm + 1 = ${adet} adet`, okuma: say(en2) !== adet ? [{ etiket: `${adet} adet (${en1} cm şerit)` }, { etiket: `${say(en2)} adet (${en2} cm, bütün göz)`, carpanlar: [d.carpan, say(en2)] }] : null }); }
         }
+        else if (merdiven && c && d.aralik && !merdivenSrc.size) { // kol boyunca dağılan enine demir
+          const q = kolBul(t, c), r = s.yazi.map((v) => rihtBul(v.s)).find(Boolean); if (q && (q.k === 'd') === t.dik) { const L = (t.dik ? q.box[2] - q.box[0] : q.box[3] - q.box[1]) / birim * 100 * (r ? Math.hypot(r.h, r.t) / r.t : 1); adet = Math.floor(L / d.aralik) + 1; ned.push(`"${t.s}": adet yazılmamış; çizilen kol boyu ${Math.round(L)} cm${r ? ' (basamak eğimiyle)' : ''} / ${d.aralik} cm + 1 = ${adet} adet`); }
+        }
         if (!adet) ned.push(`"${t.s}": adet yazılmamış (yalnız Ø${p.d}/${d.aralik} aralık var); dağılım boyu çizimden ölçülemedi`);
       } else {
         const ol = boyAl(t, c, olcek); boy = ol.boy; if (ol.neden) ned.push(ol.neden);
@@ -717,15 +747,23 @@ function blokOku(flat, paftalar, blok, O) {
           if (Number.isFinite(en) && (p.n - 1) * d.aralik > en + 60 + d.aralik) { const v = Math.floor(en / d.aralik) + 1; ned.push({ m: `"${t.s}": ${p.n} adet × ${d.aralik} cm = ${(p.n - 1) * d.aralik} cm, döşemenin çizilen eni ${en} cm; sığmıyor, yazılan ${p.n} adet kullanıldı`, okuma: [{ etiket: `${p.n} adet (yazı)` }, { etiket: `${v} adet (${en} cm ene göre)`, carpanlar: [d.carpan, v] }] }); }
         }
       }
+      if (asm && !merdiven && !d.aralik && p.n && c) { // çubuk bir dişin içine çizilmişse her diş için geçerlidir
+        const l = t.dik ? dis.d : dis.y, m = (c.a + c.b) / 2; if (l.some((q) => q.k0 < c.k && q.k1 > c.k && q.a < m && q.b > m)) { const k = t.dik ? kutu(c.k, m) : kutu(m, c.k), [lo, hi] = t.dik ? [k[0], k[2]] : [k[1], k[3]]; disN = l.filter((q) => q.k0 > lo && q.k1 < hi && q.a < m && q.b > m).length || 1;
+          if (disN > 1) ned.push({ m: `"${t.s}": asmolen dişinin içine çizilmiş; gözdeki ${disN} dişin her birinde ${p.n} adet kullanıldı`, okuma: [{ etiket: `${disN} diş × ${p.n} adet` }, { etiket: `${p.n} adet (yazılan toplam)`, carpanlar: [d.carpan, p.n] }] }); } }
       const cift = /ALT\s*\/\s*[ÜU]ST/i.test(d.ek); if (cift) ned.push({ m: `"${t.s}": ${p.n} adet toplam mı, altta ${p.n} + üstte ${p.n} mi belli değil; altta ve üstte ${p.n}'şer (${2 * p.n}) adet kullanıldı`, okuma: [{ etiket: `${p.n} + ${p.n} adet (altta ve üstte ayrı ayrı)` }, { etiket: `${p.n} adet (alt ve üst toplamı)`, carpanlar: [d.carpan, p.n] }] });
       if (d.boy === null && !d.degisken) ned.push(`"${t.s}": boy yazılmamış`);
-      for (const q of d.parca) ekle({ ad, tur: merdiven ? 'merdiven' : 'doseme', kat, rol: merdiven ? 'merdiven' : cift ? 'boşluk çevresi' : c && c.noktalar.length > 5 ? 'pilye/kancalı' : 'düz', carpanlar: [d.carpan * (cift ? 2 : 1), q.n ?? adet ?? 0], d: q.d, boy, kutu: kutusu(t, ...(mo?.noktalar || c?.noktalar || [])), neden: ned, yazi: t.s });
+      for (const q of d.parca) ekle({ et: t, ad, tur: merdiven ? 'merdiven' : 'doseme', kat, rol: merdiven ? 'merdiven' : cift ? 'boşluk çevresi' : c && c.noktalar.length > 5 ? 'pilye/kancalı' : 'düz', carpanlar: [d.carpan * (cift ? 2 : 1), disN, q.n ?? adet ?? 0], d: q.d, boy, kutu: kutusu(t, ...(mo?.noktalar || c?.noktalar || [])), neden: ned, yazi: t.s });
       if (c && !merdiven) for (const q of dos) { const k = q.kutu ??= kutu(q.x, q.y); if (t.dik ? c.k > k[0] && c.k < k[2] && c.a < k[3] && c.b > k[1] : c.k > k[1] && c.k < k[3] && c.a < k[2] && c.b > k[0]) q.n++; }
     }
+    const hc = s.yazi.find((t) => /^[QR]\s?\d{3}\s*\/\s*\d{3}\b|HASIR [ÇC]EL[İI]K|[ÇC]EL[İI]K HASIR/.test(TR(t.s))); if (hc) eksikler.push({ kalem: 'demir.ince', neden: `${kat}: "${hc.s}" çelik hasır; ağırlığı donatı cetvelinde olmadığından hesaplanamadı` });
+    if (asm && !disDonati) eksikIki(`${kat} asmolen döşeme (${dos.slice(0, 8).map((q) => q.ad).join(', ')}${dos.length > 8 ? ' …' : ''}): diş (nervür) donatısı bulunamadı`);
+    if (!merSatir && (mer || kollar.length)) eksikler.push({ kalem: 'demir.merdiven', neden: `${kat} merdiven: donatısı bulunamadı` });
     const bos = dos.filter((q) => !q.n); if (bos.length) uyar('uyari', `${kat}: ${bos.map((q) => q.ad).join(', ')} döşemesinden geçen donatı yazısı bulunamadı; planı kontrol edin`);
     if (!D.length) eksikler.push({ kalem: 'demir.ince', neden: `${kat}: kalıp planında döşeme donatısı bulunamadı` });
     if (!katlar.includes(kat)) katlar.push(kat);
   }
+  const enAlt = [...E.values()].filter((e) => e.kat && e.ad[0] === 'S').sort((p, q) => katNo(p.kat) - katNo(q.kat)), filizsiz = enAlt.filter((e) => e.kat === enAlt[0].kat && !filizT.has(e.ad) && ![...e.det, ...e.gor].some((g) => g.filiz.length));
+  if (temelS.length && filizsiz.length) uyar('uyari', `${filizsiz.length} kolonun temel filizi projede gösterilmemiş (${filizsiz.slice(0, 6).map((e) => e.ad).join(', ')}${filizsiz.length > 6 ? ' …' : ''}); eklenmedi`);
   // Eksik pafta: iki demir kalemi de kapanır
   const kd = [...new Set(paftalar.filter((p) => ['kalip', 'kirisAcilim', 'kolonAplikasyon'].includes(p.tur) && !(p.tur === 'kirisAcilim' && p.kat === null && /TEMEL|BA[ĞG]/.test(TR(p.baslik)))).map((p) => p.kat))];
   for (const [tur, ad] of [['kalip', 'kalıp planı (döşeme donatısı)'], ['kirisAcilim', 'kiriş açılımları'], ['kolonAplikasyon', 'kolon aplikasyon planı']]) {
