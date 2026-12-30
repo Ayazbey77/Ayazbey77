@@ -1,7 +1,7 @@
 /** 1 cm'lik ızgarada oda taraması: engel çizgileri basılır, oda içinden taşırılır, dış kontur gerçek çizgi koordinatına oturtulur. */
 import { alan2, cevre } from './ortak.js';
 
-export const B = { duvar: 1, siva: 2, kolon: 4, aciklik: 8, diger: 16, merdiven: 32, ek: 64, kisa: 128, ham: 256 };
+export const B = { duvar: 1, siva: 2, kolon: 4, aciklik: 8, diger: 16, merdiven: 32, ek: 64, kisa: 128, ham: 256, bag: 512 };
 // Büyük ızgara dizileri planlar arasında yeniden kullanılır (telefonda bellek)
 const havuz = new Map();
 export function dizi(ad, T, n) { let a = havuz.get(ad); if (!a || a.length < n) havuz.set(ad, (a = new T(n))); else a.fill(0, 0, n); return a.length === n ? a : a.subarray(0, n); }

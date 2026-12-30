@@ -143,3 +143,18 @@ test('balkon duvarına seramik yazılmışsa seramik olarak sayılır, uyarılı
   yakin(l[0].miktar, 1.9 * 2.85 - 1 * 2.2, 0.3); assert.equal(l[0].durum, 'uyarili'); assert.match(l[0].neden, /cephe mantolama\/boya alanında da var/); assert.ok(l[0].secenekler.some((q) => q.yok && q.etiket === 'Sayma'));
   assert.ok(!r.satirlar.some((q) => /^BALKON/.test(q.ad) && q.kalem === 'boya.duvar')); yakin(bul(r, 'siva.dis', 'Dış cephe').miktar, bul(mimariOku(balkonlu()), 'siva.dis', 'Dış cephe').miktar, 1e-6);
 });
+
+/* ---------------- hayalet kapı ve çift düşüm ---------------- */
+test('çift kanat ve yazısından farklı çizilmiş kanat ikinci kapı sayılmaz; etiketi hiç olmayan kapı kalır', () => {
+  const arc = (x, y, r, a0) => ({ t: 'A', layer: 'KAPI', x, y, r, a0, a1: a0 + 90, src: '' }), ln = (x1, y1, x2, y2) => ({ t: 'L', layer: 'KAPI', x1, y1, x2, y2, src: '' });
+  const cift = (r1, r2, s) => { const f = ev(); f.prims = f.prims.filter((p) => p.s !== 'K2 100/220' && !(p.t === 'A' && p.r === 100) && !(p.t === 'L' && p.layer === 'KAPI' && p.x1 === 600)); f.prims.push(arc(600, 420, r1, 0), ln(600, 420, 600, 420 + r1), ln(600, 420, 700, 420), ln(600, 400, 700, 400), { t: 'T', layer: 'YAZI', x: 615, y: 435, s, h: 8, rot: 0, src: '' }); if (r2) f.prims.push(arc(700, 420, r2, 90), ln(700, 420, 700, 420 + r2)); return f; };
+  for (const [a, b, s] of [[50, 50, 'K2 100/220'], [65, 35, 'K2 100/220'], [118, 0, 'K2 100/220']]) { const r = mimariOku(cift(a, b, s)); sozlesme(r); assert.equal(r.sayim.kapi, 2, `${a}/${b}`); assert.ok(!r.satirlar.some((q) => /Ölçüsü yazılmamış/.test(q.ad))); if (a === 118) assert.match(bul(r, 'dograma.disKapi', 'K2').neden, /çizilen kanat 118 cm/); }
+  const f = ev(); f.prims.push(arc(1100, 820, 80, 180), ln(1100, 820, 1100, 740)); const r = mimariOku(f); assert.equal(r.sayim.kapi, 3); assert.equal(bul(r, 'dograma.icKapi', 'Ölçüsü').durum, 'uyarili');
+});
+test('eşya duvar sayılmaz, çevrede olmayan boşluk düşülmez, sözlükte olmayan mahal adı okunur', () => {
+  // SALON–ODA arası kapısız geçiş (iki ucu duvara değen çizgilerle), pencere önünde katmansız kanepe
+  const f = ev(); f.prims = f.prims.filter((p) => p.s !== 'K1 90/210' && !(p.t === 'A' && p.r === 90) && !(p.layer === 'KAPI' && p.x1 === 930)); for (const p of f.prims) if (p.s === 'SALON') p.s = 'BUZ PİSTİ';
+  const L = (x1, y1, x2, y2) => f.prims.push({ t: 'L', layer: '0', x1, y1, x2, y2, src: '' }); L(920, 500, 920, 590); L(930, 500, 930, 590); L(590, 820, 590, 740); L(590, 740, 760, 740); L(760, 740, 760, 820);
+  const r = mimariOku(f); sozlesme(r); const s = bul(r, 'siva.duvar', 'BUZ PİSTİ'); assert.ok(s, 'ad okunamadı');
+  yakin(s.miktar, (18 - 0.9) * 2.85 - (1 * 2.2 + 1.5 * 1.2), 0.3); yakin(bul(r, 'supurgelik', 'BUZ PİSTİ').miktar, 18 - 0.9 - 1, 0.1); assert.doesNotMatch(s.neden || '', /adı planda okunamadı/);
+});

@@ -104,3 +104,17 @@ test('blokaj kalınlığı kesitteki ölçüyle okunur; cepheHesapla kat başın
   assert.equal(ekOku(f, { beton }).satirlar.find((q) => q.kalem === 'hafriyat.blokaj').durum, 'kesin');
   const c = cepheHesapla(f); assert.ok(c.length && c[0].bosluklar.some((q) => q.w === 1.2 && q.h === 1.4) && Math.abs(c[0].cevre - 32) < 0.2);
 });
+
+test('bacalar çizili köşegenli kutulardan (yazısız olan dahil, iki paftada ikiye katlanmaz), kapak ve güneş paneli sayılır', () => {
+  const kutu = (x, y, n) => Array.from({ length: n }, (_, i) => [R(x + 20 * i, y, x + 20 * i + 20, y + 20, 'CATI'), L(x + 20 * i + 5, y + 5, x + 20 * i + 15, y + 15, 'CATI')]).flat();
+  const nesne = (o) => [...kutu(o + 700, 700, 3), ...kutu(o + 1000, 700, 2), ...kutu(o + 1300, 700, 1), T('H.B.', o + 1000, 730), T('ÇATI ÇIKIŞ KAPAĞI', o + 1300, 725), R(o + 700, 850, o + 810, 1000, 'CATI'), R(o + 830, 850, o + 940, 1000, 'CATI'), T('GÜNEŞ PANELİ 110 CM*150 CM', o + 700, 830)];
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), kesit(5000), [T('+3.50', 5100, 1176), T('Parapet Üstü Kotu', 5160, 1150), T('+3.00', 5100, 1126), T('Çatı Döşeme Üstü Kotu', 5160, 1100)], cati(7500), nesne(7500), cati(10000), nesne(10000)));
+  assert.equal(top(s, 'cati.baca'), 2);
+  for (const re of [/1 çatı çıkış kapağı/, /2 güneş paneli çizili/, /50 cm parapet yazıyor/]) assert.ok(s.uyarilar.some((u) => re.test(u.mesaj)), String(re));
+});
+test('parapet boyundan şeffaf örtünün kestiği kısım düşülür', () => {
+  const dis = [R(7500 + 450, 350, 7500 + 1550, 1050, 'PARAPET')], ortu = [R(7500 + 900, 850, 7500 + 1200, 1050, 'CAM'), T('Şeffaf örtü', 7500 + 1000, 950)];
+  const ad = [[800, 1040, 0], [800, 360, 0], [460, 700, 90], [1540, 700, 90]].map(([x, y, rot]) => ({ ...T('PARAPET DUVAR H:80cm', 7500 + x, y), rot }));
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), kesit(5000), cati(7500), dis, ortu, ad));
+  yakin(s, 'duvar.parapet', (2 * (11 + 7) - 3) * 0.8, 0.01);
+});

@@ -8,7 +8,7 @@
 import { sade, sy, yuv, icinde, formulHesapla } from './ortak.js';
 import { paftalar } from './pafta.js';
 import { kesitOku, netYukseklik, catiYukseklik } from './kesit.js';
-import { planOku, birimBul, etiketler, esyaIsaretle, alanOlc, uzaklik, noktaIcinde, orta, BOSLUK, ACIK_MAHAL } from './plan.js';
+import { planOku, birimBul, etiketler, esyaIsaretle, alanOlc, uzaklik, noktaIcinde, orta, cevredeki, BOSLUK, ACIK_MAHAL } from './plan.js';
 import { olc } from './izgara.js';
 import { cepheOku, cepheAnahtar } from './cephe.js';
 export { formulHesapla, paftalar, kesitOku, netYukseklik, planOku, birimBul, etiketler };
@@ -159,14 +159,18 @@ function katYaz({ p, S, e, kat, kesit, b, ekle, uyar, on, ortak, R, an, cephe })
     alanli('siva.tavan', [kesit?.tavanSiva ? null : 'Kesitte tavan sıvası yazmıyor; yazılı alandan verildi']);
     if (!m.tav) sor('boya.tavan', 'Tavan kaplaması'); else if (/BADANA|BOYA/.test(m.tav)) alanli('boya.tavan'); else uyar('uyari', `${on}: ${m.gorunen} tavan kaplaması '${m.ham.tav}' uygulamadaki kalemlerde yok (${A} m²).`, kutu);
     // duvar: çevre
-    const n1 = [adN, m.alansiz ? 'Mahallin alanı yazılmamış; çevre çizimden ölçüldü' : null], ys = yersiz.get(m.no) || [], ac = acik ? [] : [...S.aciklik.filter((o) => o.yan?.includes(m.no)), ...ys], gec = S.gecit.filter((g) => g.m.includes(m.no));
-    const kon = !!z && z.fark < 0.5, isin = kon ? null : m.isin, olculur = kon || !!isin; let bosK = 0;
+    const n1 = [adN, m.alansiz ? 'Mahallin alanı yazılmamış; çevre çizimden ölçüldü' : null], ys = yersiz.get(m.no) || [], kon = !!z && z.fark < 0.5;
+    // boşluk ancak bulunduğu duvar parçası çevreye girmişse düşülür; çevrede olmayan boşluk ikinci kez düşülmez
+    const cevrede = (o) => !kon || o.cx === undefined || cevredeki(iz, z, o) >= 0.5 * o.w, gO = (g) => { const [x0, y0, x1, y1] = g.kutu, yat = x1 - x0 >= y1 - y0; return { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ux: yat ? 1 : 0, uy: yat ? 0 : 1, w: g.en }; };
+    const acT = S.aciklik.filter((o) => o.yan?.includes(m.no)), gecT = S.gecit.filter((g) => g.m.includes(m.no)), ac = acik ? [] : [...acT.filter(cevrede), ...ys], gec = gecT.filter((g) => cevrede(gO(g)));
+    const isin = kon ? null : m.isin, olculur = kon || !!isin; let bosK = 0;
     if (isin) n1.push(`Mahal sınırı çizimde kapanmıyor; ölçülen ${sy(isin.en / 100)} m duvar aralığı ve yazılı alandan dikdörtgen çevre ${sy(isin.cevre / 100)} m alındı`);
     if (kon) {
       if (!m.iz) n1.push(`Yazılı alan ${A} m², ölçülen ${sy(z.alan)} m²; çevre çizimden ölçüldü`);
-      bosK = acik ? Math.max(0, z.cevre * 100 - (z.kenar ? z.kenar.yanDis + z.kenar.yanBalkon : 0)) : z.acik; if (bosK < 5) bosK = 0;
+      bosK = acik ? Math.max(0, z.cevre * 100 - (z.kenar ? z.kenar.yanDis + z.kenar.yanBalkon : 0)) : z.acik; if (bosK < 5) bosK = 0; if (!acik) for (const g of gecT) if (!gec.includes(g)) bosK += Math.min(g.en, cevredeki(iz, z, gO(g))); // geçişin söveye yakın uçları
       if (bosK && !acik) n1.push(`Sınırın ${sy(bosK / 100)} m'sinde duvar çizgisi yok (merdiven, galeri, korkuluk); o kısım duvardan sayılmadı`);
     }
+    if (kon && !acik) { const l = acT.filter((o) => !ac.includes(o)); if (l.length) n1.push(`${ETIKET(l).join(' + ')} boşluğun duvarı ölçülen çevrede yok; ayrıca düşülmedi`); }
     for (const o of ys) n1.push(o.asansor ? `Asansör kapısı boşluğu (${o.t.s}) en yakın hol olan bu mahalden düşüldü` : `'${o.t.s}' etiketinin duvardaki yeri bulunamadı; bu mahallin boşluğu sayıldı`);
     if (S.bosYay.some((q) => { const x = Math.round((q.x - iz.x0) / b), y = Math.round((q.y - iz.y0) / b); for (let d = -30; d <= 30; d += 5) for (let f = -30; f <= 30; f += 5) if (iz.sahip[(y + d) * iz.w + x + f] === m.no) return true; return false; })) n1.push('Ölçüsü yazılmamış bir kapı var; boşluğu düşülmedi');
     if (acik && kon) {
@@ -214,7 +218,7 @@ function katYaz({ p, S, e, kat, kesit, b, ekle, uyar, on, ortak, R, an, cephe })
   for (const o of [...S.aciklik].sort((q, r) => r.t.y - q.t.y || q.t.x - r.t.x)) {
     if (o.asansor) { ortak.asansor++; continue; }
     const et = o.t.s, yer = o.yan && (o.yan[0] || o.yan[1]) ? ` (${o.yan.map(adi).join(' - ')})` : '', kutu = o.x === undefined ? yaziKutu(o.t, b) : kutuGenis(o, b), nd = o.kanit ? [] : [`'${et}' yazıyor ama yanında bu genişlikte ${o.tur === 'kapi' ? 'kapı' : 'pencere'} çizimi bulunamadı; yazı esas alındı`];
-    if (o.tur === 'kapi') { if (o.w > 90 && o.w < 100) nd.push(`Kapı genişliği ${o.w} cm, iki kapı grubunun arasında; 90 cm grubuna yazıldı`); ekle({ kalem: o.w < 100 ? 'dograma.icKapi' : 'dograma.disKapi', ad: et + yer, tur: 'kapi', birim: 'adet', formul: '1', no: `${o.t.S}#${say(o.t.S)}`, kutu, nedenler: nd }); }
+    if (o.tur === 'kapi') { if (o.w > 90 && o.w < 100) nd.push(`Kapı genişliği ${o.w} cm, iki kapı grubunun arasında; 90 cm grubuna yazıldı`); if (o.kanat) nd.push(`Yazıda ${o.w} cm, çizilen kanat ${o.kanat} cm; yazı esas alındı`); ekle({ kalem: o.w < 100 ? 'dograma.icKapi' : 'dograma.disKapi', ad: et + yer, tur: 'kapi', birim: 'adet', formul: '1', no: `${o.t.S}#${say(o.t.S)}`, kutu, nedenler: nd }); }
     else ekle({ kalem: 'dograma.pencere', ad: et + yer, tur: 'pencere', birim: 'm²', formul: `${sy(o.w / 100)}×${sy(o.h / 100)}`, no: `${o.t.S}#${say(o.t.S)}`, kutu, nedenler: nd });
   }
   S.bosYay.forEach((q, i) => { const w = Math.round(q.r / b); ekle({ kalem: w < 95 ? 'dograma.icKapi' : 'dograma.disKapi', ad: 'Ölçüsü yazılmamış kapı', tur: 'kapi', birim: 'adet', formul: '1', no: `YAY#${i + 1}`, kutu: [q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r], nedenler: [`Kapı çizilmiş ama ölçüsü yazılmamış; kanat çizimden ${w} cm ölçüldü`] }); });

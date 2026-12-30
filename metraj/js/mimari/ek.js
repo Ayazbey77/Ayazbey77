@@ -627,17 +627,38 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
       // çatı nesneleri bloğun herhangi bir çatı planında çizili olabilir: her biri en çok yazıldığı plandan alınır
       const nerede = (re) => [...cati].map((q) => ({ q, l: yazilar.get(q).filter((t) => re.test(t.S)) })).sort((x, y) => y.l.length - x.l.length)[0];
       for (const t of nerede(/SEFFAF/).l) { const a = sarilanAlan(flat.prims, t, b); if (!a) uyari('uyari', `${bAd}çatı planında "${t.s}" yazılı ama sınırı okunamadı; metraja katılmadı, kiremit alanından düşülmedi.`, [t.x, t.y, t.x, t.y]); else if (!seffaf.some((q) => String(q.k) === String(a.k))) seffaf.push(a); }
+      const seffafPf = nerede(/SEFFAF/).q;
       for (const a of seffaf) satir('cati.seffaf', { ad: 'Şeffaf çatı örtüsü', tur: 'doseme', kat: 'ÇATI', blok, formul: `${sy(a.A)} [çatı planındaki çerçeve alanı]`, neden: `${bAd}yatay izdüşüm alanı; eğim katsayısı uygulanmadı`, kutu: a.k });
       const sDus = topla(seffaf.map((a) => yuv(a.A, 2)));
-      const hb = nerede(/^H\.?B\.?$|^BACA$/).l;
-      if (hb.length) satir('cati.baca', { ad: 'Baca (hava/duman)', tur: 'doseme', kat: 'ÇATI', blok, formul: String(kumeSay(hb, 100 * b)), neden: `${bAd}çatı planındaki H.B./baca kutuları sayıldı (1 m içindeki komşu kutular tek baca)`, kutu: [Math.min(...hb.map((t) => t.x)), Math.min(...hb.map((t) => t.y)), Math.max(...hb.map((t) => t.x)), Math.max(...hb.map((t) => t.y))] });
-      const gunes = nerede(/GUNES PANEL/).l.length;
-      if (gunes) uyari('uyari', `${bAd}çatı planında ${gunes} güneş paneli var; metraja katılmadı.`, p.kutu);
+      // bacalar: çatı planında köşegenli kutu(lar); iki çatı paftası varsa toplanmaz, en çok çizilen sayılır
+      const goreli = (re) => cati.flatMap((q) => yazilar.get(q).filter((t) => re.test(t.S)).map((t) => ({ x: t.x - q.kutu[0], y: t.y - q.kutu[1] })));
+      const kapakYazi = goreli(/CATI CIKIS|CIKIS KAPA/), hbYazi = goreli(/^H\.?B\.?$|^BACA$/);
+      const yakin = (k, l, x0, y0) => l.some((t) => t.x > k[0] - x0 - 80 * b && t.x < k[2] - x0 + 80 * b && t.y > k[1] - y0 - 80 * b && t.y < k[3] - y0 + 80 * b);
+      const paftaKutulari = cati.map((q) => {
+        const l = kutular(icerik.get(q).tum, b), kapak = l.filter((o) => yakin(o.k, kapakYazi, q.kutu[0], q.kutu[1]));
+        return { q, kapak, baca: l.filter((o) => !kapak.includes(o)).map((o) => ({ ...o, yazili: yakin(o.k, hbYazi, q.kutu[0], q.kutu[1]) })) };
+      }).sort((x, y) => y.baca.length - x.baca.length)[0];
+      const kapakSay = Math.max(kumeSay(kapakYazi, 150 * b), paftaKutulari.kapak.length);
+      if (kapakSay) uyari('uyari', `${bAd}çatı planında ${kapakSay} çatı çıkış kapağı var; metraja katılmadı.`, p.kutu);
+      const bacalar = paftaKutulari.baca;
+      // çapraz kontrol: en üst kat planındaki hava bacası (H.B.) şaftları
+      const ustPlan = [...katPl].sort((x, y) => katNo(y.katlar[0]) - katNo(x.katlar[0]))[0], saft = ustPlan ? kumeSay(yazilar.get(ustPlan).filter((t) => /^H\.?B\.?$/.test(t.S)), 100 * b) : 0;
+      const capraz = saft ? `; çapraz kontrol: en üst kat planında ${saft} H.B. şaft kümesi (görünüşler okunmadı)` : '';
+      if (bacalar.length) {
+        const adsiz = bacalar.filter((o) => !o.yazili).length;
+        satir('cati.baca', { ad: 'Baca (hava/duman)', tur: 'doseme', kat: 'ÇATI', blok, formul: adsiz && adsiz < bacalar.length ? `${bacalar.length - adsiz}+${adsiz} [yazılı + yazısız]` : String(bacalar.length), neden: `${bAd}çatı planında çizili köşegenli baca kutuları sayıldı${adsiz ? `; ${adsiz} tanesinin yanında H.B./baca yazısı yok` : ''}${capraz}`, kutu: [Math.min(...bacalar.map((o) => o.k[0])), Math.min(...bacalar.map((o) => o.k[1])), Math.max(...bacalar.map((o) => o.k[2])), Math.max(...bacalar.map((o) => o.k[3]))] });
+      } else if (hbYazi.length) satir('cati.baca', { ad: 'Baca (hava/duman)', tur: 'doseme', kat: 'ÇATI', blok, formul: String(kumeSay(hbYazi, 100 * b)), neden: `${bAd}baca kutusu çizimi ayırt edilemedi; H.B./baca yazıları sayıldı${capraz}`, kutu: p.kutu });
+      // güneş panelleri: etiketteki ölçüde çizilmiş dikdörtgenler sayılır
+      const { q: gunesPf, l: gunes } = nerede(/GUNES PANEL/);
+      if (gunes.length) {
+        const olcu = gunes.map((t) => /(\d{2,3}) ?CM ?[*X×] ?(\d{2,3}) ?CM/.exec(t.S)).find(Boolean), cizili = olcu ? dikdortgenSay(cati.map((q) => icerik.get(q).tum), +olcu[1] * b, +olcu[2] * b, b) : 0;
+        uyari('uyari', cizili ? `${bAd}çatı planında ${cizili} güneş paneli çizili; metraja katılmadı.` : `${bAd}çatı planında ${gunes.length} güneş paneli etiketi var (panel sayısı okunamadı); metraja katılmadı.`, gunesPf.kutu);
+      }
       const { q: parapetPf, l: parapet } = nerede(/PARAPET DUVAR/);
       if (parapet.length) {
-        const m = parapet.map((t) => /H ?[:=] ?(\d+(?:[.,]\d+)?) ?CM/.exec(t.S)).find(Boolean), H = m ? trSayi(m[1]) / 100 : null, boy = etiketliBoy(parapet, icerik.get(parapetPf).cizgi, b);
+        const m = parapet.map((t) => /H ?[:=] ?(\d+(?:[.,]\d+)?) ?CM/.exec(t.S)).find(Boolean), H = m ? trSayi(m[1]) / 100 : null, [dx, dy] = paftaKaymasi(yazilar.get(seffafPf), yazilar.get(parapetPf), seffafPf, parapetPf), boy = etiketliBoy(parapet, icerik.get(parapetPf).cizgi, b, 80, false, seffaf.map(({ k }) => [k[0] + dx, k[1] + dy, k[2] + dx, k[3] + dy]));
         if (!(boy > 0) || H === null) uyari('uyari', `${bAd}parapet duvarı yazılı ("${parapet[0].s}") ama ${H === null ? 'yüksekliği' : 'boyu'} okunamadı; metraja katılmadı.`, p.kutu);
-        else satir('duvar.parapet', { ad: `Parapet duvarı h=${sy(H)}`, tur: 'duvar', kat: 'ÇATI', blok, formul: `${sy(boy)}×${sy(H)} [etiketli parapet boyu × yazılı yükseklik]`, neden: `${bAd}çatı planında parapet etiketi olan kenarlar ölçüldü`, kutu: p.kutu });
+        else satir('duvar.parapet', { ad: `Parapet duvarı h=${sy(H)}`, tur: 'duvar', kat: 'ÇATI', blok, formul: `${sy(boy)}×${sy(H)} [etiketli parapet boyu × yazılı yükseklik]`, neden: `${bAd}çatı planında parapet etiketi olan kenarların boyu${seffaf.length ? ' (şeffaf örtünün kestiği kısım düşüldü)' : ''}`, kutu: p.kutu });
       }
       if (ortu || egim.length || oluk.length) {
         const merkez = Y.filter((t) => /KIREMIT|EGIM|OLU[GK]|PARAPET/.test(t.S)).map((t) => ({ x: t.x, y: t.y }));
@@ -679,6 +700,13 @@ export function ekOku(flat, { beton = null, hucre } = {}) {
       const [ek, not] = yazKal(kalinlik(suD.flat(), /YALITIM|MEMBRAN/));
       if (!ortuF) satir('cati.su', { ad: 'Çatı örtüsü altı su yalıtımı' + ek, tur: 'doseme', kat: 'ÇATI', blok, neden: `${bAd}kesitte yazılı ama çatı alanı hesaplanamadı (çatı planı veya eğim okunamadı)` });
       else satir('cati.su', { ad: 'Çatı örtüsü altı su yalıtımı' + ek, tur: 'doseme', kat: 'ÇATI', blok, formul: `${ortuF} [çatı örtüsü alanı${ek ? ', yalıtım' + ek : ''}]`, neden: [`${bAd}eğimli çatı alanı kadar alındı`, not].filter(Boolean).join('; '), kutu: sinir.size ? [...sinir.values()][0].bina.kutu : undefined });
+    }
+
+    /* --- kesitte görülen parapet --- */
+    const pUst = kl.filter((q) => /PARAPET USTU/.test(q.ad)).map((q) => q.k);
+    if (pUst.length && !sonuc.satirlar.some((q) => q.kalem === 'duvar.parapet' && q.blok === blok)) {
+      const alti = dos.filter((v) => v < medyan(pUst)).at(-1), cm = alti === undefined ? null : Math.round((medyan(pUst) - alti) * 100);
+      uyari('uyari', `${bAd}kesitte ${cm ? cm + ' cm ' : ''}parapet yazıyor, uzunluğu/cinsi okunamadı; metraja katılmadı.`, ks[0]?.kutu);
     }
 
     /* --- kat planı kalemleri --- */
@@ -760,26 +788,49 @@ function sevCukuru(cizgiler, b) {
  * Etiketli duvar boyu: her etikete en yakın paralel çizgi parçası (60 cm içinde); aynı doğru üstündeki
  * parçalar (duvarın iki yüzü dahil, 30 cm) birleştirilir, bir kez sayılır. -> m
  */
-function etiketliBoy(etiketler_, cizgiler, b, enKisa = 80, kilavuzlu = false) {
+function etiketliBoy(etiketler_, cizgiler, b, enKisa = 80, kilavuzlu = false, kesen = []) {
   const dogru = [];
   for (const t of etiketler_) {
     const a = (t.rot * Math.PI) / 180, tx = Math.cos(a), ty = Math.sin(a);
     let en = null, d = 60 * b;
-    for (const [x1, y1, x2, y2] of cizgiler) {
+    for (const [x1, y1, x2, y2, katman] of cizgiler) {
       const L = Math.hypot(x2 - x1, y2 - y1); if (L < enKisa * b) continue;
       const ux = (x2 - x1) / L, uy = (y2 - y1) / L; if (!kilavuzlu && Math.abs(ux * ty - uy * tx) > 0.09) continue;
       const boy = (t.x - x1) * ux + (t.y - y1) * uy, dik = Math.abs(-(t.x - x1) * uy + (t.y - y1) * ux);
-      if (boy > -50 * b && boy < L + 50 * b && dik < d) { d = dik; en = [x1, y1, x2, y2]; }
+      if (boy > -50 * b && boy < L + 50 * b && dik < d) { d = dik; en = [x1, y1, x2, y2, katman]; }
     }
     if (!en) continue;
     let aci = Math.atan2(en[3] - en[1], en[2] - en[0]); if (aci < -0.05) aci += Math.PI; if (aci >= Math.PI - 0.05) aci -= Math.PI;
     const ux = Math.cos(aci), uy = Math.sin(aci), ofs = -en[0] * uy + en[1] * ux, p = [en[0] * ux + en[1] * uy, en[2] * ux + en[3] * uy].sort((m, n) => m - n);
     let g = dogru.find((q) => Math.abs(q.aci - aci) < 0.06 && Math.abs(q.ofs - ofs) < 30 * b);
-    if (!g) dogru.push((g = { aci, ofs, l: [] }));
+    if (!g) dogru.push((g = { aci, ofs, l: [], katman: en[4] }));
     g.l.push(p);
   }
+  // etiketli duvarın aynı doğrudaki öbür parçaları (arada kesinti olabilir)
+  if (!kilavuzlu) for (const g of dogru) {
+    const ux = Math.cos(g.aci), uy = Math.sin(g.aci);
+    for (const [x1, y1, x2, y2, katman] of cizgiler) {
+      if (katman !== g.katman || Math.hypot(x2 - x1, y2 - y1) < 10 * b) continue;
+      if ([[x1, y1], [x2, y2]].every(([x, y]) => Math.abs(-x * uy + y * ux - g.ofs) < 30 * b)) g.l.push([x1 * ux + y1 * uy, x2 * ux + y2 * uy].sort((m, n) => m - n));
+    }
+  }
   let top = 0;
-  for (const g of dogru) { g.l.sort((m, n) => m[0] - n[0]); let [x, y] = g.l[0]; for (const [u, v] of g.l) { if (u > y) { top += y - x; x = u; y = v; } else y = Math.max(y, v); } top += y - x; }
+  for (const g of dogru) {
+    g.l.sort((m, n) => m[0] - n[0]);
+    const ux = Math.cos(g.aci), uy = Math.sin(g.aci), parca = [];
+    let [x, y] = g.l[0];
+    for (const [u, v] of g.l) { if (u > y + 2 * b) { parca.push([x, y]); x = u; y = v; } else y = Math.max(y, v); }
+    parca.push([x, y]);
+    // kesen alan (şeffaf örtü) bu doğrunun üstündeyse o kesim parapet değildir
+    for (const [p0, p1] of parca) {
+      let kalan = p1 - p0;
+      for (const k of kesen) {
+        const kose = [[k[0], k[1]], [k[2], k[1]], [k[2], k[3]], [k[0], k[3]]], dik = kose.map(([cx, cy]) => -cx * uy + cy * ux), boyu = kose.map(([cx, cy]) => cx * ux + cy * uy);
+        if (Math.min(...dik) - 30 * b < g.ofs && Math.max(...dik) + 30 * b > g.ofs) kalan -= Math.max(0, Math.min(p1, Math.max(...boyu)) - Math.max(p0, Math.min(...boyu)));
+      }
+      top += Math.max(0, kalan);
+    }
+  }
   return top / b / 100;
 }
 
@@ -796,6 +847,71 @@ function sarilanAlan(prims, t, b) {
   if (!l.length) return null;
   l.sort((p, q) => p.A - q.A);
   return l.filter((q) => q.A <= 1.15 * l[0].A).at(-1);
+}
+
+/**
+ * Köşegenli kutular (baca kesiti, kapak): köşegeni yatay+düşey çizgili köşelere oturan hücreler; 35 cm'den yakın hücreler tek kutu.
+ * -> [{ k: [x0,y0,x1,y1] }]
+ */
+function kutular(cizgiler, b) {
+  const tol = 3 * b, yatay = [], dusey = [], egik = [];
+  for (const [x1, y1, x2, y2] of cizgiler) {
+    const dx = Math.abs(x2 - x1), dy = Math.abs(y2 - y1);
+    if (dy < 0.5 * b && dx > 5 * b) yatay.push([y1, Math.min(x1, x2), Math.max(x1, x2)]);
+    else if (dx < 0.5 * b && dy > 5 * b) dusey.push([x1, Math.min(y1, y2), Math.max(y1, y2)]);
+    else if (dx > 6 * b && dy > 6 * b && dx < 120 * b && dy < 120 * b && dx < 4 * dy && dy < 4 * dx) egik.push([x1, y1, x2, y2]);
+  }
+  // köşegenin ortası, onu saran yatay/düşey çizgilerden oluşan hücrenin de ortasıdır (ok ucu, çatı eğik çizgisi değil)
+  const hucre = (x1, y1, x2, y2) => {
+    const mx = (x1 + x2) / 2, my = (y1 + y2) / 2;
+    let alt = -Infinity, ust = Infinity, sol = -Infinity, sag = Infinity;
+    for (const [v, a, c] of yatay) if (mx > a - tol && mx < c + tol) { if (v < my - tol) { if (v > alt) alt = v; } else if (v > my + tol && v < ust) ust = v; }
+    for (const [v, a, c] of dusey) if (my > a - tol && my < c + tol) { if (v < mx - tol) { if (v > sol) sol = v; } else if (v > mx + tol && v < sag) sag = v; }
+    const w = sag - sol, h = ust - alt;
+    if (!(w > 10 * b && w < 130 * b && h > 10 * b && h < 130 * b)) return null;
+    if (Math.abs((sol + sag) / 2 - mx) > 6 * b || Math.abs((alt + ust) / 2 - my) > 6 * b || Math.abs(x2 - x1) < 0.4 * w || Math.abs(y2 - y1) < 0.4 * h) return null;
+    return [sol, alt, sag, ust];
+  };
+  let kume = [];
+  for (const c of egik) {
+    let k = hucre(...c);
+    if (!k) continue;
+    for (;;) {
+      const i = kume.findIndex((q) => k[0] - q[2] < 35 * b && q[0] - k[2] < 35 * b && k[1] - q[3] < 35 * b && q[1] - k[3] < 35 * b);
+      if (i < 0) break;
+      const [q] = kume.splice(i, 1); k = [Math.min(k[0], q[0]), Math.min(k[1], q[1]), Math.max(k[2], q[2]), Math.max(k[3], q[3])];
+    }
+    kume.push(k);
+  }
+  return kume.map((k) => ({ k }));
+}
+
+/** Kenarları w × h olan dikdörtgen çizimlerinin sayısı (en çok çizili pafta); çift çizgi tek sayılır */
+function dikdortgenSay(paftalar_, w, h, b) {
+  let en = 0;
+  for (const cizgiler of paftalar_) {
+    const yatay = cizgiler.filter(([x1, y1, x2, y2]) => Math.abs(y1 - y2) < 0.5 * b), dusey = cizgiler.filter(([x1, y1, x2]) => Math.abs(x1 - x2) < 0.5 * b);
+    const merkez = [];
+    for (const [a, c] of [[w, h], [h, w]]) {
+      const uyan = (l) => Math.abs(l - a) < 0.05 * a;
+      const ust = yatay.filter(([x1, , x2]) => uyan(Math.abs(x2 - x1))).map(([x1, y1, x2]) => [Math.min(x1, x2), y1]);
+      for (const [x, y] of ust) {
+        if (!ust.some(([u, v]) => Math.abs(u - x) < 3 * b && Math.abs(v - y - c) < 0.05 * c)) continue;
+        if (!dusey.some(([u, y1, , y2]) => Math.abs(u - x) < 3 * b && Math.min(y1, y2) < y + 0.3 * c && Math.max(y1, y2) > y + 0.7 * c)) continue;
+        const m = [x + a / 2, y + c / 2];
+        if (!merkez.some(([u, v]) => Math.hypot(u - m[0], v - m[1]) < 40 * b)) merkez.push(m);
+      }
+    }
+    en = Math.max(en, merkez.length);
+  }
+  return en;
+}
+
+/** Aynı yapının iki paftası arasındaki kayma: ortak yazıların konum farkı (ortanca); yoksa çerçeve farkı */
+function paftaKaymasi(a, c, pa, pc) {
+  const farkX = [], farkY = [], kx = pc.kutu[0] - pa.kutu[0], ky = pc.kutu[1] - pa.kutu[1];
+  for (const t of a) for (const u of c) if (u.S === t.S && u.rot === t.rot && Math.abs(u.x - t.x - kx) < 3 * (t.h || 1) * 10 && Math.abs(u.y - t.y - ky) < 3 * (t.h || 1) * 10) { farkX.push(u.x - t.x); farkY.push(u.y - t.y); }
+  return farkX.length ? [medyan(farkX), medyan(farkY)] : [kx, ky];
 }
 
 /** Yakın duran yazılar tek nesne sayılır -> küme sayısı */
