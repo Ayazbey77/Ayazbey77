@@ -105,7 +105,7 @@ function balkonlu(o = {}) {
   for (const x of [1230, 1250]) { L(x, x === 1230 ? 420 : 400, x, 550); L(x, 650, x, x === 1230 ? 820 : 840); } L(1230, 550, 1250, 550); L(1230, 650, 1250, 650);
   for (const x of [1230, 1240, 1250]) L(x, 550, x, 650, 'PENCERE'); T('P2 100/220', 1240, 560, 8, 90); T('H=0.00', 1215, 565, 8, 90);
   for (const [a, b, c, d] of [[1250, 500, 1400, 500], [1400, 500, 1400, 700], [1400, 700, 1250, 700], [1250, 505, 1395, 505], [1395, 505, 1395, 695], [1395, 695, 1250, 695]]) L(a, b, c, d, 'KORKULUK');
-  T('BALKON', 1290, 640, 12); T('A:2.76 m²', 1290, 618, 10); T('DÖŞ.KAP.=SERAMİK', 1290, 600, 6); T('DUV.KAP.=BADANA', 1290, 588, 6); T('TAV.KAP.=BADANA', 1290, 576, 6);
+  T('BALKON', 1290, 640, 12); T('A:2.76 m²', 1290, 618, 10); T('DÖŞ.KAP.=SERAMİK', 1290, 600, 6); T(`DUV.KAP.=${o.balkonDuvar ?? 'BADANA'}`, 1290, 588, 6); T('TAV.KAP.=BADANA', 1290, 576, 6);
   if (o.boya) for (const [s, y] of [['3cm. DIŞ SIVA', 500], ['BOYA', 485], ['YALITIM MALZEMESİ', 470]]) T(s, 2300, y, 8);
   return f;
 }
@@ -137,4 +137,9 @@ test('kapı iki yanındaki mahalden de, asansör kapısı şaftın arkasındaki 
   yakin(d('KAT HOLÜ').miktar, 8 * H - 0.9 * 2.1 - 1 * 2.1, 0.15); assert.match(d('KAT HOLÜ').neden, /Asansör kapısı boşluğu/); yakin(d('ANTRE').miktar, 20 * H - 0.9 * 2.1, 0.15); yakin(d('BANYO').miktar, 8.4 * H, 0.1); assert.doesNotMatch(d('BANYO').neden || '', /sansör/);
   const m = d('Merdiven evi duvarı'); yakin(m.miktar, 4 * 3, 0.15); yakin(bul(r, 'boya.duvar', 'Merdiven evi duvarı').miktar, m.miktar);
   assert.equal(r.satirlar.filter((s) => s.tur === 'kapi').length, 1); assert.ok(r.uyarilar.some((u) => /Islak hacim duvarında seramik yazmıyor, projede badana.*BANYO/.test(u.mesaj)));
+});
+test('balkon duvarına seramik yazılmışsa seramik olarak sayılır, uyarılıdır ve sayılmaması seçilebilir', () => {
+  const r = mimariOku(balkonlu({ balkonDuvar: 'FAYANS' })); sozlesme(r); const l = r.satirlar.filter((s) => s.kalem === 'duvar.seramik' && /^BALKON/.test(s.ad)); assert.equal(l.length, 1);
+  yakin(l[0].miktar, 1.9 * 2.85 - 1 * 2.2, 0.3); assert.equal(l[0].durum, 'uyarili'); assert.match(l[0].neden, /cephe mantolama\/boya alanında da var/); assert.ok(l[0].secenekler.some((q) => q.yok && q.etiket === 'Sayma'));
+  assert.ok(!r.satirlar.some((q) => /^BALKON/.test(q.ad) && q.kalem === 'boya.duvar')); yakin(bul(r, 'siva.dis', 'Dış cephe').miktar, bul(mimariOku(balkonlu()), 'siva.dis', 'Dış cephe').miktar, 1e-6);
 });

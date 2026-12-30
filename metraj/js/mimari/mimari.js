@@ -56,7 +56,7 @@ function okuCm(hazir, cephe, cepheHata) {
     if (!p.blok && planKume.length > 1) uyar('hata', `Bir pafta takımının blok adı bulunamadı${p.blokAday.length > 1 ? ' (birden çok ad: ' + p.blokAday.join(', ') + ')' : ''}; satırlar bloksuz yazıldı.`, p.kutu);
   }
   const gor = new Map(), imza = (p) => p.yazi.filter((t) => /M2|M²|KAP|^[KP]/.test(t.S)).map((t) => t.S).sort().join('|');
-  const ortak = { asansor: 0, bosluk: new Map(), kisaDuvar: 0, icYazi: new Map(), islak: new Map(), balkonSeramik: new Map(), balkonCephe: 0, supur: yazi.some((t) => /SUPURGELIK/.test(t.S)), merdiven: false };
+  const ortak = { asansor: 0, bosluk: new Map(), kisaDuvar: 0, icYazi: new Map(), islak: new Map(), balkonCephe: 0, supur: yazi.some((t) => /SUPURGELIK/.test(t.S)), merdiven: false };
   for (const p of [...planlar].sort((a, c) => (a.blok || '~').localeCompare(c.blok || '~') || a.kumeNo - c.kumeNo)) {
     const blokK = p.blok || (planKume.length > 1 ? 'K' + p.kumeNo : ''), kesit = kesitler.get(p.kume);
     if (p.cercevesiz) uyar('uyari', `'${p.baslik}' paftasının çerçevesi yok; sınır mahal yazılarından alındı.`, p.kutu);
@@ -86,7 +86,6 @@ function okuCm(hazir, cephe, cepheHata) {
   if (ortak.asansor) uyar('uyari', `${ortak.asansor} adet asansör (sürgülü) kapısı doğrama metrajına alınmadı; asansör işine dahil sayıldı.`);
   if (cepheHata) uyar('uyari', `Cephe ölçüsü okunamadı (${cepheHata}); dış sıva plan dış hattından hesaplandı.`);
   if (ortak.islak.size) uyar('uyari', `Islak hacim duvarında seramik yazmıyor, projede badana: ${[...ortak.islak].map(([a, m]) => `${a}: ${[...m].map(([x, n]) => (n > 1 ? `${n} ${x}` : x)).join(', ')}`).join('; ')}. Badana metrajı verildi, seramik metrajı çıkarılmadı.`);
-  for (const [a, v] of ortak.balkonSeramik) uyar('uyari', `${a}: balkon duvarlarına seramik/fayans yazılmış; bina dış duvarı cephe metrajında olduğu için bu seramik (${sy(v)} m duvar boyu) ayrıca verilmedi.`);
   const liste = (m) => [...m].map(([a, n]) => (n > 1 ? `${a} (${n})` : a)).join(', ');
   if (ortak.balkonCephe) uyar('bilgi', `${ortak.balkonCephe} balkonun bütün duvarı binanın dış duvarıdır; cephe metrajında sayıldı, balkon için ayrıca duvar sıvası ve boyası verilmedi.`);
   if (ortak.bosluk.size) uyar('bilgi', `Kaplaması yazılmamış boşluk ve şaftlar metraja alınmadı: ${liste(ortak.bosluk)}.`);
@@ -172,7 +171,12 @@ function katYaz({ p, S, e, kat, kesit, b, ekle, uyar, on, ortak, R, an, cephe })
     if (S.bosYay.some((q) => { const x = Math.round((q.x - iz.x0) / b), y = Math.round((q.y - iz.y0) / b); for (let d = -30; d <= 30; d += 5) for (let f = -30; f <= 30; f += 5) if (iz.sahip[(y + d) * iz.w + x + f] === m.no) return true; return false; })) n1.push('Ölçüsü yazılmamış bir kapı var; boşluğu düşülmedi');
     if (acik && kon) {
       const yanB = z.cevre * 100 - bosK; n1.push(`Balkonun binaya bitişik dış duvarı cephe metrajında; burada yalnız ${sy(yanB / 100)} m yan duvarı var, korkuluk/parapet kenarı sayılmadı`);
-      if (/SERAMIK|FAYANS/.test(m.duv || '')) ortak.balkonSeramik.set(on, (ortak.balkonSeramik.get(on) || 0) + (z.kenar?.bina || 0) / 100);
+      if (/SERAMIK|FAYANS/.test(m.duv || '')) { // projede balkon duvarına seramik yazılmış: bina duvarı + yan duvar
+        const h = yuk(m), a = h.aday[0], Ls = [z.kenar?.bina || 0, yanB].filter((v) => v > 0.5).map((v) => sy(v / 100)), C = Ls.length > 1 ? `(${Ls.join('+')})` : Ls[0], bl = S.aciklik.filter((o) => o.yan?.includes(m.no)), bos = ETIKET(bl), F = (q) => { const f = `${C}×${q.d ? `(${sy(q.kat)}-${sy(q.d)})` : sy(q.kat)}${bos.length ? `-(${bos.join('+')})` : ''} [balkon duvar boyu×net yükseklik${bos.length ? ' - kapı/pencere' : ''}]`; return formulHesapla(f) > 0 ? f : ''; };
+        const f = C && a ? F(a) : '', top = bl.reduce((t, o) => t + (o.w * o.h) / 1e4, 0), L = Ls.reduce((t, v) => t + Number(v.replace(',', '.')), 0);
+        ekle({ ...ort, kalem: 'duvar.seramik', birim: 'm²', formul: f, nedenler: ['Balkon duvarına projede seramik/fayans yazılmış. Bina dış duvarı; cephe mantolama/boya alanında da var, birini hesap dışı bırakabilirsiniz', h.neden], sorunGrubu: `balkonSeramik|${p.blok || ''}|${h.aday.length}`,
+          secenekler: [{ etiket: 'Sayma', miktar: 0, yok: true }, ...h.aday.slice(1).map((q) => { const x = F(q); return x && { etiket: q.etiket, miktar: yuv(formulHesapla(x), 4), formul: x }; }).filter(Boolean)], girdi: a || !C ? undefined : { etiket: 'Net duvar yüksekliği', birim: 'm', sabit: -yuv(top, 4), carpan: yuv(L), formul: `${C}×{d}${top ? '-' + sy(top) : ''}` } });
+      }
       if (yanB < 30) { ortak.balkonCephe++; continue; } // yan duvarı olmayan balkon: bütün duvarı cephede
     }
     if (/BANYO|\bWC\b|\bDUS\b|HAMAM/.test(m.S) && /BADANA|BOYA/.test(m.duv || '') && !/SERAMIK|FAYANS/.test(m.duv)) { const a = p.blok ? `${p.blok} blok` : on, q = ortak.islak.get(a) || ortak.islak.set(a, new Map()).get(a), x = sade(m.ad); q.set(x, (q.get(x) || 0) + 1); }
@@ -187,7 +191,7 @@ function katYaz({ p, S, e, kat, kesit, b, ekle, uyar, on, ortak, R, an, cephe })
     const dn = [...(olculur ? n1 : ['Mahal sınırı çizimde kapanmıyor; duvar çevresi ölçülemedi', ...n1]), ...gN, h.neden], duvarS = { ...ort, birim: 'm²', formul, secenekler: sec, sorunGrubu: sec ? grup : gGrup, girdi };
     ekle({ ...duvarS, kalem: 'siva.duvar', nedenler: [...dn, S.sivaVar || kesit?.icSiva ? null : 'Projede iç sıva yazmıyor; duvar yüzeyinden verildi'] });
     const seramik = /SERAMIK|FAYANS/.test(m.duv || ''), boya = /BADANA|BOYA/.test(m.duv || '');
-    if (seramik) ekle({ ...duvarS, kalem: 'duvar.seramik', nedenler: [...dn, boya ? `Duvar kaplaması '${m.duv}'; seramik yüksekliği yazılmamış, tavana kadar alındı` : null] });
+    if (seramik && acik && kon) { /* balkon seramiği yukarıda yazıldı */ } else if (seramik) ekle({ ...duvarS, kalem: 'duvar.seramik', nedenler: [...dn, boya ? `Duvar kaplaması '${m.duv}'; seramik yüksekliği yazılmamış, tavana kadar alındı` : null] });
     else if (!m.duv || boya) ekle({ ...duvarS, kalem: 'boya.duvar', nedenler: [...dn, !m.duv ? 'Duvar kaplaması yazılmamış; boya kabul edilen duvar yüzeyi verildi' : null] });
     else uyar('uyari', `${on}: ${m.gorunen} duvar kaplaması '${m.ham.duv}' uygulamadaki kalemlerde yok${formul ? ` (${sy(formulHesapla(formul))} m²)` : ''}; boya sayılmadı.`, kutu);
     if (!seramik && !acik) {
