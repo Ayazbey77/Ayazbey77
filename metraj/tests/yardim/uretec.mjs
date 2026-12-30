@@ -68,7 +68,7 @@ export function yapi(b, s = {}) {
   };
   const akslar = (S, dx, dy) => { X.forEach((x, i) => { S.L(x + dx, dy - 2.2, x + dx, dy + Dy + 1.6, 'AXIS').C(x + dx, dy + Dy + 1.85, 0.25, 'AXIS').T('ABCDEFGH'[i], x + dx - 0.06, dy + Dy + 1.77, 0.2); if (i) S.T(String(Math.round((x - X[i - 1]) * 100)), dx + (x + X[i - 1]) / 2 - 0.1, dy + Dy + 1.35, 0.1, 0, 'OLCU'); });
     Y.forEach((y, j) => { S.L(dx - 1.6, y + dy, dx + W + 1.2, y + dy, 'AXIS').C(dx - 1.85, y + dy, 0.25, 'AXIS').T(String(j + 1), dx - 1.9, y + dy - 0.08, 0.2); }); };
-  const dusey = [];
+  const dusey = [], cekirdekler = [], perdeler = [];
   b.katlar.forEach((kat, ki) => {
     const H = kat.kot - (ki ? b.katlar[ki - 1].kot : b.kot0), Hd = H - d, dx = KX - X[0], dy = KY - Y[0], on = kat.on;
     const S = new Sayfa(s.katman), A = new Sayfa(s.katman), Q = new Sayfa(s.katman);
@@ -107,7 +107,7 @@ export function yapi(b, s = {}) {
       const k1 = yatay ? pano(i, j) : pano(i, j), k2 = yatay ? pano(i, j - 1) : pano(i - 1, j), dv = (p) => ['doseme', 'konsol'].includes(p);
       const a = yatay ? X[i] + cx / 2 + dx : Y[j] + cy / 2 + dy, e = a + L, m = yatay ? Y[j] + dy : X[i] + dx;
       if (kat.bodrum && disKenar) {
-        const ad = no(on, 'P', ++pn); say.bodrumPerde++; ek('beton.bodrumPerde', L * bw * H); let kal = 0; for (const p of [k1, k2]) kal += L * (dv(p) ? Hd : H);
+        const ad = no(on, 'P', ++pn); say.bodrumPerde++; perdeler.push({ ad, L, H }); ek('beton.bodrumPerde', L * bw * H); let kal = 0; for (const p of [k1, k2]) kal += L * (dv(p) ? Hd : H);
         if (pn === 1 && b.perdeBosluk) { const { w, h } = b.perdeBosluk; ek('beton.bodrumPerde', -w * h * bw); kal += -2 * w * h + 2 * (w + h) * bw; b._bos = { ad, L, H, w, h }; }
         ek('kalip.bodrumPerde', kal);
         for (const Z of [S, A]) { yatay ? Z.D(a, m - bw / 2, e, m + bw / 2, 'PERDE') : Z.D(m - bw / 2, a, m + bw / 2, e, 'PERDE'); yatay ? Z.T(ad, (a + e) / 2 - 0.2, m - 0.05, 0.12) : Z.T(ad, m + 0.05, (a + e) / 2 - 0.2, 0.12, 90); }
@@ -127,11 +127,17 @@ export function yapi(b, s = {}) {
     for (let j = ny - 2; j >= 0; j--) for (let i = 0; i < nx - 1; i++) {
       const x0 = X[i] + bw / 2 + dx, x1 = X[i + 1] - bw / 2 + dx, y0 = Y[j] + bw / 2 + dy, y1 = Y[j + 1] - bw / 2 + dy, w = x1 - x0, h = y1 - y0, p = pano(i, j);
       if (p === 'galeri') { S.L(x0, y0, x1, y1, 'BOSLUK').L(x0, y1, x1, y0, 'BOSLUK').T('GALERİ BOŞLUĞU', x0 + w / 2 - 0.6, y0 + h / 2 + 0.3, 0.12); continue; }
+      if (p === 'merdiven' && b.kol) { // tek düz kol: n rıht, basış t, kol eni g, plak kalınlığı dm (yazım stili kol.yaz)
+        const { n: nr, t, g: gen, dm: plak, yaz } = b.kol, rh = H / nr, xs = x0 + 0.3, ys = y0 + 0.3, k = Math.hypot(rh, t) / t; for (let q = 0; q <= nr; q++) S.L(xs + q * t, ys, xs + q * t, ys + gen, 'MERDIVEN'); S.L(xs, ys, xs + nr * t, ys, 'MERDIVEN').L(xs, ys + gen, xs + nr * t, ys + gen, 'MERDIVEN');
+        for (let q = 1; q <= nr; q++) S.T(String(q), xs + (q - 0.7) * t, ys + 0.5, 0.08); S.T('MERDİVEN', xs + 1, ys + gen + 0.9, 0.15).T(`R:${nr}*${(rh * 100).toFixed(2)}/${Math.round(t * 100)}`, xs + 1, ys + gen + 0.6, 0.12); if (yaz) S.T(yaz, xs + 1, ys + gen + 0.3, 0.12);
+        ek('beton.merdiven', nr * gen * t * (rh / 2 + plak * k)); ek('kalip.merdiven', nr * gen * (t * k + rh)); continue; }
       if (p === 'merdiven') { for (let q = 1; q < 9; q++) S.L(x0 + 0.5 + q * 0.27, y0, x0 + 0.5 + q * 0.27, y0 + 1.2, 'MERDIVEN').T(String(q), x0 + 0.55 + q * 0.27, y0 + 0.6, 0.08); S.T('MERDİVEN', x0 + 1, y0 + 1.6, 0.15); continue; }
       const ad = no(on, 'D', ++dn); say.doseme++; let alan = w * h - 4 * ((cx - bw) / 2) * ((cy - bw) / 2);
       if (b.cekirdek === `${i},${j}`) { // L kesitli çekirdek perdesi, döşeme içinde serbest
         const t = 0.25, a = 1.5, c = 1.2, ox = x0 + 0.8, oy = y0 + 0.8, pts = [[0, 0], [a, 0], [a, t], [t, t], [t, c], [0, c]].map(([u, v]) => [ox + u, oy + v]), Ap = a * t + (c - t) * t; const pad = no(on, 'S', 40);
         S.P(pts, 'KOLON'); A.P(pts, 'KOLON'); S.T(pad, ox + 0.4, oy + 0.4, 0.13); A.T(pad, ox + 0.4, oy + 0.4, 0.13); alan -= Ap; say.perde++; ek('beton.perde', Ap * H); ek('kalip.perde', 2 * (a + c) * Hd);
+        if (b.perdeDonati) { const l = Math.round(H * 100 + 60), ne = Math.round((H * 100 - 10) / 10), le = 420; dem(20, 14, l); dem(ne, 8, le); cekirdekler.push({ ad: pad, H, l, ne });
+          const ex = pw + 12, ey = 3.4, u = 1, v = 1.6; A.L(ex, ey, ex + u, ey, 'DONATI').L(ex + u, ey, ex + u, ey + v, 'DONATI').L(ex, ey, ex, ey + v, 'DONATI').L(ex, ey + v, ex + u, ey + v + 0.2, 'DONATI').L(ex + u, ey + v + 0.2, ex + u - 0.15, ey + v + 0.05, 'DONATI').L(ex + u, ey + v, ex + u - 0.15, ey + v - 0.12, 'DONATI').T(don(`#8  Etr. l= ${le}`), ex - 0.05, ey, 0.125, 90).T('.' + pad, ex, ey - 0.45, 0.15); }
       }
       ek('beton.doseme', alan * d); ek('kalip.doseme', alan); etiket(ad, x0 + 0.62 * w, y0 + 0.62 * h);
       // donatı: iki yönde düz çubuk; adet×boy yazıda
@@ -160,18 +166,21 @@ export function yapi(b, s = {}) {
     sayfalar.push({ ad: `kalip${ki}`, sayfa: S }, { ad: `kolon${ki}`, sayfa: A }, { ad: `kiris${ki}`, sayfa: Q });
   });
   // kolon düşey açılımları
-  { const S = new Sayfa(s.katman), w = 4 + dusey.length * 3.2 + 8; cerceve(S, w, 12, baslik('', 'dusey'));
+  { const pd = b.perdeDonati ? perdeler : [], cx0 = 4 + dusey.length * 3.2 + 8, px0 = cx0 + cekirdekler.length * 6; const S = new Sayfa(s.katman), w = px0 + pd.reduce((t, q) => t + q.L + 8, 0); cerceve(S, w, 12, baslik('', 'dusey'));
     dusey.forEach((q, i) => { const x = 4 + i * 3.2, y = 2, u = cx; S.T(`${q.ad} (${q.olcu}) KOLON DETAYI`, x - 0.4, y + q.H + 0.7, 0.13).D(x, y, x + u, y + q.H, 'KOLON');
       S.L(x + 1.0, y, x + 1.0, y + q.l / 100, 'DONATI').T(don(`8#16 l=${q.l}`), x + 0.95, y + 1, 0.12, 90).L(x + 1.6, y + 0.05, x + 1.6, y + q.H - 0.05, 'OLCU').T(don(`${q.ne}#8/10`), x + 1.55, y + 1, 0.1, 90).T(String(Math.round(q.H * 100 - 10)), x + 1.75, y + 1.1, 0.1, 90); });
-    if (b._bos) { const { ad, L, H, w: bwid, h } = b._bos, x = w - 7, y = 2; S.T(`${ad} PERDE DETAYI`, x + 0.8, y + H + 0.7, 0.2).D(x, y, x + L, y + H, 'PERDE'); const ax = x + L / 2 - bwid / 2, ay = y + 1; S.D(ax, ay, ax + bwid, ay + h, 'BOSLUK').L(ax, ay, ax + bwid, ay + h, 'BOSLUK').L(ax, ay + h, ax + bwid, ay, 'BOSLUK').T(String(Math.round(bwid * 100)), ax + bwid / 2 - 0.1, ay - 0.2, 0.1).T(String(Math.round(h * 100)), ax - 0.1, ay + h / 2 - 0.1, 0.1, 90); }
+    cekirdekler.forEach((q, i) => { const x = cx0 + i * 6, y = 2; S.T(`${q.ad} PERDE DETAYI`, x - 0.1, y + q.H + 0.7, 0.13).D(x, y, x + 1.5, y + q.H, 'KOLON').L(x + 2.1, y, x + 2.1, y + q.l / 100, 'DONATI').T(don(`20#14 l=${q.l}`), x + 2.05, y + 1, 0.12, 90).L(x + 2.7, y + 0.05, x + 2.7, y + q.H - 0.05, 'OLCU').T(don(`${q.ne}#8/10`), x + 2.65, y + 1, 0.1, 90).T(String(Math.round(q.H * 100 - 10)), x + 2.85, y + 1.1, 0.1, 90); });
+    { let x = px0; for (const q of pd) { const y = 2, ly = Math.round(q.L * 100) + 60, ld = Math.round(q.H * 100) + 60, nY = Math.round((q.H * 100) / 20), nD = Math.round((q.L * 100) / 20), my = y + q.H / 2; dem(2 * nY, 10, ly); dem(2 * nD, 10, ld); if (b._bos?.ad === q.ad) { b._bos.x = x; }
+      S.T(`${q.ad} PERDE DETAYI`, x + 0.4, y + q.H + 0.7, 0.2).D(x, y, x + q.L, y + q.H, 'PERDE').L(x + q.L / 2 - ly / 200, 1.2, x + q.L / 2 + ly / 200, 1.2, 'DONATI').T(don(`2x${nY}#10/20 l= ${ly}`), x + q.L / 2 - 0.5, 1.25, 0.12).L(x + q.L + 1.5, y, x + q.L + 1.5, y + ld / 100, 'DONATI').T(don(`2x${nD}#10/20 l= ${ld}`), x + q.L + 1.45, my - 0.5, 0.12, 90); x += q.L + 8; } }
+    if (b._bos) { const { ad, L, H, w: bwid, h } = b._bos, x = b._bos.x ?? w - 7, y = 2; if (b._bos.x === undefined) S.T(`${ad} PERDE DETAYI`, x + 0.8, y + H + 0.7, 0.2).D(x, y, x + L, y + H, 'PERDE'); const ax = x + L / 2 - bwid / 2, ay = y + 1; S.D(ax, ay, ax + bwid, ay + h, 'BOSLUK').L(ax, ay, ax + bwid, ay + h, 'BOSLUK').L(ax, ay + h, ax + bwid, ay, 'BOSLUK').T(String(Math.round(bwid * 100)), ax + bwid / 2 - 0.1, ay - 0.2, 0.1).T(String(Math.round(h * 100)), ax - 0.1, ay + h / 2 - 0.1, 0.1, 90); }
     sayfalar.push({ ad: 'dusey', sayfa: S }); }
   // temel
   { const S = new Sayfa(s.katman), t = b.tas, Rw = W + cx + 2 * t, Rd = Dy + cy + 2 * t, dx = KX - X[0], dy = KY + 3 - Y[0], ox = X[0] + dx - cx / 2 - t, oy = Y[0] + dy - cy / 2 - t, kesX = Math.round(Rw * 100) - 10, kesY = Math.round(Rd * 100) - 10; cerceve(S, pw + 22, ph + 5, baslik('', 'temel'), kotYaz(b.kot0)); akslar(S, dx, dy);
     S.D(ox, oy, ox + Rw, oy + Rd, 'TEMEL'); for (const x of X) for (const y of Y) S.D(x + dx - cx / 2, y + dy - cy / 2, x + dx + cx / 2, y + dy + cy / 2, 'KOLON');
     S.T('RADYE', ox + Rw * 0.32, oy + Rd * 0.3, 0.3).T(`${Math.round(b.dR * 100)}cm`, ox + Rw * 0.32, oy + Rd * 0.3 - 0.45, 0.3); ek('beton.temel', Rw * Rd * b.dR); ek('kalip.temel', 2 * (Rw + Rd) * b.dR);
     S.T('A-A TEMEL KESITI (1/50)', ox + 2, 4.6, 0.25).D(ox, 3.5, ox + Rw, 4.0, 'KESIT').T(kotYaz(b.kot0), ox - 1.2, 4.05, 0.1).T(kotYaz(b.kot0 - b.dR), ox - 1.2, 3.5, 0.1);
-    const nA = Math.round((Rd * 100) / 20), nB = Math.round((Rw * 100) / 20); [2.9, 2.3].forEach((y) => { S.L(ox + 0.05, y, ox + Rw - 0.05, y, 'DONATI').T(don(`${nA}#12/20 l=${kesX}`), ox + Rw / 2 - 0.7, y + 0.04, 0.125).T(String(kesX), ox + Rw / 2, y - 0.16, 0.1); dem(nA, 12, kesX); });
-    const bx = pw + 1; S.T('B-B TEMEL KESITI (1/50)', bx, oy + 2, 0.25, 90).D(bx + 0.4, oy, bx + 0.9, oy + Rd, 'KESIT'); [1.8, 2.6].forEach((q) => { S.L(bx + q, oy + 0.05, bx + q, oy + Rd - 0.05, 'DONATI').T(don(`${nB}#12/20 l=${kesY}`), bx + q - 0.04, oy + Rd / 2 - 0.7, 0.125, 90).T(String(kesY), bx + q + 0.2, oy + Rd / 2, 0.1, 90); dem(nB, 12, kesY); });
+    const nA = Math.round((Rd * 100) / 20), nB = Math.round((Rw * 100) / 20); [2.9, 2.3].forEach((y) => { S.L(ox + 0.05, y, ox + Rw - 0.05, y, 'DONATI').T(don(`${nA}#12/20 l=${kesX}`), ox + Rw / 2 - 0.7, y + 0.04, 0.125).T(String(kesX), ox + Rw / 2, y - 0.16, 0.1); dem(nA, 12, kesX); b._radyeDemir = (b._radyeDemir || 0) + nA * kesX / 100 * AGIRLIK[12]; });
+    const bx = pw + 1; S.T('B-B TEMEL KESITI (1/50)', bx, oy + 2, 0.25, 90).D(bx + 0.4, oy, bx + 0.9, oy + Rd, 'KESIT'); [1.8, 2.6].forEach((q) => { S.L(bx + q, oy + 0.05, bx + q, oy + Rd - 0.05, 'DONATI').T(don(`${nB}#12/20 l=${kesY}`), bx + q - 0.04, oy + Rd / 2 - 0.7, 0.125, 90).T(String(kesY), bx + q + 0.2, oy + Rd / 2, 0.1, 90); dem(nB, 12, kesY); b._radyeDemir += nB * kesY / 100 * AGIRLIK[12]; });
     const tx = pw + 7, ty = ph + 1; S.T('KOLON FİLİZİ', tx + 1, ty + 0.5, 0.2); dusey.slice(0, nx * ny).forEach((q, i) => { const y = ty - i * 0.3; S.T(q.ad, tx, y, 0.12).T(don('8#16'), tx + 1.5, y, 0.12).T('110', tx + 3, y, 0.12); });
     sayfalar.push({ ad: 'temel', sayfa: S }); }
   return { sayfalar, gercek: G, sayim: say };
@@ -204,10 +213,47 @@ export function mimari(m, s = {}) {
     const x0 = ox, x1 = ox + W, y0 = oy, y1 = oy + Dd; S.L(x0, y0, x0, y1, 'DUVAR').L(x1, y0, x1, y1, 'DUVAR').L(x0, y0, dk[0], y0, 'DUVAR').L(dk[1], y0, x1, y0, 'DUVAR'); let q = x0; for (const [a, c] of us) { S.L(q, y1, a, y1, 'DUVAR'); q = c; } S.L(q, y1, x1, y1, 'DUVAR');
     for (const e of dk) S.L(e, y0, e, yi, 'DUVAR'); S.A(dk[0], yi, dkapi, 0, 90, 'KAPI').L(dk[0], yi, dk[0], yi + dkapi, 'KAPI').T(`K0 ${Math.round(dkapi * 100)}/${Math.round(hk * 100)}`, dk[0] + 0.15, yi + 0.15, 0.1); ek(dkapi <= 0.9 ? 'dograma.icKapi' : 'dograma.disKapi', 1);
     const disB = dkapi * hk + pencere.reduce((t, p) => t + p.w * p.h, 0); ek('duvar.dis', ((W * Dd - Wic * dy) / td) * net - disB); // orta çizgi boyu × net yükseklik; cephe sıvası kabulü projede tarif edilmediğinden gerçek değer verilmez
-    S.O(ox + td, oy - 0.8, ox + td + Wic, oy - 0.8); paftalar.push({ ad: `plan${pi}`, sayfa: S });
+    S.O(ox + td, oy - 0.8, ox + td + Wic, oy - 0.8);
+    if (m.parapet) pencere.forEach((p, i) => { ek('denizlik', p.w); const c = us[i][0] + p.w / 2; S.T(`h=${Math.round(m.parapet * 100)}`, c + 0.35, yu + td + 0.2, 0.1); });
+    ek('esik', dkapi + kapi.reduce((t, v) => t + (v || 0), 0));
+    if (m.balkon) { const { w, h } = m.balkon, bx = ox + W - 0.5 - w, by = oy + Dd; S.L(bx, by, bx, by + h, 'KORKULUK').L(bx, by + h, bx + w, by + h, 'KORKULUK').L(bx + w, by + h, bx + w, by, 'KORKULUK').T('BALKON', bx + 0.4, by + h * 0.75, 0.13).T(s.alan(w * h), bx + 0.4, by + h * 0.75 - 0.2, 0.1).T(`${s.zemin} SERAMİK`, bx + 0.4, by + h * 0.75 - 0.36, 0.08); ek('korkuluk', w + 2 * h); ek('zemin.seramik', w * h); }
+    if (m.basamak) { const { n: nb, g: gb, w: wb } = m.basamak, rb = (H * 100) / nb, bx = x0 + td + 0.4, by = yi + 2.55; for (let i = 0; i <= nb; i++) S.L(bx + i * gb, by, bx + i * gb, by + wb, 'MERDIVEN'); S.T(`R:${nb}*${rb.toFixed(2)}/${Math.round(gb * 100)}`, bx + 0.4, by - 0.25, 0.1); ek('basamak', nb * wb); ek('korkuluk', nb * Math.hypot(rb / 100, gb)); }
+    paftalar.push({ ad: `plan${pi}`, sayfa: S });
   });
+  if (m.cati) { const { tasma: t, egim } = m.cati, S = new Sayfa(s.katman), w = W + 2 * t, h = Dd + 2 * t, pw = w + 8, ph = h + 7, ox = 4, oy = 4; S.D(0, 0, pw, ph, 'CERCEVE').T('ÇATI PLANI', pw / 2 - 1.5, 1, 0.35).T('ÖLÇEK 1/50', pw / 2 - 1, 0.5, 0.2).D(ox, oy, ox + w, oy + h, 'CATI').L(ox, oy + h / 2, ox + w, oy + h / 2, 'CATI'); for (const [x, y] of [[0.25, 0.25], [0.7, 0.7]]) S.T(`%${egim} EĞİM`, ox + x * w, oy + y * h, 0.15).T('KİREMİT KAPLAMA', ox + x * w, oy + (y + 0.08) * h, 0.15); for (const [x, y] of [[0.45, 0.02], [0.45, 0.94], [0.02, 0.4], [0.8, 0.4]]) S.T('YAĞMUR OLUĞU', ox + x * w, oy + y * h, 0.12); S; ['PROJE', 'PAFTA NO', 'TARİH', 'ONAY', 'ÇİZEN'].forEach((t, i) => S.T(t, 0.5 + 1.2 * i, ph - 0.5, 0.1));
+    ek('cati.ortu', w * h * Math.hypot(1, egim / 100)); ek('cati.oluk', 2 * (w + h)); paftalar.push({ ad: 'cati', sayfa: S }); }
   { const S = new Sayfa(s.katman), N = planlar.length, ph = N * H + 7; S.D(0, 0, W + 14, ph, 'CERCEVE').T('A-A KESİTİ ÖLÇEK 1/50', 5, 0.6, 0.35).T('KALEM', 0.4, ph - 0.5, 0.1).T('SIVA', 3, ph - 0.5, 0.1); const ox = 7, z = 3;
     for (let i = 0; i <= N; i++) { const y = z + i * H, kt = m.kot0 + i * H; S.D(ox, y - d, ox + W, y, 'KESIT_DOSEME').T((kt ? '+' : '±') + kt.toFixed(2), 1.2, y + 0.05, 0.15).T(i ? `${i}. KAT DÖŞEME ÜSTÜ` : 'ZEMİN KAT DÖŞEME ÜSTÜ', 2.2, y + 0.05, 0.12).L(1, y, ox, y, 'KOT'); S.O(ox + W + 1, y - d, ox + W + 1, y, 90); if (i < N) S.O(ox + W + 1, y, ox + W + 1, y + net, 90); if (i < N) S.O(ox + W + 2, y, ox + W + 2, y + H, 90); S.T(`${Math.round(d * 100)} CM BETONARME DÖŞEME`, ox + 1, y - 0.3, 0.1).T('ŞAP', ox + 1, y + 0.15, 0.08).T('TAVAN SIVASI', ox + 3.5, y - 0.3, 0.08); }
-    paftalar.push({ ad: 'kesit', sayfa: S }); }
+    (m.notlar || []).forEach((t, i) => S.T(t, 1, 2.2 - i * 0.2, 0.1)); paftalar.push({ ad: 'kesit', sayfa: S }); }
   return { sayfalar: paftalar, gercek: G };
+}
+
+/** Yapının temel paftasını tekil ya da sürekli temelle değiştirir. st: { tur, baslik, etiket(ad,a,b,h), bag:'BK1 (25/50)' yazıcısı, demir } */
+export function temelDegistir(y, b, st) {
+  const { X, Y, cx, cy } = b, W = X.at(-1) - X[0], Dy = Y.at(-1) - Y[0], pw = W + 40, ph = Dy + 14, S = new Sayfa(), dx = 6 - X[0], dy = 7 - Y[0], G = y.gercek, kot = kotYaz(b.kot0);
+  for (const k of ['beton.temel', 'kalip.temel']) G[k] = 0; const m0 = b._radyeDemir || 0; G['demir.ince'] -= m0; G['demir.kalin'] -= X.length * Y.length * 8 * 1.1 * AGIRLIK[16]; // radye hasırı ve filiz tablosu bu paftayla gider
+  y.sayim.temel = st.tur === 'tekil' ? X.length * Y.length : null;
+  cerceve(S, pw, ph, st.baslik, kot);
+  for (const x of X) for (const q of Y) S.D(x + dx - cx / 2, q + dy - cy / 2, x + dx + cx / 2, q + dy + cy / 2, 'KOLON');
+  const ek = (A, C) => { G['beton.temel'] += A; G['kalip.temel'] += C; }; let temas = 0;
+  if (st.tur === 'tekil') {
+    const a = 1.5, c = 1.8, h = 0.5; let n = 0; for (const q of Y) for (const x of X) { n++; S.D(x + dx - a / 2, q + dy - c / 2, x + dx + a / 2, q + dy + c / 2, 'TEMEL').T(st.etiket(st.tekTip ? 'T1' : `T${n}`, a, c, h), x + dx - a / 2 + 0.05, q + dy - c / 2 - 0.25, 0.13); ek(a * c * h, 2 * (a + c) * h); }
+    let k = 0; const bag = (x1, y1, x2, y2, yatay) => { const L = yatay ? x2 - x1 : y2 - y1; k++; for (const s of [-1, 1]) yatay ? S.L(x1, y1 + s * 0.125, x2, y1 + s * 0.125, 'KIRIS') : S.L(x1 + s * 0.125, y1, x1 + s * 0.125, y2, 'KIRIS'); yatay ? S.T(st.bag(k), (x1 + x2) / 2 - 0.4, y1 - 0.06, 0.1) : S.T(st.bag(k), x1 + 0.05, (y1 + y2) / 2 - 0.4, 0.1, 90); ek(0.25 * 0.5 * L, 2 * 0.5 * L); temas += 2 * 0.25 * 0.5; };
+    for (const q of Y) for (let i = 0; i < X.length - 1; i++) bag(X[i] + dx + a / 2, q + dy, X[i + 1] + dx - a / 2, q + dy, true); for (const x of X) for (let j = 0; j < Y.length - 1; j++) bag(x + dx, Y[j] + dy + c / 2, x + dx, Y[j + 1] + dy - c / 2, false);
+    if (st.demir) { const x = W + 14, l1 = 140, l2 = 170; S.T('T1 TEMEL DETAYI', x, 9, 0.2).T(`${n} ADET`, x, 8.6, 0.15).D(x, 7, x + a, 7.5, 'KESIT').L(x + 0.05, 6.4, x + 1.45, 6.4, 'DONATI').T(`12ƒ14/15 l=${l1}`, x + 0.2, 6.45, 0.12).L(x - 0.1, 5.6, x + 1.6, 5.6, 'DONATI').T(`10ƒ14/15 l=${l2}`, x + 0.2, 5.65, 0.12); G['demir.kalin'] += n * (12 * 1.4 + 10 * 1.7) * AGIRLIK[14]; }
+  } else {
+    const g = 1, h = 0.4, x0 = X[0] + dx - g / 2, x1 = X.at(-1) + dx + g / 2, y0 = Y[0] + dy - g / 2, y1 = Y.at(-1) + dy + g / 2; let A = (x1 - x0) * (y1 - y0), C = 2 * (x1 - x0 + y1 - y0); S.D(x0, y0, x1, y1, 'TEMEL');
+    for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Y.length - 1; j++) { const a = X[i] + dx + g / 2, c = X[i + 1] + dx - g / 2, e = Y[j] + dy + g / 2, f = Y[j + 1] + dy - g / 2; S.D(a, e, c, f, 'TEMEL'); A -= (c - a) * (f - e); C += 2 * (c - a + f - e); } ek(A * h, C * h);
+    Y.forEach((q, j) => S.T(st.etiket(`ST${j + 1}`, g, null, h), X[0] + dx + 1.2, q + dy - 0.4, 0.13)); X.forEach((x, i) => S.T(st.etiket(`ST${Y.length + i + 1}`, g, null, h), x + dx - 0.3, Y[0] + dy + 1, 0.13, 90));
+  }
+  S.T('A-A TEMEL KESITI (1/50)', 6, 4.6, 0.25).T(kot, 4.4, 4.05, 0.1).T(kotYaz(b.kot0 - (st.tur === 'tekil' ? 0.5 : 0.4)), 4.4, 3.5, 0.1).T(st.not || 'TEMEL ALTI GROBETON', 10, 3, 0.15);
+  y.sayfalar = y.sayfalar.map((q) => (q.ad === 'temel' ? { ad: 'temel', sayfa: S } : q)); return { temas };
+}
+/** Bütün döşemeleri asmolen (dişli) yapar. Diş 12/32, plak 7, blok 40/25; yazım: st(ad) -> [ad satırı, alt satır, ek satır] */
+export function asmolenYap(y, b, st) {
+  const { X, Y, bw, cx, cy, d } = b; let beton = 0, alan = 0, kirisUst = 0; const g = y.gercek;
+  for (const { ad, sayfa: S } of y.sayfalar) if (/^kalip/.test(ad)) {
+    const et = S.e.filter((e) => e.t === 'T' && /^D[A-Z\d]\d\d/.test(e.s)); for (const e of et) { const alt = S.e.find((q) => q.t === 'T' && /^d=/.test(q.s) && Math.abs(q.p[0][0] - e.p[0][0]) < 1e-6 && Math.abs(e.p[0][1] - q.p[0][1] - 0.22) < 1e-6), [p, q, r] = st(e.s); e.s = p; if (alt) { if (q) alt.s = q; else S.e.splice(S.e.indexOf(alt), 1); } if (r) S.T(r, e.p[0][0], e.p[0][1] - 0.44, 0.12); }
+    const dx = 6 - X[0], dy = 6 - Y[0]; for (let i = 0; i < X.length - 1; i++) for (let j = 0; j < Y.length - 1; j++) { const w = X[i + 1] - X[i] - bw, h = Y[j + 1] - Y[j] - bw, x0 = X[i] + bw / 2 + dx, y0 = Y[j] + bw / 2 + dy, A = w * h - (cx - bw) * (cy - bw); let n = 0; for (let v = 0.4; v + 0.12 < h - 0.05; v += 0.52) { n++; for (const s of [0, 0.12]) S.L(x0, y0 + v + s, x0 + w, y0 + v + s, 'DIS'); } alan += A; beton += A * 0.07 + n * 0.12 * 0.25 * w; } }
+  g['beton.doseme'] = beton; g['kalip.doseme'] = alan; return { doluBeton: alan * 0.32 };
 }

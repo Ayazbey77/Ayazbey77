@@ -7,7 +7,7 @@ import { KALEM, KALEMLER } from '../core/kalemler.js';
 export const TUR = { kolon: 'Kolon', perde: 'Perde', bodrumPerde: 'Bodrum perdesi', kiris: 'Kiriş', doseme: 'Döşeme', temel: 'Temel', merdiven: 'Merdiven', mahal: 'Mahal', kapi: 'Kapı', pencere: 'Pencere', duvar: 'Duvar', elle: 'Elle girilen' };
 export const turAdi = (t) => (Object.hasOwn(TUR, t) ? TUR[t] : String(t || 'Diğer'));
 export const kimlik = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
-export const bosProje = (ad) => ({ id: kimlik(), ad, olusturma: Date.now(), degisme: Date.now(), dosyalar: [], onaylar: {}, elle: [], cozum: {}, ozelKalemler: [], fiyatlar: {}, haric: [], kdv: null, refBlok: null });
+export const bosProje = (ad) => ({ id: kimlik(), ad, olusturma: Date.now(), degisme: Date.now(), dosyalar: [], onaylar: {}, elle: [], cozum: {}, ozelKalemler: [], fiyatlar: {}, haric: [], kdv: null, refBlok: null, eksiksiz: [] });
 export const eksikAnahtar = (e) => [e.dosya, e.kalem, e.neden].join('|');
 
 /** Projeye özel kalemleri kataloğa tanıtır; başka projeninkileri çıkarır. */
@@ -22,6 +22,15 @@ export function gorunum(p) {
   for (const e of p.elle) b.satirlar.push({ id: e.id, dosya: null, kalem: e.kalem, ad: e.ad, tur: e.tur || 'elle', kat: e.kat || null, blok: e.blok || null, miktar: e.miktar, birim: KALEM.get(e.kalem)?.birim ?? '', formul: `elle girildi: ${e.not}`, durum: 'onayli', elle: true, not: e.not, tarih: e.tarih, kutu: null });
   const elleVar = new Set(p.elle.map((e) => e.id));
   b.eksikler = b.eksikler.map((e) => ({ ...e, id: eksikAnahtar(e) })).filter((e) => e.kilit || !elleVar.has(Object.hasOwn(p.cozum, e.id) ? p.cozum[e.id] : null));
+  // Kullanıcı "eksikler olmadan hesapla" dediyse ölçüsüz satırlar hesap dışına alınır; kararı belgede yazar
+  b.eksiksiz = {};
+  for (const id of p.eksiksiz || []) {
+    if (!b.satirlar.some((s) => s.kalem === id && kesinMi(s))) continue;
+    const e = b.satirlar.filter((s) => s.kalem === id && !kesinMi(s)), q = b.eksikler.filter((x) => x.kalem === id && !x.kilit); if (!e.length && !q.length) continue;
+    const at = new Set(e); b.satirlar = b.satirlar.filter((s) => !at.has(s)); b.eksikler = b.eksikler.filter((x) => !q.includes(x));
+    for (const s of e) b.yoklar.push({ ...s, yok: true, eksikYok: true, miktar: 0, formul: `ölçüsü eksik, kullanıcı kararıyla hesaba katılmadı: ${s.neden || ''}` });
+    b.eksiksiz[id] = e.length + q.length; b.uyarilar.push({ seviye: 'uyari', mesaj: `${KALEM.get(id)?.ad ?? id}: ölçüsü eksik ${e.length + q.length} kayıt kullanıcı kararıyla hesaba katılmadı${q.length ? ` (${q.map((x) => x.neden).slice(0, 3).join('; ')})` : ''}.` });
+  }
   b.katlar = [...new Set(b.satirlar.map((s) => s.kat).filter(Boolean))].sort((x, y) => katSirasi(x) - katSirasi(y) || x.localeCompare(y, 'tr'));
   b.bloklar = [...new Set(b.satirlar.map((s) => s.blok).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'tr'));
   b.yaklasik = yaklasik(p, b); b.kapsam = kapsam(b);
@@ -61,6 +70,7 @@ export function fiyatla(p, g) {
   const kdv = Number.isFinite(p.kdv) && p.kdv > 0 ? p.kdv : null;
   const yuv = (v) => Math.round(v * 100 + 1e-7) / 100;
   // Gösterilen toplam: eksik yoksa genel toplam, varsa fiyatı çıkan kalemlerin toplamı
+  for (const k of h.kalemler) k.eksiksiz = g.eksiksiz?.[k.id] || 0;
   h.tam = h.genelToplam !== null; h.toplam = h.tam ? h.genelToplam : h.kalemler.some((k) => k.tutar !== null) ? h.araToplam : null;
   h.kdvOrani = kdv; h.kdvTutari = kdv && h.toplam !== null ? yuv(h.toplam * kdv / 100) : null;
   h.kdvliToplam = h.kdvTutari !== null ? yuv(h.toplam + h.kdvTutari) : null;
@@ -94,10 +104,12 @@ export function girdiSecenek(s, d) {
 export function ortakGirdi(satirlar, d) { const l = satirlar.filter((s) => s.girdi).map((s) => [s, girdiSecenek(s, d)]).filter(([, q]) => q); if (!l.length) return null; const o = secim(l[0][1].etiket); for (const [s, q] of l) secimeEkle(o, s, q); return o; }
 
 /** Kat × tür eleman sayısı. Bir eleman birçok kalemde satır verir; sayı, o türün en çok satırlı kaleminden alınır (demir hariç). */
+/** Her tür yalnız kendi işinin satırlarından sayılır: perde yalıtımı perde, çatı örtüsü döşeme, eşik kapı sayılmaz */
+const SAYIM_KALEMI = { kapi: /^dograma\./, pencere: /^dograma\./, duvar: /^duvar\.(ic|dis)$/, mahal: /./ };
 export function elemanSay(satirlar) {
   const m = new Map();
   for (const s of satirlar) {
-    if (s.elle) continue;
+    if (s.elle || !(SAYIM_KALEMI[s.tur] || KABA).test(s.kalem)) continue;
     const a = `${s.blok || ''}|${s.kat || ''}|${s.tur}`; let o = m.get(a);
     if (!o) m.set(a, o = { blok: s.blok, kat: s.kat, tur: s.tur, k: new Map() });
     const c = s.kalem.startsWith('demir') ? '~demir' : s.kalem;
@@ -134,6 +146,6 @@ export function yedekOku(metin) {
     onaylar: es(p.onaylar, (o) => (sayi(o?.miktar) > 0 || o?.yok === true ? { miktar: o.yok ? 0 : o.miktar, ...(o.yok ? { yok: true } : {}), not: yazi(o.not, 500), tarih: sayi(o.tarih), imza: yazi(o.imza, 3000), ...(o.grup ? { grup: yazi(o.grup, 300) } : {}), ...(o.formul ? { formul: yazi(o.formul, 2000) } : {}) } : undefined)),
     elle: dizi(p.elle).map(nesne).filter((e) => sayi(e.miktar) > 0).map((e) => ({ id: yazi(e.id, 80), kalem: yazi(e.kalem), ad: yazi(e.ad), tur: yazi(e.tur) || 'elle', kat: yazi(e.kat), blok: yazi(e.blok), miktar: e.miktar, not: yazi(e.not, 500), tarih: sayi(e.tarih) })),
     cozum: es(p.cozum, (v) => yazi(v, 80)), ozelKalemler: dizi(p.ozelKalemler).map(nesne).filter((k) => /^ozel\./.test(k.id)).map((k) => ({ id: yazi(k.id, 80), ad: yazi(k.ad), birim: yazi(k.birim, 10) })),
-    fiyatlar: es(p.fiyatlar, (o) => (sayi(o?.deger) > 0 ? { deger: o.deger, tarih: sayi(o.tarih) } : undefined)), haric: dz(p.haric), kdv: sayi(p.kdv), refBlok: p.refBlok ? yazi(p.refBlok, 40) : null,
+    fiyatlar: es(p.fiyatlar, (o) => (sayi(o?.deger) > 0 ? { deger: o.deger, tarih: sayi(o.tarih) } : undefined)), haric: dz(p.haric), eksiksiz: dz(p.eksiksiz), kdv: sayi(p.kdv), refBlok: p.refBlok ? yazi(p.refBlok, 40) : null,
   }; });
 }

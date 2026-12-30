@@ -176,3 +176,61 @@ test('başlığında blok adı olan iki pafta takımı ayrı bloklar olarak okun
   assert.equal(new Set(r.satirlar.map((s) => s.id)).size, r.satirlar.length);
   assert.ok(r.satirlar.every((s) => s.blok === 'A' || s.blok === 'B'));
 });
+
+// temel planını verilen çizimle değiştirir (sentetik: 4 kolon, x=75/80, y=0/4)
+function temelli(baslik, ekler) {
+  const f = ornek();
+  f.prims = f.prims.filter((p) => (p.t === 'P' ? p.pts[0][0] : p.x ?? p.x1) < 70);
+  f.prims.push(KUTU(70, -5, 90, 10, 'CERCEVE'), T(baslik, 71, -3, 0.4), T('0.00', 71, -3.8, 0.3));
+  for (const [x, y] of [[75, 0], [80, 0], [75, 4], [80, 4]]) f.prims.push(KUTU(x, y, x + 0.4, y + 0.4));
+  f.prims.push(...ekler);
+  return f;
+}
+const AYAK = [[74.6, -0.4], [79.6, -0.4], [74.6, 3.6], [79.6, 3.6]];
+
+test('tekil temel ve bağ kirişi okunur', () => {
+  const ek = AYAK.flatMap(([x, y], i) => [KUTU(x, y, x + 1.2, y + 1.2, 'TEMEL'), T(`T${i + 1} (120/120/50)`, x + 0.1, y + 0.9)]);
+  ek.push(L(75.8, 0.075, 79.6, 0.075), L(75.8, 0.325, 79.6, 0.325), T('BK1 (25/50)', 77, 0.14));
+  const r = betonKalipOku(temelli('TEKİL TEMEL PLANI', ek));
+  assert.equal(bul(r, 'beton.temel', 'T1').miktar, 0.72);
+  assert.equal(bul(r, 'kalip.temel', 'T1').miktar, 2.4);
+  assert.equal(bul(r, 'beton.temel', 'BK1').miktar, 0.475);
+  assert.equal(bul(r, 'kalip.temel', 'BK1').miktar, 3.8);
+  assert.ok(!r.eksikler.some((e) => e.kalem === 'beton.temel'));
+});
+
+test('tekil temel yüksekliği yazılı değilse tek sayı istenir, temelsiz kolon eksik bildirilir', () => {
+  const ek = AYAK.slice(0, 3).flatMap(([x, y], i) => [KUTU(x, y, x + 1.2, y + 1.2, 'TEMEL'), T(`T${i + 1} (120/120)`, x + 0.1, y + 0.9)]);
+  const r = betonKalipOku(temelli('TEKİL TEMEL PLANI', ek)), s = bul(r, 'beton.temel', 'T1');
+  assert.equal(s.durum, 'belirsiz');
+  assert.ok(Math.abs(s.girdi.carpan * 50 - 0.72) < 1e-6);
+  assert.ok(r.eksikler.some((e) => e.kalem === 'beton.temel' && /1 kolonun/.test(e.neden)));
+});
+
+test('sürekli temel: kesişimler bir kez sayılır', () => {
+  // dört şerit 0,60 genişlik, 0,50 yükseklik; dış 5,80×4,80
+  const x0 = 74.9, x1 = 80.7, y0 = -0.1, y1 = 4.7, w = 0.6;
+  const ek = [L(x0, y0, x1, y0), L(x0 + w, y0 + w, x1 - w, y0 + w), L(x0, y1, x1, y1), L(x0 + w, y1 - w, x1 - w, y1 - w), L(x0, y0, x0, y1), L(x0 + w, y0 + w, x0 + w, y1 - w), L(x1, y0, x1, y1), L(x1 - w, y0 + w, x1 - w, y1 - w),
+    T('ST1 (60/50)', 77, y0 + 0.2), T('ST2 (60/50)', 77, y1 - 0.4), T('ST3 (60/50)', x0 + 0.4, 2, 0.125, 90), T('ST4 (60/50)', x1 - 0.2, 2, 0.125, 90)];
+  const r = betonKalipOku(temelli('SÜREKLİ TEMEL KALIP PLANI', ek));
+  const top = (kalem) => r.satirlar.filter((s) => s.kalem === kalem && s.kat === 'TEMEL').reduce((t, s) => t + s.miktar, 0);
+  assert.ok(Math.abs(top('beton.temel') - (5.8 * 4.8 - 4.6 * 3.6) * 0.5) < 0.005, String(top('beton.temel')));
+  assert.ok(Math.abs(top('kalip.temel') - (2 * (5.8 + 4.8) + 2 * (4.6 + 3.6)) * 0.5) < 0.005, String(top('kalip.temel')));
+});
+
+test('asmolen döşeme: ölçüler yazılıysa nervürlü hacim, değilse belirsiz (dolu döşeme sayılmaz)', () => {
+  const not = (s) => { const f = ornek({ doseme: 'd=32cm' }); f.prims.push(T(s, 1.5, 3, 0.1)); return betonKalipOku(f); };
+  const tam = bul(not('ASMOLEN t=7 nervür=10 aks=50'), 'beton.doseme', 'DZ01');
+  assert.ok(Math.abs(tam.miktar - (19.02 * (0.07 + 0.2 * 0.25) + 4.1 * 0.32)) < 0.005, tam.formul);
+  const eksik = bul(not('ASMOLEN DÖŞEME'), 'beton.doseme', 'DZ01');
+  assert.equal(eksik.durum, 'belirsiz');
+  assert.match(eksik.neden, /asmolen döşeme: nervür ölçüsü okunamadı/);
+});
+
+test('merdiven plak kalınlığı yazılıysa beton hesaplanır', () => {
+  const f = ornek({ basamak: true });
+  f.prims.push(T('MERDİVEN PLAK d=15cm', 8, 1.9));
+  const s = bul(betonKalipOku(f), 'beton.merdiven', 'Merdiven'), k = Math.hypot(0.3, 0.28) / 0.28;
+  assert.equal(s.durum, 'kesin');
+  assert.ok(Math.abs(s.miktar - 10 * 1.2 * 0.28 * (k * 0.15 + 0.15)) < 0.01);
+});

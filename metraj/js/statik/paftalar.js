@@ -1,5 +1,5 @@
 /** Statik çizimdeki paftaları (kalıp planı, kolon aplikasyonu, açılımlar, temel) başlık yazısı ve çerçevesinden bulur. */
-const TUR = [[/KALIP PLANI/, 'kalip'], [/KOLON APL[İI]KASYON/, 'kolonAplikasyon'], [/K[İI]R[İI][ŞS] A[ÇC]ILIM/, 'kirisAcilim'], [/KOLON D[ÜU][ŞS]EY/, 'kolonDusey'], [/TEMEL.*UYGULAMA|TEMEL PLANI/, 'temel'], [/TEMEL DONATI/, 'temelDonati']];
+const TUR = [[/TEMEL(?!.*(KAT|KOLON)).*(KALIP|APL[İI]KASYON|YERLE[ŞS][İI]M)\s*PLANI/, 'temel'], [/KALIP PLANI/, 'kalip'], [/KOLON APL[İI]KASYON/, 'kolonAplikasyon'], [/K[İI]R[İI][ŞS] A[ÇC]ILIM/, 'kirisAcilim'], [/KOLON D[ÜU][ŞS]EY/, 'kolonDusey'], [/TEMEL.*UYGULAMA|TEMEL PLANI/, 'temel'], [/TEMEL DONATI/, 'temelDonati']];
 export const katAdi = (s) => { const m = s.toLocaleUpperCase('tr').match(/(\d+\s*\.?\s*)?(BODRUM|ZEM[İI]N|NORMAL|ASMA|[ÇC]ATI|TERAS)\s*KAT[Iİ]?/); return m ? m[0].replace(/\s+/g, ' ').replace(/(\d)\s*\.?\s*/, '$1.').trim() : null; };
 /** Tek paftada birden çok kat: "1.2.3. NORMAL KAT", "1-3. NORMAL KAT", "1. VE 2. NORMAL KAT" -> her kat ayrı ad */
 export function katAdlari(s) {

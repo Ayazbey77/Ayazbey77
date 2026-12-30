@@ -79,10 +79,10 @@ function katOku(flat, pf, kirisAc = new Map()) {
   for (const t of T) {
     const m = t.s.match(RE_DOS); if (!m) continue;
     let d = null;
-    const km = (m[2] || '').match(RE_KAL) || altYazi(T, t, RE_KAL)?.s.match(RE_KAL);
+    const km = (m[2] || '').match(RE_KAL) || (m[2] || '').match(/(?:^|\s)[dh]\s*=\s*(\d{1,2})(?!\d)/i) || altYazi(T, t, RE_KAL)?.s.match(RE_KAL);
     if (km) d = +(km[1] || km[2]) / 100;
     const [cx, cy] = merkez(t);
-    K.etiketler.push({ ad: m[1], d, x: cx, y: cy, h: t.h });
+    K.etiketler.push({ ad: m[1], d, x: cx, y: cy, h: t.h, nervur: /\d\s*\+\s*\d{2}/.test(m[2] || '') });
   }
   // --- ad + ölçü yazıları
   const adlar = [];
@@ -182,8 +182,35 @@ function katOku(flat, pf, kirisAc = new Map()) {
   const yapi = K.sutunlar.length ? kutuAl(K.sutunlar.flatMap((e) => e.p.pts)) : null; // malzeme tablosu vb. plan dışı yazılar hariç
   K.okunamayan = adlar.filter((a) => !alinan.has(a) && !a.b && !tanidik.has(a.ad) && yapi && a.t.x > yapi[0] - 1.5 && a.t.x < yapi[2] + 1.5 && a.t.y > yapi[1] - 1.5 && a.t.y < yapi[3] + 1.5 && (kolOnek.has(onek(a.ad)) || kirOnek.has(onek(a.ad))))
     .map((a) => ({ ...a, tur: kirOnek.has(onek(a.ad)) ? 'kiris' : 'kolon' }));
+  K.asmolen = T.some((t) => RE_NERVUR.test(R(t)));
+  // nervür yazısı yoksa yalnız uzun (≥1,6 m) çizgi dizileri diş sayılır (merdiven basamakları karışmasın)
+  const enAz = K.asmolen ? 0 : 1.6;
+  K.disCizgi = [...seriAyikla(H, K.kirisler.filter((b) => b.yon === 'x'), enAz).map(([c, a, b]) => [(a + b) / 2, c]), ...seriAyikla(V, K.kirisler.filter((b) => b.yon === 'y'), enAz).map(([c, a, b]) => [c, (a + b) / 2])];
   izgara(K, H, V, C, P);
   return K;
+}
+
+const RE_NERVUR = /ASMOLEN|NERV|D[İI][ŞS]L[İI] D|KASET|^N\s?\d{1,2}\/\d{2}\b|\b\d{1,2}\s*\+\s*[1-4]\d\b.*|\(\s*\d{1,2}\s*\+\s*\d{2}\s*\)/;
+/** Eşit aralıklı (≤0,8 m) en az dört eşit boylu paralel çizgi: nervür/blok çizimidir, döşeme sınırı değildir */
+function seriAyikla(seg, kirisler, enAz = 0) {
+  const kirisKenari = (s) => kirisler.some((b) => !b.bulunamadi && (Math.abs(s[0] - b.c0) < 0.005 || Math.abs(s[0] - b.c1) < 0.005));
+  const grup = new Map();
+  for (const s of seg) if (!kirisKenari(s) && s[2] - s[1] >= enAz) { const a = `${s[1].toFixed(2)}|${s[2].toFixed(2)}`; (grup.get(a) || grup.set(a, []).get(a)).push(s); }
+  const at = new Set();
+  for (const l of grup.values()) {
+    l.sort((a, b) => a[0] - b[0]);
+    let bas = 0;
+    for (let i = 1; i <= l.length; i++) if (i === l.length || l[i][0] - l[i - 1][0] > 0.8) { if (i - bas >= 4) for (let j = bas; j < i; j++) at.add(l[j]); bas = i; }
+  }
+  for (let i = seg.length - 1; i >= 0; i--) if (at.has(seg[i])) seg.splice(i, 1);
+  return [...at];
+}
+/** Nervürlü döşeme ölçüleri (m): h toplam, t üst plak, bw nervür genişliği, aks nervür aks aralığı */
+function nervurOlcu(yazilar) {
+  const bul = (re) => { for (const s of yazilar) { const m = s.match(re); if (m) return +m[1] / 100; } return null; };
+  const t = bul(/(?:PLAK|\bT|\bHF|\bDF)\s*[=:]\s*(\d{1,2})(?!\d)/), bw = bul(/(?:NERV[ÜU]R(?:\s*GEN[İI][ŞS]L[İI][ĞG][İI])?|\bBW)\s*[=:]\s*(\d{1,2})(?!\d)/);
+  const aks = bul(/AKS(?:\s*ARALI[ĞG]I)?\s*[=:]\s*(\d{2,3})/), net = bul(/(?:ASMOLEN|BLOK)\s*(?:GEN[İI][ŞS]L[İI][ĞG][İI])?\s*[=:]\s*(\d{2,3})/);
+  return { t, bw, aks: aks ?? (net !== null && bw !== null ? net + bw : null), h: bul(/(?:TOPLAM|\bH|\bD)\s*[=:]\s*(\d{2})(?!\d)/), kaset: yazilar.some((s) => /KASET|[ÇC][İI]FT Y[ÖO]NL/.test(s)) };
 }
 
 /* ------------------------------------------------------------------ kirişler */
@@ -343,6 +370,15 @@ function izgara(K, H, V, C, P) {
     const g = yuzler[yuz[c]].grup, parca = yuzler.filter((y) => y.tur === 'bilinmeyen' && y.grup === g);
     if (parca.some((p) => merdivenKutu.some((b) => Math.max(b[0] - p.bb[2], p.bb[0] - b[2], 0) < 1 && Math.max(b[1] - p.bb[3], p.bb[1] - b[3], 0) < 0.1))) parca.forEach((p) => { p.tur = 'merdiven'; });
   }
+  // adı yazmayan, içinde yalnız kalınlık yazan alan da döşemedir (merdiven ve boşluk sınıflaması bittikten sonra)
+  let adsizNo = 0;
+  for (const t of K.T) {
+    const m = t.s.match(RE_KAL); if (!m) continue;
+    const [x, v] = merkez(t), c = hucreBul(x, v);
+    if (c < 0 || yuz[c] < 0 || yuzler[yuz[c]].tur !== 'bilinmeyen' || yuzler[yuz[c]].A < 0.5) continue;
+    const y = yuzler[yuz[c]];
+    y.etiket.push({ ad: `adsız döşeme ${++adsizNo}`, d: +(m[1] || m[2]) / 100, x, y: v, h: t.h, adsiz: true }); y.tur = 'doseme';
+  }
   Object.assign(K, { xs, ys, nx, ny, tip, kim, yuz, yuzler, komsular, hA, kir, rect });
 }
 
@@ -450,6 +486,148 @@ function duseyOku(flat, paftalar, kotlar) {
 }
 
 /* ------------------------------------------------------------------ temel */
+const RE_TEKIL = /^(?:T|TB|TT|TM)-?\d+[A-Z]?(?![\wÇĞİÖŞÜ])/, RE_SUREKLI = /^(?:(?:ST|SRT|SL|TL)-?\d+[A-Z]?(?![\wÇĞİÖŞÜ])|S[ÜU]REKL[İI] TEMEL(?=\s*(?:\(|B\s*=|\d)))/, RE_BAG = /^(?:BK|BAK|BH|BKX|BKY|BA[ĞG] K[İI]R[İI][ŞS][İI])\s*-?\d+[A-Z]?(?![\wÇĞİÖŞÜ])/;
+function temelSistemi(flat, pf) {
+  const T = paftaPrims(flat, pf).filter((p) => p.t === 'T').map(R).map((s) => s.trim());
+  const radye = T.some((s) => /RADYE/.test(s)) || /RADYE/.test(pf.baslik.toLocaleUpperCase('tr'));
+  const ayrik = T.some((s) => RE_TEKIL.test(s) || RE_SUREKLI.test(s)) || /TEK[İI]L|S[ÜU]REKL[İI]/.test(pf.baslik.toLocaleUpperCase('tr'));
+  return { radye, ayrik: ayrik && !(radye && !T.some((s) => RE_SUREKLI.test(s))) };
+}
+/** Tekil temel, sürekli temel ve bağ kirişleri. Okunamayan hiçbir temel sessizce atlanmaz. */
+function ayrikTemel(flat, pf, boyutlar, { satir, uyari, tEksik, sonuc }) {
+  const pr = paftaPrims(flat, pf), k = olcekBul(pr) ?? olcekKolondan(pr, boyutlar) ?? olcekOrtak(pr);
+  if (!k) return tEksik('Temel planının ölçeği belirlenemedi.');
+  const [X, Y] = pf.kutu, { T, S, P } = yerel(pr, X, Y, k), kat = 'TEMEL';
+  const dunya = (b) => [X + b[0] * k, Y + b[1] * k, X + b[2] * k, Y + b[3] * k].map((v) => yuv(v, 3));
+  sonuc.katlar.unshift(kat);
+  const gw = (pf.kutu[2] - X) / k, gh = (pf.kutu[3] - Y) / k;
+  const dortgen = P.filter((p) => p.kapali && p.pts.length === 4 && eksenParalel(p.pts)).map((p) => ({ ...p, bb: kutuAl(p.pts), A: alan(p.pts) })).filter((p) => !(p.bb[2] - p.bb[0] > 0.8 * gw && p.bb[3] - p.bb[1] > 0.8 * gh));
+  const kolonMu = (p) => boyutlar.some(([U, Q]) => Math.abs(Math.max(p.bb[2] - p.bb[0], p.bb[3] - p.bb[1]) - U) < 0.012 && Math.abs(Math.min(p.bb[2] - p.bb[0], p.bb[3] - p.bb[1]) - Q) < 0.012);
+  const kolonlar = dortgen.filter(kolonMu);
+  /** ad yazısı + altındaki ölçü/yükseklik yazıları */
+  const oku = (t) => {
+    const ek = [altYazi(T, t, /[\d]/)].filter(Boolean); if (ek[0]) ek.push(...[altYazi(T, ek[0], /[\d]/)].filter(Boolean));
+    const metin = [t, ...ek.filter((u) => !RE_TEKIL.test(u.s) && !RE_SUREKLI.test(u.s) && !RE_BAG.test(u.s))].map(R).join(' ');
+    const govde = metin.replace(/^\S+?-?\d+[A-Z]?\s*/, ' ');
+    const o = govde.match(/(\d{2,4})\s*[/X×*]\s*(\d{2,4})(?:\s*[/X×*]\s*(\d{2,3}))?/), h = govde.match(/\bH\s*[=:]\s*(\d{2,3})(?:\s*[/-]\s*(\d{2,3}))?/);
+    const bb = o ? null : govde.match(/\bB\s*[=:]\s*(\d{2,3})/);
+    return { a: o ? +o[1] / 100 : bb ? +bb[1] / 100 : null, b: o ? +o[2] / 100 : null, h: h ? +h[1] / 100 : o?.[3] ? +o[3] / 100 : null, egimli: !!h?.[2], metin };
+  };
+  const yapilar = [];
+  // --- tekil temeller
+  const alinan = new Set(), adSay = new Map();
+  for (const t of T) {
+    const m = R(t).match(RE_TEKIL); if (!m) continue;
+    const o = oku(t), [x, y] = merkez(t), ad = m[0];
+    const uzak = (p) => Math.hypot(Math.max(p.bb[0] - x, 0, x - p.bb[2]), Math.max(p.bb[1] - y, 0, y - p.bb[3]));
+    const uyan = (p) => o.a && Math.abs(Math.max(p.bb[2] - p.bb[0], p.bb[3] - p.bb[1]) - Math.max(o.a, o.b)) < 0.02 && Math.abs(Math.min(p.bb[2] - p.bb[0], p.bb[3] - p.bb[1]) - Math.min(o.a, o.b)) < 0.02;
+    const p = dortgen.filter((q) => !alinan.has(q) && !kolonMu(q) && q.A >= 0.36 && q.A < 60 && uzak(q) < 1.5).sort((u, v) => (uyan(v) ? 1 : 0) - (uyan(u) ? 1 : 0) || uzak(u) - uzak(v) || v.A - u.A)[0];
+    // tablo satırı (dış çizgisiz tekrar) temel sayılmaz
+    if (!p && yapilar.some((z) => z.ad === ad)) continue;
+    if (p) alinan.add(p);
+    adSay.set(ad, (adSay.get(ad) || 0) + 1);
+    yapilar.push({ ad, o, p, uyan: p && uyan(p), t });
+  }
+  // aynı adlı temellerin ölçü/yüksekliği bir kez yazılır
+  for (const z of yapilar) for (const alanAdi of ['a', 'b', 'h']) z.o[alanAdi] ??= yapilar.find((q) => q.ad === z.ad && q.o[alanAdi])?.o[alanAdi] ?? null;
+  const genelH = (() => { const v = [...new Set(T.map((t) => R(t).match(/(?:TEMEL\s*(?:Y[ÜU]KSEKL[İI][ĞG][İI]|KALINLI[ĞG]I)|T[ÜU]M TEMELLER.*?H)\s*[=:]\s*(\d{2,3})/)).filter(Boolean).map((x) => +x[1] / 100))]; return v.length === 1 ? v[0] : null; })();
+  for (const z of yapilar) {
+    const { ad, o, p } = z, h = o.h ?? genelH;
+    const drawn = p ? [p.bb[2] - p.bb[0], p.bb[3] - p.bb[1]] : null;
+    const kutu = p ? dunya(p.bb) : dunya([z.t.x - 0.5, z.t.y - 0.5, z.t.x + 0.5, z.t.y + 0.5]);
+    const celiski = o.a && drawn && !(p && Math.abs(Math.max(...drawn) - Math.max(o.a, o.b)) < 0.02 && Math.abs(Math.min(...drawn) - Math.min(o.a, o.b)) < 0.02) ? `tekil temel: yazılı ölçü ${Math.round(o.a * 100)}/${Math.round(o.b * 100)}, çizilen ${Math.round(drawn[0] * 100)}/${Math.round(drawn[1] * 100)}; yazılı ölçü kullanıldı` : null;
+    const boy = o.a ? [o.a, o.b] : drawn;
+    if (o.egimli || !boy) {
+      const neden = o.egimli ? 'tekil temel: eğimli (iki yükseklikli) kesit; kesit detayından hacim okunamadı' : 'tekil temel: plan ölçüsü ve dış çizgisi okunamadı';
+      satir('beton.temel', ad, 'temel', kat, null, neden, kutu); satir('kalip.temel', ad, 'temel', kat, null, neden, kutu); continue;
+    }
+    const not = [celiski, !p && 'tekil temel: planda dış çizgisi bulunamadı, yazılı ölçü kullanıldı'].filter(Boolean).join('; ');
+    const rb = satir('beton.temel', ad, 'temel', kat, h ? [[boy[0], boy[1], h]] : null, h ? not : 'tekil temel: yükseklik yazılı değil', kutu);
+    const rk = satir('kalip.temel', ad, 'temel', kat, h ? [[2, boy[0] + boy[1], h]] : null, h ? not : 'tekil temel: yükseklik yazılı değil', kutu);
+    if (!h) for (const [r, c] of [[rb, (boy[0] * boy[1]) / 100], [rk, (2 * (boy[0] + boy[1])) / 100]]) { r.sorunGrubu = `tekil-yukseklik:${ad}`; r.girdi = { etiket: 'Temel yüksekliği', birim: 'cm', sabit: 0, carpan: yuv(c, 5), formul: `${String(yuv(c, 5)).replace('.', ',')}×{d}` }; }
+  }
+  const engel = yapilar.filter((z) => z.p).map((z) => ({ p: z.p }));
+  // --- çizgiler
+  const H = [], V = [];
+  for (const [x1, y1, x2, y2, layer] of S) {
+    if (RE_DISI.test(layer) || Math.hypot(x2 - x1, y2 - y1) < 0.003 || Math.hypot(x2 - x1, y2 - y1) > 0.85 * Math.max(gw, gh)) continue;
+    if (Math.abs(y1 - y2) < 0.003) H.push([y1, Math.min(x1, x2), Math.max(x1, x2)]); else if (Math.abs(x1 - x2) < 0.003) V.push([x1, Math.min(y1, y2), Math.max(y1, y2)]);
+  }
+  const adli = (re, tur) => T.map((t) => [t, R(t).match(re)]).filter(([, m]) => m).map(([t, m]) => { const o = oku(t); return { ad: m[0].replace(/\s+/g, ''), o, t, ot: t, tur, b: o.a, h: o.b }; });
+  const tekle = (l) => { for (const z of l) { z.b ??= l.find((q) => q.ad === z.ad && q.b)?.b ?? null; z.h ??= l.find((q) => q.ad === z.ad && q.h)?.h ?? z.o.h; } return l; };
+  // --- bağ kirişleri
+  const bag = tekle(adli(RE_BAG, 'bag'));
+  const Kb = { sutunlar: engel, duvarlar: [], notlar: [] };
+  kirisBul(Kb, bag.filter((z) => z.b && z.h), H, V);
+  const gorulenRect = new Set();
+  for (const z of [...(Kb.kirisler ?? []), ...bag.filter((q) => !q.b || !q.h).map((q) => ({ ...q, bulunamadi: true }))]) {
+    const bos = [z.t.x - 0.5, z.t.y - 0.5, z.t.x + 0.5, z.t.y + 0.5];
+    if (z.bulunamadi) { const neden = !z.b || !z.h ? 'bağ kirişi: kesit (b/h) okunamadı' : 'bağ kirişi: planda kenar çizgileri bulunamadı'; satir('beton.temel', z.ad, 'temel', kat, null, neden, dunya(bos)); satir('kalip.temel', z.ad, 'temel', kat, null, neden, dunya(bos)); continue; }
+    const rect = z.yon === 'x' ? [z.s0, z.c0, z.s1, z.c1] : [z.c0, z.s0, z.c1, z.s1], anahtar = rect.map((v) => v.toFixed(2)).join();
+    if (gorulenRect.has(anahtar)) continue; gorulenRect.add(anahtar);
+    const L = z.s1 - z.s0;
+    satir('beton.temel', z.ad, 'temel', kat, [[z.b, z.h, L]], null, dunya(rect)); satir('kalip.temel', z.ad, 'temel', kat, [[2, z.h, L]], null, dunya(rect));
+  }
+  // --- sürekli temeller
+  const serit = tekle(adli(RE_SUREKLI, 'serit'));
+  const amp = T.map(R).filter((s) => /AMPATMAN/.test(s));
+  const ampOlcu = amp.map((s) => s.match(/AMPATMAN\D{0,8}(\d{2,3})\s*[/X×*]\s*(\d{2,3})/)).filter(Boolean).map((m) => ({ B: +m[1] / 100, ha: +m[2] / 100 }))[0] ?? null;
+  const parcalar = [];
+  if (serit.some((z) => z.b && z.h)) {
+    const Ks = { sutunlar: [], duvarlar: [], notlar: [] };
+    kirisBul(Ks, serit.filter((z) => z.b && z.h), H, V);
+    const cizgi = (seg, c, u) => birlestir(seg.filter((q) => Math.abs(q[0] - c) < 0.004).map((q) => [q[1], q[2]]), 2.0).find(([p, q]) => q > u - 0.3 && p < u + 0.3);
+    for (const z of Ks.kirisler) {
+      if (z.bulunamadi) { parcalar.push({ ...z, yok: true }); continue; }
+      const seg = z.yon === 'x' ? H : V, A = cizgi(seg, z.c0, z.u), Bc = cizgi(seg, z.c1, z.u);
+      const s0 = Math.min(A?.[0] ?? z.s0, Bc?.[0] ?? z.s0), s1 = Math.max(A?.[1] ?? z.s1, Bc?.[1] ?? z.s1);
+      const rect = z.yon === 'x' ? [s0, z.c0, s1, z.c1] : [z.c0, s0, z.c1, s1];
+      if (!parcalar.some((q) => q.rect && q.rect.every((v, i) => Math.abs(v - rect[i]) < 0.02))) parcalar.push({ ...z, rect });
+    }
+  }
+  for (const z of [...serit.filter((q) => !q.b || !q.h), ...parcalar.filter((q) => q.yok)]) {
+    const neden = !z.b || !z.h ? 'sürekli temel: kesit (b/h) okunamadı' : 'sürekli temel: planda kenar çizgileri bulunamadı';
+    const kutu = dunya([z.t.x - 0.5, z.t.y - 0.5, z.t.x + 0.5, z.t.y + 0.5]);
+    satir('beton.temel', z.ad, 'temel', kat, null, neden, kutu); satir('kalip.temel', z.ad, 'temel', kat, null, neden, kutu);
+  }
+  const dolu = parcalar.filter((q) => q.rect);
+  if (amp.length && !ampOlcu) for (const z of dolu) { const neden = 'sürekli temel: ampatman yazıyor ama ölçüsü (genişlik/yükseklik) okunamadı'; satir('beton.temel', z.ad, 'temel', kat, null, neden, dunya(z.rect)); satir('kalip.temel', z.ad, 'temel', kat, null, neden, dunya(z.rect)); }
+  else if (dolu.length) {
+    // birleşim alanı ızgarayla: kesişimler bir kez sayılır
+    const birlesim = (rects) => {
+      const xs = koordinatlar(rects.flatMap((r) => [r[0], r[2]])), ys = koordinatlar(rects.flatMap((r) => [r[1], r[3]])), sahip = new Map(), A = rects.map(() => 0), C = rects.map(() => 0);
+      for (let i = 0; i + 1 < xs.length; i++) for (let j = 0; j + 1 < ys.length; j++) {
+        const x = (xs[i] + xs[i + 1]) / 2, y = (ys[j] + ys[j + 1]) / 2;
+        let n = -1; rects.forEach((r, m) => { if (x > r[0] && x < r[2] && y > r[1] && y < r[3] && (n < 0 || dolu[m].h > dolu[n].h)) n = m; });
+        if (n >= 0) sahip.set(`${i},${j}`, n);
+      }
+      for (const [a, n] of sahip) {
+        const [i, j] = a.split(',').map(Number), w = xs[i + 1] - xs[i], h = ys[j + 1] - ys[j];
+        A[n] += w * h;
+        for (const [di, dj, u] of [[-1, 0, h], [1, 0, h], [0, -1, w], [0, 1, w]]) if (!sahip.has(`${i + di},${j + dj}`)) C[n] += u;
+      }
+      return { A, C };
+    };
+    const govde = birlesim(dolu.map((z) => z.rect));
+    const ek = ampOlcu ? birlesim(dolu.map((z) => { const e = (ampOlcu.B - z.b) / 2; return [z.rect[0] - e, z.rect[1] - e, z.rect[2] + e, z.rect[3] + e]; })) : null;
+    dolu.forEach((z, i) => {
+      const bt = ek ? [[ek.A[i], ampOlcu.ha], [govde.A[i], { f: [z.h, ampOlcu.ha] }]] : [[govde.A[i], z.h]];
+      const kt = ek ? [[ek.C[i], ampOlcu.ha], [govde.C[i], { f: [z.h, ampOlcu.ha] }]] : [[govde.C[i], z.h]];
+      satir('beton.temel', z.ad, 'temel', kat, bt, null, dunya(z.rect)); satir('kalip.temel', z.ad, 'temel', kat, kt, null, dunya(z.rect));
+    });
+  }
+  sonuc.sayim.temel = sonuc.satirlar.filter((r) => r.kalem === 'beton.temel' && r.kat === kat).length;
+  // --- altında temel okunamayan kolon bırakılmaz
+  const tabanlar = [...engel.map((e) => e.p.bb), ...dolu.map((z) => z.rect)];
+  const acikta = kolonlar.filter((c) => { const x = (c.bb[0] + c.bb[2]) / 2, y = (c.bb[1] + c.bb[3]) / 2; return !tabanlar.some((b) => x > b[0] - 0.01 && x < b[2] + 0.01 && y > b[1] - 0.01 && y < b[3] + 0.01); });
+  if (acikta.length) tEksik(`Temel planında ${acikta.length} kolonun altındaki temel (tekil/sürekli) okunamadı.`);
+  if (!sonuc.satirlar.some((r) => r.kat === kat)) tEksik('Temel planında tekil/sürekli temel okunamadı.');
+}
+/** Kapalı dörtgenlerin büyüklüğünden çizim birimi */
+function olcekOrtak(pr) {
+  const u = pr.filter((p) => p.t === 'P' && p.pts.length >= 4 && p.pts.length <= 5).map((p) => kutuAl(p.pts)).map((b) => Math.min(b[2] - b[0], b[3] - b[1])).sort((a, b) => a - b), o = u[u.length >> 1];
+  return [1, 100, 1000].find((k) => o / k >= 0.2 && o / k <= 5) ?? null;
+}
 /** Temel planında "(a/b)" yazısı yoksa ölçek, kat planındaki kolon boyutlarıyla eşleştirilerek bulunur */
 function olcekKolondan(pr, boyutlar) {
   const P = pr.filter((p) => p.t === 'P' && p.pts.length >= 4 && p.pts.length <= 5).map((p) => kutuAl(p.pts));
@@ -685,6 +863,20 @@ function blokOku(flat, paftalar) {
     const kaynak = `${kendi ? '' : 'basamak bilgisi bu planda yok, aynı kat yüksekliğindeki planın yazısı alındı; '}${n} rıht × ${tr(r * 100)} cm, basış ${m[3]} cm (sahanlık döşeme satırlarındadır)`;
     if (!b || b[0] < 4) { for (const kalem of ['beton.merdiven', 'kalip.merdiven']) ekle(kalem, null, `merdiven kol genişliği basamak çizgilerinden ölçülemedi. ${kaynak}`); return; }
     const gen = yuv(b[1], 2);
+    // plak kalınlığı: "MERDİVEN ... d=15" yazısı ya da merdivenin içinde/yanında tek başına kalınlık yazısı
+    const bbG = [bb[0] - 0.6, bb[1] - 0.6, bb[2] + 0.6, bb[3] + 0.6];
+    const dYazi = [...new Set([
+      ...[...flat.prims.filter((q) => q.t === 'T').map(R).filter((v) => /MERD[İI]VEN/.test(v)), ...K.T.filter((t) => t.x > bbG[0] - 2 && t.x < bbG[2] + 2 && t.y > bbG[1] - 2 && t.y < bbG[3] + 2).map(R).filter((v) => /PLAK/.test(v))]
+        .map((v) => v.match(/(?:\b[DH]\s*[=:]\s*|KALINLI[ĞG]I?\s*[=:]?\s*)(\d{1,2})(?!\d)/)).filter(Boolean).map((x) => +x[1] / 100),
+      ...K.T.filter((t) => RE_KAL.test(t.s) && t.x > bbG[0] && t.x < bbG[2] && t.y > bbG[1] && t.y < bbG[3] && !K.etiketler.some((e) => Math.hypot(t.x - e.x, t.y - e.y) < 0.8)).map((t) => { const x = t.s.match(RE_KAL); return +(x[1] || x[2]) / 100; }),
+    ])].filter((v) => v >= 0.08 && v <= 0.35);
+    if (dYazi.length) {
+      const d = dYazi[0];
+      const s = ekle('beton.merdiven', [[n, gen, t, k, d], [n, gen, t, r / 2]], dYazi.length > 1 ? `merdiven için farklı kalınlık yazıları var (${dYazi.map((v) => `${Math.round(v * 100)} cm`).join(' / ')}); ${Math.round(d * 100)} cm kullanıldı` : null);
+      if (dYazi.length > 1) s.secenekler = dYazi.map((v) => secenek(`d=${Math.round(v * 100)} cm`, [[n, gen, t, k, v], [n, gen, t, r / 2]]));
+      ekle('kalip.merdiven', [[n, gen, t, k], [n, r, gen]], `çizimden ölçüldü: eğik alt yüz + rıht alınları (kol genişliği ${tr(gen)} m); yan alınlar eklenmedi. ${kaynak}`);
+      return;
+    }
     const beton = ekle('beton.merdiven', null, `merdiven plak kalınlığı hiçbir paftada yazılı/çizili değil; kalınlık (cm) girilmeli. Kol genişliği ${tr(gen)} m (çizimden); ${kaynak}`);
     const sabit = yuv((n * gen * t * r) / 2), carpan = yuv((n * gen * t * k) / 100, 5);
     beton.girdi = { etiket: 'Merdiven plak kalınlığı', birim: 'cm', sabit, carpan, formul: `${tr(sabit)}+${String(carpan).replace('.', ',')}×{d}` };
@@ -761,6 +953,7 @@ function blokOku(flat, paftalar) {
 
     /* --- döşemeler */
     const merdivenVar = yuzler.filter((y) => y.tur === 'merdiven');
+    const dosSatir = [];
     for (const y of yuzler) {
       if (y.tur !== 'doseme') continue;
       const adlar = [...new Set(y.etiket.map((e) => e.ad))], ad = adlar.join('+'), d = dYuz[y.no];
@@ -772,10 +965,25 @@ function blokOku(flat, paftalar) {
       const celiski = dler.length > 1 ? `aynı alanda farklı kalınlık yazıları (${dler.map((v) => `${Math.round(v * 100)} cm`).join(' / ')}); ${Math.round(d * 100)} cm kullanıldı` : null;
       const supheli = d !== null && (d < 0.06 || d > 0.6) ? `döşeme kalınlığı ${tr(d * 100)} cm yazılmış; olağan değil, projeden kontrol edin` : null;
       const ust = pay.get(y.no) || 0;
+      // nervürlü (asmolen) döşeme: dolu plak gibi hesaplanmaz
+      const icerde = K.T.filter((t) => { const [x, v] = merkez(t); return x > y.bb[0] && x < y.bb[2] && v > y.bb[1] && v < y.bb[3]; }).map(R);
+      const genel = K.T.filter((t) => RE_NERVUR.test(R(t)));
+      const disli = K.disCizgi.filter(([x, v]) => x > y.bb[0] && x < y.bb[2] && v > y.bb[1] && v < y.bb[3]).length >= 4;
+      const nervurlu = disli || y.etiket.some((e) => e.nervur) || icerde.some((t) => RE_NERVUR.test(t)) || (genel.length > 0 && d >= 0.2 && !yuzler.some((z) => z.tur === 'doseme' && genel.some((t) => { const [x, v] = merkez(t); return x > z.bb[0] && x < z.bb[2] && v > z.bb[1] && v < z.bb[3]; })));
+      if (nervurlu) {
+        const n = nervurOlcu([...icerde, ...K.T.filter((t) => RE_NERVUR.test(R(t)) || /PLAK|NERV|ASMOLEN/.test(R(t))).map(R)]), h = d ?? n.h;
+        const eksik = [!h && 'toplam yükseklik', !n.t && 'üst plak kalınlığı', !n.bw && 'nervür genişliği', !n.aks && 'nervür aralığı', n.kaset && 'çift yönlü (kaset) düzen desteklenmiyor'].filter(Boolean);
+        const beton = eksik.length ? null : [[y.A, n.t], [y.A, { f: [h, n.t] }, n.bw / n.aks], ...(ust > 0.0005 ? [[ust, h]] : [])];
+        satir('beton.doseme', ad, 'doseme', kat, beton, eksik.length ? `asmolen döşeme: nervür ölçüsü okunamadı (${eksik.join(', ')}); dolu döşeme gibi hesaplanmadı` : komsuNotu(bag), kutu);
+        satir('kalip.doseme', ad, 'doseme', kat, serbest > 0.005 && h ? [[y.A], [serbest, h]] : [[y.A]], [!h && 'asmolen döşeme yüksekliği okunamadı; alın kalıbı eklenmedi', komsuNotu(bag)].filter(Boolean).join('; '), kutu);
+        continue;
+      }
       const hacim = (v) => (ust > 0.0005 ? [[y.A, v], [ust, v]] : [[y.A, v]]), kalipT = (v) => (serbest > 0.005 ? [[y.A], [serbest, v]] : [[y.A]]);
       const yok = d === null ? 'döşeme kalınlığı yazısı okunamadı' : null;
-      const rb = satir('beton.doseme', ad, 'doseme', kat, d === null ? null : hacim(d), yok || [celiski, supheli].filter(Boolean).join('; '), kutu);
-      const rk = satir('kalip.doseme', ad, 'doseme', kat, d === null ? null : kalipT(d), yok || [celiski, supheli, komsuNotu(bag)].filter(Boolean).join('; '), kutu);
+      const adsiz = y.etiket.some((e) => e.adsiz) ? `döşeme adı yazmıyor; alan içindeki ${Math.round(d * 100)} cm kalınlık yazısıyla hesaplandı` : null;
+      const rb = satir('beton.doseme', ad, 'doseme', kat, d === null ? null : hacim(d), yok || [adsiz, celiski, supheli].filter(Boolean).join('; '), kutu);
+      const rk = satir('kalip.doseme', ad, 'doseme', kat, d === null ? null : kalipT(d), yok || [adsiz, celiski, supheli, komsuNotu(bag)].filter(Boolean).join('; '), kutu);
+      dosSatir.push({ y, satirlar: [rb, rk] });
       if (celiski) for (const [r, t] of [[rb, hacim], [rk, kalipT]]) { r.sorunGrubu = `doseme-kalinlik:${dler.map((v) => Math.round(v * 100)).join('/')}`; r.secenekler = dler.map((v) => secenek(`d=${Math.round(v * 100)} cm`, t(v))); }
     }
     for (const g of gruplar.values()) {
@@ -786,6 +994,15 @@ function blokOku(flat, paftalar) {
         continue;
       }
       const komsu = [...g.komsu].slice(0, 4).join(', ');
+      // döşeme kalemi de uyarıyı taşısın: aynı kiriş/kolona değen döşeme satırları uyarılı olur
+      const degen = (hucreler) => new Set(hucreler.flatMap((c) => komsular(c).filter(([d]) => tip[d]).map(([d]) => `${tip[d]};${kim[d]}`)));
+      const bos = degen(yuzler.filter((y) => y.tur === 'bilinmeyen' && y.grup === g.no).flatMap((y) => y.hucre));
+      const yakin = dosSatir.filter((q) => [...degen(q.y.hucre)].some((a) => bos.has(a)));
+      for (const r of (yakin.length ? yakin : dosSatir).flatMap((q) => q.satirlar)) {
+        const not = `bitişiğindeki ${tr(g.A)} m² alanda döşeme adı/kalınlığı yok, bu alan metraja katılmadı`;
+        if (r.durum === 'belirsiz' || r.neden?.includes(not)) continue;
+        r.durum = 'uyarili'; r.neden = r.neden ? `${r.neden}; ${not}` : not;
+      }
       uyari('hata', `${kat}: ${komsu} arasındaki ${tr(g.A)} m² (${tr(g.bb[2] - g.bb[0])}×${tr(g.bb[3] - g.bb[1])}) alanda döşeme adı/kalınlığı yok, metraja katılmadı.`
         + (asansorAlan !== null && Math.abs(asansorAlan - g.A) < 0.05 ? ' Boyutu asansör boşluğu ile aynı.' : ''), dunya(g.bb));
     }
@@ -967,7 +1184,11 @@ function blokOku(flat, paftalar) {
 
   /* --- temel */
   const tEksik = (neden) => ['beton.temel', 'kalip.temel'].forEach((kalem) => sonuc.eksikler.push({ kalem, neden }));
-  if (!temelPf) tEksik('Temel uygulama planı paftası bulunamadı.');
+  const sistem = temelPf ? temelSistemi(flat, temelPf) : null;
+  if (sistem?.ayrik) {
+    if (sistem.radye) tEksik('Temel planında radye ile birlikte tekil/sürekli temel adları var; yalnız radye okunamaz, karma sistem elle kontrol edilmeli.');
+    ayrikTemel(flat, temelPf, boyutlar, { satir, uyari, tEksik, sonuc });
+  } else if (!temelPf) tEksik('Temel uygulama planı paftası bulunamadı.');
   else if (!temel || !temel.A) tEksik('Temel planında dış sınır kapanmıyor veya plan ölçeği belirlenemedi.');
   else {
     const kat = 'TEMEL';

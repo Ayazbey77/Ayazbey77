@@ -21,7 +21,7 @@ export const OKUYUCULAR = [
   { id: 'beton', ad: 'Beton ve kalıp', tur: 'statik', kalemler: kapsam(/^(beton|kalip)\.(?!grobeton)/), al: async () => (await import('../statik/beton.js')).betonKalipOku },
   { id: 'demir', ad: 'Demir', tur: 'statik', kalemler: kapsam(/^demir\./), al: async () => (await import('../statik/demir.js')).demirOku },
   { id: 'mimari', ad: 'Mimari', tur: 'mimari', kalemler: KALEMLER.map((k) => k.id).filter((id) => !YAPISAL.test(id) && !EK.test(id)), al: async () => (await import('../mimari/mimari.js')).mimariOku },
-  { id: 'ek', ad: 'Hafriyat, yalıtım, cephe ve çatı', tur: 'mimari', kalemler: kapsam(EK), al: async () => (await import('../mimari/ek.js')).ekOku },
+  { id: 'ek', ad: 'Hafriyat, yalıtım, cephe ve çatı', tur: 'mimari', kalemler: kapsam(EK), baglamli: true, al: async () => (await import('../mimari/ek.js')).ekOku },
 ];
 /** Yapıda her zaman bulunan taşıyıcı kalemler: çizimde çıkmazsa eksik sayılır. Diğerleri yalnız bilgi olarak bildirilir. */
 const CEKIRDEK = new Set(['beton.kolon', 'beton.kiris', 'beton.doseme', 'beton.temel', 'kalip.kolon', 'kalip.kiris', 'kalip.doseme', 'kalip.temel', 'demir.ince', 'demir.kalin']);
@@ -245,7 +245,7 @@ export async function dosyaOku(girdi, ilerleme = () => {}, { okuyucular = OKUYUC
       try { oku = await o.al(); } catch (e) { throw new Error(`okuma modülü yüklenemedi (${e?.message || e})`); }
       if (typeof oku !== 'function') throw new Error('okuma modülü eksik');
       const veri = o.tur === 'mimari' ? (statik ? flatten(doc, { dedupe: false }) : (flat = flatten(doc, { dedupe: false }))) : flat;
-      const s = await oku(veri, sonuclar);
+      const s = await (o.baglamli ? oku(veri, sonuclar) : oku(veri));
       if (!s || !Array.isArray(s.satirlar)) throw new Error('okuma sonucu geçersiz');
       sonuclar[o.id] = o.id === 'beton' ? { ...s, satirlar: s.satirlar.map((r) => ({ ...r, blok: r.blok ?? D.blok })) } : s;
       const satirlar = satirDenetle(s, o, anahtar, gorulen, D.uyarilar);

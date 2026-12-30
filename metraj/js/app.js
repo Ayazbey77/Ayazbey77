@@ -37,6 +37,7 @@ const U = {
   ciz: () => ciz(),
   fiyat(id, deger) { if (deger === null) delete U.p.fiyatlar[id]; else if (U.p.fiyatlar[id]?.deger !== deger) U.p.fiyatlar[id] = { deger, tarih: Date.now() }; U.degisti('fiyat', false); },
   haric(id, cikar, sessiz) { const s = new Set(U.p.haric); cikar ? s.add(id) : s.delete(id); U.p.haric = [...s]; U.degisti('fiyat', !sessiz); if (!sessiz) bildir(`${U.kalemAd(id)} hesaptan çıkarıldı. Fiyat ekranından geri alabilirsiniz.`, true); },
+  eksiksiz(id, ac) { const s = new Set(U.p.eksiksiz); ac ? s.add(id) : s.delete(id); U.p.eksiksiz = [...s]; U.degisti('satir'); bildir(ac ? 'Ölçüsü eksik kayıtlar hesaba katılmadı. Belgede yazılır, istediğinizde geri alırsınız.' : 'Eksik kayıtlar yeniden gösteriliyor.', true); },
   refBlok(b) { U.p.refBlok = b; U.degisti('satir'); },
   kdv(v) { U.p.kdv = v; U.degisti('fiyat', false); },
   onayVer(s, miktar, not) { const d = U.p.dosyalar.find((x) => x.anahtar === s.dosya), a = d.satirlar.find((x) => x.id === s.id); U.p.onaylar[s.id] = { miktar, not, tarih: Date.now(), imza: onayImza(d.sha, a) }; U.degisti('satir'); bildir('Miktar onaylandı.'); },

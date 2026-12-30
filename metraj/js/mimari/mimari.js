@@ -31,6 +31,15 @@ export function mimariHazirla(flat) {
 }
 
 export function mimariOku(flat, hazir = mimariHazirla(flat)) {
+  const k = hazir.b; if (!k || k === 1) return okuCm(hazir);
+  // çizim birimi ne olursa olsun hesap cm'de yapılır; konumlar sonra çizim birimine döndürülür
+  const o = (v) => v / k, P = (p) => (p.t === 'P' ? { ...p, pts: p.pts.map(([x, y]) => [o(x), o(y)]) } : p.t === 'L' ? { ...p, x1: o(p.x1), y1: o(p.y1), x2: o(p.x2), y2: o(p.y2) } : p.t === 'D' ? { ...p, val: p.val === null ? null : o(p.val), x1: o(p.x1), y1: o(p.y1), x2: o(p.x2), y2: o(p.y2) } : p.t === 'T' ? { ...p, x: o(p.x), y: o(p.y), h: o(p.h) } : { ...p, x: o(p.x), y: o(p.y), r: o(p.r) });
+  const R = okuCm({ ...mimariHazirla({ prims: flat.prims.map(P), inserts: flat.inserts }), b: 1 }), c = (l) => l.map((v) => v * k);
+  for (const s of [...R.satirlar, ...R.uyarilar]) if (s.kutu) s.kutu = c(s.kutu);
+  for (const p of R.planlar) { p.birim = k; p.kutu = c(p.kutu); p.disHat = p.disHat && p.disHat.map(c); for (const m of p.mahaller) { m.x *= k; m.y *= k; m.hat = m.hat && m.hat.map(c); } for (const a of p.aciklik) { a.x *= k; a.y *= k; } }
+  return R;
+}
+function okuCm(hazir) {
   const R = { satirlar: [], uyarilar: [], eksikler: [], sayim: { mahal: 0, kapi: 0, pencere: 0 }, katlar: [], bloklar: [], planlar: [] };
   const uyar = (seviye, mesaj, kutu) => { if (!R.uyarilar.some((u) => u.mesaj === mesaj)) R.uyarilar.push(kutu ? { seviye, mesaj, kutu } : { seviye, mesaj }); };
   const eksik = (kalem, neden) => { if (!R.eksikler.some((q) => q.kalem === kalem && q.neden === neden)) R.eksikler.push({ kalem, neden }); };
@@ -205,10 +214,10 @@ function katYaz({ p, S, e, kat, kesit, b, ekle, uyar, on, ortak, R, an }) {
   const dis = S.disHat ? olc(S.disHat) : null, yapi = (o) => o.cx !== undefined && !o.asansor && o.cephe && !o.yan.some((n) => n && ACIK_MAHAL.test(S.mahal[n - 1].S)) && (o.yan[0] || o.yan[1]);
   if (!p.cati && dis && !/BODRUM/.test(sade(kat))) {
     const kork = S.mahal.reduce((t, m) => t + (ACIK_MAHAL.test(m.S) ? Math.max((m.iz || m.kaba)?.acik || 0, (m.iz || m.kaba)?.acikKenar || 0) : 0), 0) / 100, bos = ETIKET(S.aciklik.filter(yapi)), f = ilk ? `(${sy(dis.cevre)}${kork > 0.05 ? '-' + sy(kork) : ''})×${sy(ilk.kat)}${bos.length ? `-(${bos.join('+')})` : ''} [(dış hat${kork > 0.05 ? ' - balkon korkuluk kenarı' : ''})×kat yüksekliği${bos.length ? ' - boşluklar' : ''}]` : '';
-    ekle({ kalem: 'siva.dis', ad: 'Dış cephe', tur: 'duvar', birim: 'm²', no: 'cephe', formul: f && formulHesapla(f) > 0 ? f : '', kutu: kutuP(S.disHat), nedenler: ['Plan dış hattı × kat yüksekliği ile bulundu; görünüşlerle karşılaştırılmadı. Söve, parapet ve çatı saçağı hariçtir, balkon içi duvarlar iç sıvadadır', ...(ilk ? [hN[0]] : hN)], girdi: ilk ? undefined : { etiket: 'Kat yüksekliği', birim: 'm', sabit: 0, carpan: yuv(dis.cevre - kork), formul: `${sy(dis.cevre - kork)}×{d}` }, sorunGrubu: ilk ? undefined : `yukseklikYok|${an}` });
+    ekle({ kalem: 'siva.dis', ad: 'Dış cephe', tur: 'duvar', birim: 'm²', no: 'cephe', formul: f && formulHesapla(f) > 0 ? f : '', kutu: kutuP(S.disHat), nedenler: ['Plan dış hattı × kat yüksekliği ile bulundu; görünüşlerle karşılaştırılmadı. Söve, parapet ve çatı saçağı hariçtir, balkon içi duvarlar iç sıvadadır', S.disFark > 0.03 ? `Ölçülen dış sınır alanı ${sy(dis.alan)} m², planda yazan brüt alan ${sy(S.brut)} m²` : null, ...(ilk ? [hN[0]] : hN)], girdi: ilk ? undefined : { etiket: 'Kat yüksekliği', birim: 'm', sabit: 0, carpan: yuv(dis.cevre - kork), formul: `${sy(dis.cevre - kork)}×{d}` }, sorunGrubu: ilk ? undefined : `yukseklikYok|${an}` });
   }
   return {
-    kot: hK.kot ?? null, katYuk: ilk?.kat ?? null, netYuk: ilk?.H ?? null, doseme: ilk?.d ?? null, disHat: S.disHat ? dunya(S.disHat) : null, disCevre: dis ? yuv(dis.cevre) : null, disAlan: dis ? yuv(dis.alan) : null,
+    kot: hK.kot ?? null, katYuk: ilk?.kat ?? null, netYuk: ilk?.H ?? null, doseme: ilk?.d ?? null, disHat: S.disHat ? dunya(S.disHat) : null, disCevre: dis ? yuv(dis.cevre) : null, disAlan: dis ? yuv(dis.alan) : null, brutAlan: S.brut ?? null,
     mahaller: S.mahal.filter((m) => m.A !== null).map((m) => { const z = m.iz || m.kaba; return { no: m.no, ad: m.ad, gorunen: m.gorunen, alan: m.A, dos: m.dos || null, duv: m.duv || null, tav: m.tav || null, tutar: !!m.iz, cevre: z ? yuv(z.cevre) : null, acikKenar: z ? yuv(Math.max(z.acik, z.acikKenar || 0) / 100) : null, hat: z ? dunya(z.p) : null, x: m.t.x, y: m.t.y }; }),
     aciklik: S.aciklik.map((o) => ({ tur: o.tur, ad: o.t.s, w: o.w, h: o.h, esik: o.esik ?? null, dis: o.dis ?? null, yan: o.yan || null, asansor: !!o.asansor, x: o.x ?? o.t.x, y: o.y ?? o.t.y, yerli: o.x !== undefined })),
   };

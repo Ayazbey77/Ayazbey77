@@ -2,13 +2,17 @@
 import { alan2, cevre } from './ortak.js';
 
 export const B = { duvar: 1, siva: 2, kolon: 4, aciklik: 8, diger: 16, merdiven: 32, ek: 64, kisa: 128 };
+// Büyük ızgara dizileri planlar arasında yeniden kullanılır (telefonda bellek)
+const havuz = new Map();
+export function dizi(ad, T, n) { let a = havuz.get(ad); if (!a || a.length < n) havuz.set(ad, (a = new T(n))); else a.fill(0, 0, n); return a.length === n ? a : a.subarray(0, n); }
+export const havuzBosalt = () => havuz.clear();
 export class Izgara {
   /** kutu çizim biriminde, b = 1 cm'nin çizim birimi karşılığı */
   constructor(kutu, b) {
-    this.x0 = kutu[0]; this.y0 = kutu[1]; this.b = b;
+    this.x0 = kutu[0] - 0.137 * b; this.y0 = kutu[1] - 0.137 * b; this.b = b; // tam/yarım cm'ye oturan çizgilerde yuvarlama kararsızlığı olmasın
     this.w = Math.ceil((kutu[2] - kutu[0]) / b) + 1; this.h = Math.ceil((kutu[3] - kutu[1]) / b) + 1;
     const n = this.w * this.h;
-    this.g = new Uint8Array(n); this.sahip = new Uint16Array(n); this.damga = new Int32Array(n); this.no = 0; this.yigin = new Int32Array(1 << 16);
+    this.g = dizi('g', Uint8Array, n); this.sahip = dizi('sahip', Uint16Array, n); this.damga = dizi('damga', Int32Array, n); this.no = 0; this.yigin = new Int32Array(1 << 16);
     this.dik = new Map(); this.yat = new Map(); // tam koordinatlar: sütun/satır -> [bit, a, b, tam]
   }
   cx(x) { return Math.round((x - this.x0) / this.b); }
@@ -34,45 +38,48 @@ export class Izgara {
   uzat(x, y, ux, uy, bak, enCok) {
     const { w, h, g } = this, cx = (x - this.x0) / this.b, cy = (y - this.y0) / this.b;
     // ucunda dik bir çizgi başlıyorsa köşedir, boşta değildir
-    for (const q of [-4, -3, 3, 4]) for (const d of [-1, 0, 1]) { const X = Math.round(cx + ux * d - uy * q), Y = Math.round(cy + uy * d + ux * q); if (X >= 0 && Y >= 0 && X < w && Y < h && g[Y * w + X] & bak) { const X2 = Math.round(cx - ux * 6 - uy * q), Y2 = Math.round(cy - uy * 6 + ux * q); if (!(X2 >= 0 && Y2 >= 0 && X2 < w && Y2 < h && g[Y2 * w + X2] & bak)) return 0; } }
+    for (const s of [-1, 1]) if ([4, 6, 8, 9].every((q) => [-1, 0, 1].some((d) => { const X = Math.round(cx + ux * d - uy * s * q), Y = Math.round(cy + uy * d + ux * s * q); return X >= 0 && Y >= 0 && X < w && Y < h && g[Y * w + X] & bak; }))) return 0;
     for (let d = 2; d <= enCok; d++) for (let q = -1; q <= 1; q++) {
       const X = Math.round(cx + ux * d - uy * q), Y = Math.round(cy + uy * d + ux * q); if (X < 1 || Y < 1 || X >= w - 1 || Y >= h - 1) return 0;
       if (g[Y * w + X] & bak) { if (d <= 3) return 0; return d; }
     }
     return 0;
   }
+  /** Satır taramalı taşırma: hedef[] = id yazar. -> {say, x0, x1, y0, y1, kenar} ; enCok aşılırsa null */
+  doldur(tohum, maske, hedef, id, enCok = Infinity, sahipSay = false) { // sahipSay: yalnız boş (0) hücrelere yazar ve mahalli hücreleri sayar
+    const { w, h, g, sahip } = this; let st = this.yigin, m = 0, say = 0, mah = 0, x0 = w, x1 = -1, y0 = h, y1 = -1;
+    for (const t of tohum) { if (m >= st.length) { const s = new Int32Array(st.length * 2); s.set(st); this.yigin = st = s; } st[m++] = t; }
+    while (m) {
+      const i = st[--m]; if ((sahipSay ? hedef[i] !== 0 : hedef[i] === id) || g[i] & maske) continue;
+      const y = (i / w) | 0, bas = y * w, son = bas + w; let a = i, b = i; if (sahipSay) { while (a > bas && !hedef[a - 1] && !(g[a - 1] & maske)) a--; while (b + 1 < son && !hedef[b + 1] && !(g[b + 1] & maske)) b++; } else { while (a > bas && hedef[a - 1] !== id && !(g[a - 1] & maske)) a--; while (b + 1 < son && hedef[b + 1] !== id && !(g[b + 1] & maske)) b++; }
+      for (let k = a; k <= b; k++) hedef[k] = id; if (sahipSay) for (let k = a; k <= b; k++) if (sahip[k]) mah++;
+      say += b - a + 1; if (a - bas < x0) x0 = a - bas; if (b - bas > x1) x1 = b - bas; if (y < y0) y0 = y; if (y > y1) y1 = y;
+      if (say > enCok) return null;
+      if (m + 2 * w > st.length) { const s = new Int32Array(st.length * 2 + 2 * w); s.set(st); this.yigin = st = s; }
+      for (const d of [-w, w]) { if (d < 0 ? y === 0 : y === h - 1) continue; let acik = false; for (let k = a + d, z = b + d; k <= z; k++) { if ((sahipSay ? !hedef[k] : hedef[k] !== id) && !(g[k] & maske)) { if (!acik) { st[m++] = k; acik = true; } } else acik = false; } }
+    }
+    return { say, mah, x0, x1, y0, y1 };
+  }
   /** Tohumdan taşır. enCok hücreyi aşar veya kenara değerse null. */
   tasir(cx, cy, maske, enCok) {
-    const { w, h, g, damga } = this, no = ++this.no; let st = this.yigin, n = 0, say = 0;
-    if (cx < 1 || cy < 1 || cx >= w - 1 || cy >= h - 1 || g[cy * w + cx] & maske) return null;
-    let x0 = cx, x1 = cx, y0 = cy, y1 = cy;
-    st[n++] = cy * w + cx; damga[cy * w + cx] = no;
-    while (n) {
-      const i = st[--n]; say++; const y = (i / w) | 0, x = i - y * w;
-      if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
-      if (say > enCok || x === 0 || y === 0 || x === w - 1 || y === h - 1) return null;
-      if (n + 4 > st.length) { const s = new Int32Array(st.length * 2); s.set(st); this.yigin = st = s; }
-      let j = i + 1; if (damga[j] !== no && !(g[j] & maske)) { damga[j] = no; st[n++] = j; }
-      j = i - 1; if (damga[j] !== no && !(g[j] & maske)) { damga[j] = no; st[n++] = j; }
-      j = i + w; if (damga[j] !== no && !(g[j] & maske)) { damga[j] = no; st[n++] = j; }
-      j = i - w; if (damga[j] !== no && !(g[j] & maske)) { damga[j] = no; st[n++] = j; }
-    }
-    return { no, say, x0, x1, y0, y1 };
+    const { w, h, g } = this; if (cx < 1 || cy < 1 || cx >= w - 1 || cy >= h - 1 || g[cy * w + cx] & maske) return null;
+    const no = ++this.no, r = this.doldur([cy * w + cx], maske, this.damga, no, enCok);
+    return !r || r.x0 === 0 || r.y0 === 0 || r.x1 === w - 1 || r.y1 === h - 1 ? null : { no, ...r };
   }
   bos(cx, cy, maske, r = 12) { for (let k = 0; k <= r; k++) for (let dy = -k; dy <= k; dy++) for (let dx = -k; dx <= k; dx += Math.abs(dy) === k ? 1 : 2 * k || 1) { const x = cx + dx, y = cy + dy; if (x > 0 && y > 0 && x < this.w - 1 && y < this.h - 1 && !(this.g[y * this.w + x] & maske)) return [x, y]; } return null; }
   /** Bölgeyi kare elemanla kapatıp açar: 2r cm'den ince yarık ve dikenler kaybolur, dik köşeler ve kolon basamakları aynen kalır */
-  yumusat(r, k = 4) {
-    const { w, damga } = this, P = 2 * k + 2, W = r.x1 - r.x0 + 1 + 2 * P, H = r.y1 - r.y0 + 1 + 2 * P; let a = new Uint8Array(W * H);
+  yumusat(r, k = 4, ac = k) {
+    const { w, damga } = this, P = 2 * Math.max(k, ac) + 2, W = r.x1 - r.x0 + 1 + 2 * P, H = r.y1 - r.y0 + 1 + 2 * P; let a = new Uint8Array(W * H);
     for (let y = r.y0; y <= r.y1; y++) for (let x = r.x0; x <= r.x1; x++) if (damga[y * w + x] === r.no) a[(y - r.y0 + P) * W + x - r.x0 + P] = 1;
     const son = new Int32Array(W);
-    const kay = (s, v) => { // v=1 genişlet, v=0 daralt (kare eleman, yatay+düşey ayrık, satır sıralı)
+    const kay = (s, v, k) => { // v=1 genişlet, v=0 daralt (kare eleman, yatay+düşey ayrık, satır sıralı)
       const t = new Uint8Array(W * H), u = new Uint8Array(W * H); if (!v) { t.fill(1); u.fill(1); }
       for (let y = 0, i = 0; y < H; y++) { let q = -99; const bas = i; for (let x = 0; x < W; x++, i++) { if (s[i] === v) q = x; if (x - q <= k) t[i] = v; } q = 1e9; for (let x = W - 1, z = bas + W - 1; x >= 0; x--, z--) { if (s[z] === v) q = x; if (q - x <= k) t[z] = v; } }
       son.fill(-99); for (let y = 0, i = 0; y < H; y++) for (let x = 0; x < W; x++, i++) { if (t[i] === v) son[x] = y; if (y - son[x] <= k) u[i] = v; }
       son.fill(1e9); for (let y = H - 1, i = W * H - 1; y >= 0; y--) for (let x = W - 1; x >= 0; x--, i--) { if (t[i] === v) son[x] = y; if (son[x] - y <= k) u[i] = v; }
       return u;
     };
-    a = kay(kay(kay(kay(a, 1), 0), 0), 1);
+    a = kay(kay(kay(kay(a, 1, k), 0, k), 0, ac), 1, ac);
     // en büyük parçayı yeni damga olarak yaz
     const no = ++this.no, o = { no, say: 0, x0: 1e9, y0: 1e9, x1: -1, y1: -1 }, kom = new Uint8Array(W * H); let en = null, st = new Int32Array(1 << 14);
     for (let i = 0; i < W * H; i++) if (a[i] && !kom[i]) {
@@ -84,8 +91,17 @@ export class Izgara {
     for (const i of en) { const y = (i / W) | 0, X = i - y * W - P + r.x0, Y = y - P + r.y0; if (X < 1 || Y < 1 || X >= w - 1 || Y >= this.h - 1) return null; damga[Y * w + X] = no; o.say++; if (X < o.x0) o.x0 = X; if (X > o.x1) o.x1 = X; if (Y < o.y0) o.y0 = Y; if (Y > o.y1) o.y1 = Y; }
     return o;
   }
+  /** Büyük bölge için kaba kontur: 4 cm'lik ızgarada kapat-aç, ±2 cm */
+  kabaKontur(disi, id, k = 2, ac = 5) { // disi[i] === id olan hücreler yapının dışıdır
+    const q = 4, { w, h } = this, o = ac + 2, W = Math.ceil(w / q) + 2 * o + 2, H = Math.ceil(h / q) + 2 * o + 2, t = Object.create(Izgara.prototype), r = { x0: 0, y0: 0 };
+    t.w = W; t.h = H; t.damga = new Int32Array(W * H); t.no = 1; t.dik = new Map(); t.yat = new Map();
+    for (let y = 1; y < h - 1; y++) { const s = ((y >> 2) + o) * W + o; for (let x = 1, i = y * w + 1; x < w - 1; x++, i++) if (disi[i] !== id) t.damga[s + (x >> 2)] = 1; }
+    const y = t.yumusat({ no: 1, x0: o, y0: o, x1: W - o - 1, y1: H - o - 1 }, k, ac), p = y && t.kontur(y, 0, -0.5); if (!p) return null;
+    // hücre ortası -> cm; kaba hücre ortalama 1,5 cm taşar, kenar yarım hücre içeri alınmıştır
+    return p.map(([a, c]) => [(a - o) * q + 1.5 + r.x0, (c - o) * q + 1.5 + r.y0]);
+  }
   /** Bölgenin dış konturu -> gerçek çizgilere oturtulmuş çokgen (cm, ızgara koordinatı) */
-  kontur(r, maske) {
+  kontur(r, maske, kay = 0.5) {
     const { w, damga } = this, ic = (x, y) => damga[y * w + x] === r.no;
     let sx = r.x0; const y = r.y0; while (!ic(sx, y)) sx++;
     // hücre köşelerinde, bölge solda kalacak şekilde yürü
@@ -100,17 +116,17 @@ export class Izgara {
     } while (x !== bx || yy !== by || d !== 0);
     // köşeler
     const v = []; for (let i = 0; i < p.length; i++) if (p[i][2] !== p[(i + p.length - 1) % p.length][2]) v.push([p[i][0] - 0.5, p[i][1] - 0.5]);
-    return this.oturt(sade2(basamakSil(v)), maske);
+    return this.oturt(sade2(basamakSil(v)), maske, kay);
   }
-  oturt(v, maske) {
+  oturt(v, maske, kay = 0.5) { // kay: çizgi hücresi bölgenin dışında (+0,5) ya da içinde (-0,5)
     // her kenarı dışındaki engel çizgisinin tam koordinatına taşı
     const n = v.length, k = [];
     for (let i = 0; i < n; i++) {
       const a = v[i], b = v[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 1e-9) continue;
-      const nx = dy / L, ny = -dx / L; let c = a[0] * nx + a[1] * ny + 0.5; // dış normal
+      const nx = dy / L, ny = -dx / L; let c = a[0] * nx + a[1] * ny + kay; // dış normal
       const eks = Math.abs(dx) < 1e-9 ? 0 : Math.abs(dy) < 1e-9 ? 1 : -1;
       if (eks >= 0) {
-        const s = eks === 0 ? nx : ny, kol = Math.round((eks === 0 ? a[0] : a[1]) + s * 0.5), l = (eks === 0 ? this.dik : this.yat).get(kol);
+        const s = eks === 0 ? nx : ny, kol = Math.round((eks === 0 ? a[0] : a[1]) + s * kay), l = (eks === 0 ? this.dik : this.yat).get(kol);
         if (l) { const p0 = Math.min(a[1 - eks], b[1 - eks]), p1 = Math.max(a[1 - eks], b[1 - eks]); let en = 0, t = null; for (const q of l) if (q[0] & maske) { const o = Math.min(q[2], p1) - Math.max(q[1], p0); if (o > en) { en = o; t = q[3]; } } if (t !== null) c = t * s; }
       }
       k.push({ nx, ny, c, a, b });

@@ -57,7 +57,7 @@ test('küçük ev: tek oda yazısı veya plan başlığı yeter, tür elle seçi
 });
 
 test('mimari önce okunsa da temel satırları statikten ulaşır', async () => {
-  const gelen = [], ek = { id: 'ek', ad: 'ek', tur: 'mimari', kalemler: [], al: async () => (f, c) => { gelen.push(c.beton?.satirlar.length ?? 0); return { satirlar: [] }; } };
+  const gelen = [], ek = { id: 'ek', ad: 'ek', tur: 'mimari', baglamli: true, kalemler: [], al: async () => (f, c) => { gelen.push(c.beton?.satirlar.length ?? 0); return { satirlar: [] }; } };
   const o = { okuyucular: [okuyucu('statik', 'beton', ['beton.temel'], [satir({ kalem: 'beton.temel', tur: 'temel' })]), ek] };
   const r = await projeOku([{ ad: 'm.dxf', bytes: mimariDxf() }, { ad: 's.dxf', bytes: statikDxf('C') }], () => {}, o); assert.deepEqual(gelen, [0, 1]); assert.equal(r.dosyalar.length, 2);
 });
@@ -107,6 +107,13 @@ test('fiyat: uyarılı satır fiyatlanır, belirsiz kalem fiyatlanmaz, elle giri
   p.elle = []; assert.ok(gorunum(p).eksikler.some((x) => x.kalem === 'beton.kiris'));
 });
 
+test('eksikler olmadan hesapla: kullanıcı kararı fiyatı açar, kaydı kalır, geri alınır', async () => {
+  const p = bosProje('x'); p.dosyalar = (await oku('x.dxf', statikDxf('C'), ops([satir(), satir({ id: 'b', durum: 'belirsiz', neden: 'n', miktar: null })]))).dosyalar; p.fiyatlar = { 'beton.kolon': { deger: 10, tarih: 1 } };
+  const k = () => { const g = gorunum(p), h = fiyatla(p, g); return [g, h.kalemler.find((x) => x.id === 'beton.kolon')]; };
+  assert.equal(k()[1].tutar, null); p.eksiksiz = ['beton.kolon']; const [g, q] = k(); assert.equal(q.tutar, 20); assert.equal(q.eksiksiz, 1); assert.equal(g.yoklar.length, 1); assert.ok(g.uyarilar.some((u) => /hesaba katılmadı/.test(u.mesaj)));
+  p.eksiksiz = []; assert.equal(k()[1].tutar, null);
+});
+
 test('yaklaşık metraj ayrı kalır; bloğun statik dosyası gelince kaybolur', async () => {
   const M = (await projeOku([{ ad: 'm.dxf', bytes: mimariDxf() }], () => {}, { okuyucular: [] })).dosyalar[0]; M.alanlar = [{ blok: 'A', alan: 200, katlar: [] }, { blok: 'C', alan: 100, katlar: [] }];
   const st = async (b) => (await oku(`${b}.dxf`, statikDxf(b), ops([satir()]))).dosyalar[0];
@@ -117,7 +124,7 @@ test('yaklaşık metraj ayrı kalır; bloğun statik dosyası gelince kaybolur',
 });
 
 test('eleman sayımı yalnız demiri olan katı saymaz', () => {
-  const s = [satir(), satir({ id: '2', kalem: 'kalip.kolon' }), satir({ id: '3', kalem: 'demir.ince', kat: 'TEMEL' }), satir({ id: '4', kalem: 'demir.ince' }), satir({ id: '5', kalem: 'demir.kalin' })];
+  const s = [satir(), satir({ id: '2', kalem: 'kalip.kolon' }), satir({ id: '9', kalem: 'yalitim.suPerde', tur: 'perde' }), satir({ id: '8', kalem: 'esik', tur: 'kapi' }), satir({ id: '3', kalem: 'demir.ince', kat: 'TEMEL' }), satir({ id: '4', kalem: 'demir.ince' }), satir({ id: '5', kalem: 'demir.kalin' })];
   assert.deepEqual(elemanSay(s).map((e) => [e.kat, e.tur, e.n]), [['ZEMİN KAT', 'kolon', 1]]);
 });
 

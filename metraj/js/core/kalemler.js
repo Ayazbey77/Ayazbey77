@@ -14,7 +14,7 @@ export const KALEMLER = [
   K('duvar.seramik', 'Duvar kaplama', 'Duvar seramiği / fayansı', 'm²'), K('boya.duvar', 'Boya', 'Duvar badana / boya', 'm²'), K('boya.tavan', 'Boya', 'Tavan badana / boya', 'm²'),
   K('yalitim.suTemel', 'Yalıtım', 'Temel su yalıtımı', 'm²'), K('yalitim.suPerde', 'Yalıtım', 'Bodrum perdesi su yalıtımı', 'm²'), K('yalitim.suIslak', 'Yalıtım', 'Islak hacim su yalıtımı', 'm²'),
   K('yalitim.isiTemel', 'Yalıtım', 'Temel ısı yalıtımı', 'm²'), K('yalitim.isiPerde', 'Yalıtım', 'Bodrum perdesi ısı yalıtımı', 'm²'), K('cephe.mantolama', 'Cephe', 'Mantolama (dış cephe ısı yalıtımı)', 'm²'), K('cephe.boya', 'Cephe', 'Dış cephe boyası', 'm²'),
-  K('cati.ortu', 'Çatı', 'Çatı örtüsü (kiremit vb.)', 'm²'), K('cati.oluk', 'Çatı', 'Yağmur oluğu', 'm'), K('korkuluk', 'Doğrama', 'Balkon ve merdiven korkuluğu', 'm'), K('denizlik', 'Doğrama', 'Denizlik', 'm'), K('esik', 'Doğrama', 'Kapı eşiği', 'm'),
+  K('cati.ortu', 'Çatı', 'Çatı örtüsü (kiremit vb.)', 'm²'), K('cati.isi', 'Çatı', 'Çatı arası ısı yalıtımı', 'm²'), K('cati.su', 'Çatı', 'Çatı su yalıtımı', 'm²'), K('cati.oluk', 'Çatı', 'Yağmur oluğu', 'm'), K('korkuluk', 'Doğrama', 'Balkon ve merdiven korkuluğu', 'm'), K('denizlik', 'Doğrama', 'Denizlik', 'm'), K('esik', 'Doğrama', 'Kapı eşiği', 'm'),
   K('basamak', 'Zemin', 'Merdiven basamak kaplaması', 'm'), K('tavan.asma', 'Tavan', 'Asma tavan', 'm²'),
   K('dograma.pencere', 'Doğrama', 'Pencere', 'm²'), K('dograma.icKapi', 'Doğrama', 'Kapı (90 cm ve altı)', 'adet'), K('dograma.disKapi', 'Doğrama', 'Kapı (100 cm ve üstü)', 'adet'),
 ];

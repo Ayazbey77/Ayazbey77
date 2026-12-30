@@ -99,7 +99,8 @@ test('rastgele) 25 uydurma bina: hiçbir kalem uyarısız yanlış değil', asyn
 const VAR = existsSync(new URL('../js/mimari/mimari.js', import.meta.url)), M = VAR ? {} : { skip: 'js/mimari/mimari.js henüz yok' };
 const ev = (o = {}) => ({ dy: 4, td: 0.2, ti: 0.1, H: 3, d: 0.12, hk: 2.2, kot0: 0, dkapi: 1, kapi: [0.9, 0.8], pencere: [{ w: 1.8, h: 1.5 }, { w: 1.5, h: 1.5 }, { w: 0.6, h: 0.6 }],
   odalar: [{ ad: 'SALON', w: 5, zemin: 'PARKE', duvar: 'BOYA' }, { ad: 'YATAK ODASI', w: 3.5, zemin: 'PARKE', duvar: 'BOYA' }, { ad: 'BANYO', w: 2, zemin: 'SERAMİK', duvar: 'SERAMİK' }], ...o });
-const mimOku = async (y, dxf, dizim) => { const { mimariOku } = await import('../js/mimari/mimari.js'), r = await mimariOku(flatten(parseDxf(dxfYaz(diz(y.sayfalar, dizim), dxf)), { dedupe: false })); return { r, k: karsilastir(r, y.gercek) }; };
+const mimOku = async (y, dxf, dizim) => { delete y.gercek.esik; // ek.js kalemi, caprazuctanuca'da denenir
+  const { mimariOku } = await import('../js/mimari/mimari.js'), r = await mimariOku(flatten(parseDxf(dxfYaz(diz(y.sayfalar, dizim), dxf)), { dedupe: false })); return { r, k: karsilastir(r, y.gercek) }; };
 const MKALEM = ['zemin.parke', 'zemin.seramik', 'sap', 'siva.tavan', 'boya.tavan', 'siva.duvar', 'boya.duvar', 'duvar.seramik', 'supurgelik', 'dograma.pencere', 'dograma.icKapi', 'dograma.disKapi'];
 const BITISIK = { ara: 0.2 }, KU = ['kesin', 'uyarili'];
 test('g) üç odalı mimari plan, santimetre; kesit paftası bitişik', M, async () => { const { r, k } = await mimOku(mimari(ev()), { k: 100 }, BITISIK); dogru(k, MKALEM, KU); assert.deepEqual([r.sayim.mahal, r.sayim.kapi, r.sayim.pencere], [3, 3, 3]); });

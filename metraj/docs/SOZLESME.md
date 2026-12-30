@@ -23,5 +23,5 @@ Uygulama derlemesiz, saf ES modülüdür (kütüphane yok). Tarayıcı ve Node a
 3. Belirli projeye özel sabit (koordinat, blok adı, 'KZ04' gibi) koda yazılmaz.
 4. Miktarda iki kez sayma yok: döşeme betonu kat dış sınırının içi (kolon/perde ve boşluk hariç) × d; kiriş betonu döşeme altında kalan b×(h−d)×net boy; kolon/perde kat yüksekliğinin tamamı.
    Kalıp: kiriş = alt b×L + yanlar (dış yanda h, iç yanda h−d) ; döşeme = kirişler/perdeler arasındaki net alt yüzey + serbest kenar alınları; kolon/perde = çevre × (kat yüksekliği−d), birleşen perde/kiriş temas yüzeyi düşülür ya da düşülmediği formülde yazılır.
-5. Ölçü kuralları (birim fiyat tarifleri): beton proje boyutundan, donatı hacmi düşülmez. Kalıp = beton gören yüz. Demir = projede gösterilen boy (kanca dahil) × cetvel ağırlığı; projede gösterilmeyen ek, sehpa ve fire eklenmez.
+5. Ölçü kuralları (birim fiyat tarifleri): beton proje boyutundan, donatı hacmi düşülmez. Kalıp = beton gören yüz. Demir = projede gösterilen boy (kanca dahil) × cetvel ağırlığı; projede gösterilmeyen ek, sehpa ve fire eklenmez; projede adet ve boyuyla YAZILI sehpa metraja girer (`uyarili`: resmî hakedişte ayrıca ödenmeyebilir).
    Duvar: 0,10 m² den küçük boşluk düşülmez. İç boya ve sıva: bütün boşluklar düşülür; boşluk yanları (kapı/pencere yan yüzleri) çizimden ölçülemiyorsa eklenmediği uyarı olarak yazılır.

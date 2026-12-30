@@ -1,4 +1,4 @@
-import { h, dugme, isaret, doldur, bildir } from './dom.js';
+import { h, dugme, isaret, doldur, bildir, onayla } from './dom.js';
 import { miktarYaz, paraYaz, tarihYaz, sayiOku } from './sayi.js';
 import { sayfaBas, bos, sayiGirdi } from './ortak.js';
 import { toplamKutusu } from './ozet.js';
@@ -9,6 +9,7 @@ export function fiyatEkrani(U) {
   if (!U.h.kalemler.length) return h('div', { class: 'ekran' }, sayfaBas('Fiyat'), bos('Fiyat girilecek kalem yok', 'Metraj çıkınca her kalemin yanına birim fiyatınızı yazarsınız.', dugme('Dosya yükle', () => U.git('dosyalar'), { tur: 'ana', ic: 'yukle' })));
   const toplam = h('div', { class: 'yapisik' }), mini = h('div', { class: 'mini-toplam', 'aria-hidden': 'true' }), parca = new Map();
   const taze = () => { for (const k of U.h.kalemler) parca.get(k.id)?.(k); doldur(toplam, toplamKutusu(U)); doldur(mini, h('span', null, U.h.tam ? 'Genel toplam' : 'Toplam'), h('b', { class: 'para' }, U.h.toplam === null ? 'fiyat bekliyor' : paraYaz(U.h.kdvliToplam ?? U.h.toplam), U.h.kdvliToplam !== null && h('small', null, ' KDV dahil'))); };
+  const eksiksizNot = (k) => k.eksiksiz > 0 && [h('small', null, `Ölçüsü eksik ${k.eksiksiz} kayıt hariç`), dugme('Geri al', () => U.eksiksiz(k.id, false), { tur: 'yazi' })];
   const kalem = (k0) => {
     const sonuc = h('div', { class: 'fiyat-sonuc' }), f0 = p.fiyatlar[k0.id];
     const g = sayiGirdi({ id: `f-${k0.id}`, etiket: `${k0.ad} birim fiyatı`, birim: `₺/${k0.birim}`, deger: f0?.deger ?? null, degisti: (r) => { U.fiyat(k0.id, r.hata ? null : r.deger); taze(); } });
@@ -19,9 +20,9 @@ export function fiyatEkrani(U) {
       e.className = 'fiyat-kalem ' + k.durum; doldur(im, isaret(kalemSeviye(k)));
       doldur(bas, im, h('div', null, h('h3', null, k.ad), h('p', { class: 'mik' }, k.belirsiz && !k.miktar ? 'okunamadı' : miktarYaz(k.miktar, k.birim), k.belirsiz > 0 && k.miktar > 0 && h('em', null, ' kısmi'))));
       const t = p.fiyatlar[k.id]?.tarih;
-      doldur(sonuc, k.durum === 'tamam' ? [h('strong', { class: 'para' }, paraYaz(k.tutar)), k.uyarili > 0 && dugme(`${k.uyarili} uyarı`, () => U.metrajAc({ kalem: k.id, durum: 'uyarili' }), { tur: 'yazi' }), t && h('small', null, `Fiyat ${tarihYaz(t)} tarihinde girildi`)]
-        : k.durum === 'belirsiz' ? [h('b', { class: 'verilmez' }, 'Ölçüsü eksik, fiyat çıkmaz'), h('small', { class: 'kirp' }, `${k.belirsiz} kayıtta ölçü projede yok. ${k.nedenler[0]}`), dugme('Eksikleri gir', () => U.metrajAc({ kalem: k.id, durum: 'belirsiz' }), { tur: 'yazi' })]
-          : k.durum === 'haric' ? h('small', null, 'Hesap dışı') : h('small', null, 'Birim fiyatı yazın'));
+      doldur(sonuc, k.durum === 'tamam' ? [h('strong', { class: 'para' }, paraYaz(k.tutar)), k.uyarili > 0 && dugme(`${k.uyarili} uyarı`, () => U.metrajAc({ kalem: k.id, durum: 'uyarili' }), { tur: 'yazi' }), t && h('small', null, `Fiyat ${tarihYaz(t)} tarihinde girildi`), eksiksizNot(k)]
+        : k.durum === 'belirsiz' ? [h('b', { class: 'verilmez' }, 'Ölçüsü eksik, fiyat çıkmaz'), h('small', { class: 'kirp' }, `${k.belirsiz} kayıtta ölçü projede yok. ${k.nedenler[0]}`), dugme('Eksikleri gir', () => U.metrajAc({ kalem: k.id, durum: 'belirsiz' }), { tur: 'yazi' }), k.miktar > 0 && !U.g.eksikler.some((e) => e.kalem === k.id && e.kilit) && dugme('Eksikler olmadan hesapla', async () => { if (await onayla('Eksikler olmadan hesapla', `${k.ad}: ölçüsü okunan ${miktarYaz(k.miktar, k.birim)} hesaplanır, ölçüsü eksik ${k.belirsiz} kayıt dışarıda kalır. Belgede böyle yazar.`, 'Böyle hesapla', { tehlike: false })) U.eksiksiz(k.id, true); }, { tur: 'kucuk-d' })]
+          : k.durum === 'haric' ? h('small', null, 'Hesap dışı') : [h('small', null, 'Birim fiyatı yazın'), eksiksizNot(k)]);
     });
     e.append(bas, h('div', { class: 'fiyat-giris' }, g), sonuc, h('label', { class: 'kutucuk' }, hr, 'Hesaba dahil')); return e;
   };

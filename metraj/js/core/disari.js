@@ -10,13 +10,13 @@ const nf = new Intl.NumberFormat('tr-TR', { minimumFractionDigits: 2, maximumFra
 const nfa = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 3 });
 const mik = (v, b) => (v === null || !Number.isFinite(v) ? 'okunamadı' : b === 'adet' ? nfa.format(v) : nf.format(v));
 export const DURUM_YAZI = { tamam: 'Tamam', fiyatsiz: 'Fiyat girilmedi', belirsiz: 'Kısmi, ölçüsü eksik', haric: 'Hesap dışı' };
-export const kalemDurumu = (k) => (k.durum === 'belirsiz' && !k.miktar ? 'Ölçüsü eksik' : DURUM_YAZI[k.durum]) + (k.uyarili && k.durum !== 'haric' ? `, ${k.uyarili} uyarı` : '');
-export const satirDurumu = (s) => (s.yok ? 'Kullanıcı: yok' : kesinMi(s) ? (s.elle ? 'Elle girildi' : s.durum === 'onayli' ? 'Kullanıcı onayı' : s.durum === 'uyarili' ? 'Uyarılı, projedeki değer' : 'Kesin') : 'Eksik ölçü');
+export const kalemDurumu = (k) => (k.durum === 'belirsiz' && !k.miktar ? 'Ölçüsü eksik' : DURUM_YAZI[k.durum]) + (k.uyarili && k.durum !== 'haric' ? `, ${k.uyarili} uyarı` : '') + (k.eksiksiz && k.durum !== 'haric' ? `, ${k.eksiksiz} eksik kayıt hariç` : '');
+export const satirDurumu = (s) => (s.eksikYok ? 'Eksik, hesaba katılmadı' : s.yok ? 'Kullanıcı: yok' : kesinMi(s) ? (s.elle ? 'Elle girildi' : s.durum === 'onayli' ? 'Kullanıcı onayı' : s.durum === 'uyarili' ? 'Uyarılı, projedeki değer' : 'Kesin') : 'Eksik ölçü');
 
 /** proje + görünüm + hesap -> iki çıktının ortak modeli */
 export function belgeModeli({ ad, dosyalar = [], tarih = Date.now() }, g, h, turAdi = (t) => t) {
   const kalemler = h.kalemler.map((k) => ({
-    id: k.id, grup: k.grup, ad: k.ad, birim: k.birim, miktar: k.miktar, durum: k.durum, satir: k.satir, belirsiz: k.belirsiz, uyarili: k.uyarili, nedenler: k.nedenler,
+    id: k.id, grup: k.grup, ad: k.ad, birim: k.birim, miktar: k.miktar, durum: k.durum, satir: k.satir, belirsiz: k.belirsiz, uyarili: k.uyarili, eksiksiz: k.eksiksiz || 0, nedenler: k.nedenler,
     birimFiyat: k.durum === 'tamam' ? k.birimFiyat : null, tutar: k.durum === 'tamam' ? k.tutar : null,
   }));
   const gSira = [...new Set(kalemler.map((k) => k.grup))]; kalemler.sort((a, b) => gSira.indexOf(a.grup) - gSira.indexOf(b.grup)); // aynı grup tek başlık altında
@@ -88,7 +88,7 @@ export function xlsxYaz(m) {
   const tutarlar = [];
   for (const k of m.kalemler) {
     const n = o.length + 1, bel = k.durum === 'belirsiz';
-    const r = [k.grup, k.ad, bel && !k.miktar ? { v: 'okunamadı', s: ST.kis } : { v: k.miktar, s: ST.say }, k.birim, bel || k.uyarili ? { v: kalemDurumu(k), s: ST.kis } : kalemDurumu(k)];
+    const r = [k.grup, k.ad, bel && !k.miktar ? { v: 'okunamadı', s: ST.kis } : { v: k.miktar, s: ST.say }, k.birim, bel || k.uyarili || k.eksiksiz ? { v: kalemDurumu(k), s: ST.kis } : kalemDurumu(k)];
     if (k.durum === 'tamam') { r.push({ v: k.birimFiyat, s: ST.para }, { v: k.tutar, f: `ROUND(C${n}*F${n},2)`, s: ST.para }); tutarlar.push(`G${n}`); } else r.push(null, null);
     r.push(bel ? { v: `${k.belirsiz} kayıtta ölçü eksik: ${k.nedenler.slice(0, 3).join(' | ')}${k.nedenler.length > 3 ? ' | …' : ''}`, s: ST.sar } : k.durum === 'haric' ? 'Kullanıcı hesap dışı bıraktı' : null);
     o.push(r);
@@ -147,7 +147,7 @@ export function xlsxYaz(m) {
 
 /* ============ PDF ============ */
 /** kit = { PDFLib, fontkit, duz: bytes, kalin: bytes } ; ilerleme(0..1). Yazdırma penceresi gerektirmez. */
-export async function pdfYaz(m, { PDFLib, fontkit, duz, kalin }, ilerleme = () => {}) {
+export async function pdfYaz(m, { PDFLib, fontkit, duz, kalin }, ilerleme = () => {}, { ayrintili = true } = {}) {
   const { PDFDocument, rgb } = PDFLib, pdf = await PDFDocument.create(); pdf.registerFontkit(fontkit);
   const F = await pdf.embedFont(duz, { subset: true }), K = await pdf.embedFont(kalin, { subset: true });
   pdf.setTitle(`${m.ad} metraj`); pdf.setCreator('Ayaz Metraj'); pdf.setLanguage?.('tr');
@@ -213,9 +213,13 @@ export async function pdfYaz(m, { PDFLib, fontkit, duz, kalin }, ilerleme = () =
     await tablo([{ ad: 'Blok', en: 44 }, { ad: 'Kat', en: 120 }, { ad: 'Eleman türü', en: 100 }, { ad: 'Kayıt', en: 44, sag: true }, { ad: 'Miktar', en: 100, sag: true }, { ad: 'Not', en: W - 2 * KN - 408 }], ds);
   }
   if (m.kesinlesmeyen.length) { baslik('Ölçüsü eksik kayıtlar'); await tablo([{ ad: 'Kalem', en: 120 }, { ad: 'Yer', en: 120 }, { ad: 'Okunan miktar', en: 76, sag: true }, { ad: 'Neden', en: W - 2 * KN - 316 }], m.kesinlesmeyen.map((r) => ({ h: [r.kalemAd, r.yer, r.miktar === null ? 'okunamadı' : `${mik(r.miktar, r.birim)} ${r.birim}`, r.neden] }))); }
-  if (m.uyarililar.length) { baslik('Projede görülen hatalar'); await tablo([{ ad: 'Kalem', en: 104 }, { ad: 'Yer', en: 104 }, { ad: 'Kullanılan', en: 70, sag: true }, { ad: 'Görülen', en: W - 2 * KN - 388 }, { ad: 'Diğer okumalar', en: 110 }], m.uyarililar.map((r) => ({ h: [r.kalemAd, r.yer, `${mik(r.miktar, r.birim)} ${r.birim}`, r.neden, r.secenek] })), 7.5); }
+  if (m.uyarililar.length && !ayrintili) {
+    const o = new Map(); for (const r of m.uyarililar) { const a = r.kalemAd + '|' + r.neden, q = o.get(a); if (q) q.push(r.yer); else o.set(a, [r.yer]); }
+    baslik('Projede görülen hatalar'); await tablo([{ ad: 'Kalem', en: 110 }, { ad: 'Satır', en: 34, sag: true }, { ad: 'Yer', en: 140 }, { ad: 'Görülen', en: W - 2 * KN - 284 }], [...o].sort((a, b) => b[1].length - a[1].length).slice(0, 150).map(([a, l]) => { const i = a.indexOf('|'); return { h: [a.slice(0, i), String(l.length), l.slice(0, 2).join('; ') + (l.length > 2 ? ' ve diğerleri' : ''), a.slice(i + 1)] }; }), 7.5);
+    paragraf('Uyarılı satırların ve bütün elemanların tam listesi Excel dosyasındadır.', 9, F, gri);
+  } else if (m.uyarililar.length) { baslik('Projede görülen hatalar'); await tablo([{ ad: 'Kalem', en: 104 }, { ad: 'Yer', en: 104 }, { ad: 'Kullanılan', en: 70, sag: true }, { ad: 'Görülen', en: W - 2 * KN - 388 }, { ad: 'Diğer okumalar', en: 110 }], m.uyarililar.map((r) => ({ h: [r.kalemAd, r.yer, `${mik(r.miktar, r.birim)} ${r.birim}`, r.neden, r.secenek] })), 7.5); }
   if (m.uyarilar.length) { baslik('Okuma notları'); await tablo([{ ad: 'Seviye', en: 50 }, { ad: 'Uyarı', en: W - 2 * KN - 50 }], m.uyarilar.map((u) => ({ h: [{ hata: 'Hata', uyari: 'Uyarı', bilgi: 'Bilgi' }[u.seviye] || 'Uyarı', u.mesaj] }))); }
-  if (m.satirlar.length) {
+  if (m.satirlar.length && ayrintili) {
     baslik('Eleman listesi'); const es = []; let kk = null;
     for (const s of m.satirlar) { if (s.kalem !== kk) { kk = s.kalem; es.push({ bant: s.kalemAd }); } es.push({ h: [[s.blok, s.kat].filter(Boolean).join(' / '), s.ad, `${mik(s.miktar, s.birim)}${s.miktar === null ? '' : ' ' + s.birim}`, s.formul, s.durumAd], kisim: !s.kesin }); }
     await tablo([{ ad: 'Blok / kat', en: 92 }, { ad: 'Eleman', en: 60 }, { ad: 'Miktar', en: 74, sag: true }, { ad: 'Hesap', en: W - 2 * KN - 296 }, { ad: 'Durum', en: 70 }], es, 7.5);
