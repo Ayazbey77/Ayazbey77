@@ -56,3 +56,25 @@ test('az yazılı çatı planı sessizce atlanmaz', () => {
   const s = oku({ dolgu: 1 });
   yakin(s, 'cati.ortu', 77 * Math.hypot(1, 0.33));
 });
+
+test('dış sınır ızgara hücresinden bağımsız: aks çizgileri ve dar derz sayılmaz (<%1)', () => {
+  const f = () => flat(plan(0, 'ZEMİN KAT PLANI'), plan(2500, 'BODRUM KAT PLANI'), [L(2500 + 900, 1000, 2500 + 900, 1200), L(2500 + 920, 1000, 2500 + 920, 1200), L(500, 700, 350, 700)], kesit(5000, { notlar: ['grobeton (10cm)', 'b.a. perde su yalıtımı ısı yalıtımı'] }), cati(7500));
+  const R = [2, 4, 8].map((hucre) => ekOku(f(), { hucre }));
+  for (const id of ['hafriyat.kazi', 'yalitim.suPerde', 'cephe.boya', 'cati.ortu', 'cati.oluk']) for (const s of R) assert.ok(Math.abs(top(s, id) - top(R[1], id)) <= 0.01 * top(R[1], id), `${id}: ${R.map((q) => top(q, id).toFixed(2))}`);
+  yakin(R[1], 'yalitim.suPerde', 32 * 3, 0.005);
+});
+test('yazılı brüt alan çizimden %2den fazla farklıysa iki değer de gerekçede', () => {
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), plan(2500, 'BODRUM KAT PLANI'), [T('Brüt Alan(Balkon Dahil):66.00 m²', 2600, 200)], kesit(5000, { notlar: ['b.a. perde su yalıtımı'] }), cati(7500)));
+  const q = s.satirlar.find((r) => r.kalem === 'yalitim.suPerde');
+  assert.equal(q.durum, 'uyarili'); assert.match(q.neden, /60,00 m², planda yazan brüt alan 66,00/);
+});
+test('çatı arası ısı ve örtü altı su yalıtımı kesit katmanlarından, kalınlık yazılıysa adda', () => {
+  const dizi = (x, l) => l.map((s, i) => T(s, x, 700 - 20 * i));
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), plan(2500, 'BODRUM KAT PLANI'), kesit(5000), dizi(5200, ['2 cm. şap', '8 cm. ısı yalıtımı', '15 cm. b.a. döşeme']), dizi(6700, ['kiremit', 'su yalıtımı', 'çatı altı tahtası']), cati(7500)));
+  const isi = s.satirlar.find((q) => q.kalem === 'cati.isi'), su = s.satirlar.find((q) => q.kalem === 'cati.su');
+  assert.match(isi.ad, /8 cm/); assert.ok(Math.abs(isi.miktar - 60) < 0.6); assert.ok(Math.abs(su.miktar - 77 * Math.hypot(1, 0.33)) < 0.8); assert.ok(su.neden.includes('kalınlık yazılı değil'));
+});
+test('çerçevesiz havuz çizimi tek uyarıyla bildirilir', () => {
+  const s = ekOku(flat(plan(0, 'ZEMİN KAT PLANI'), kesit(5000), [T('A-A KESİTİ Ölçek:1/50', 20000, 200, 30), T('YÜZME HAVUZU', 20100, 300), T('B-B KESİTİ Ölçek:1/50', 20000, 900, 30)]));
+  assert.equal(s.uyarilar.filter((u) => /Havuz projesi metraja katılmadı/.test(u.mesaj)).length, 1);
+});
