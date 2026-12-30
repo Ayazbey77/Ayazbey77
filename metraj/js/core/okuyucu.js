@@ -286,7 +286,7 @@ export function birlestir(dosyalar, onaylar = {}) {
   const statikSay = tekil.filter((d) => d.tur === 'statik' || d.tur === 'karma').length;
   for (const D of tekil) {
     const adet = D.adet || 1, st = D.tur === 'statik' || D.tur === 'karma', cakisan = new Map();
-    if (D.kopyaPafta && !D.adet) sorular.push({ id: `${D.anahtar}:adet`, tur: 'adet', dosya: D.anahtar, mesaj: `${D.ad}: Bu dosyada ${D.kopyaPafta} pafta iki kez konmuş. Kopya mı, ayrı ve aynı bir blok mu?` });
+    if (D.kopyaPafta && !D.adet) uyarilar.push({ seviye: 'uyari', dosya: D.anahtar, mesaj: `${D.ad}: Bu dosyada ${D.kopyaPafta} pafta iki kez konmuş. Kopya kabul edildi ve bir kez sayıldı. Aynısından ayrı bir blok daha varsa Dosyalar bölümünde blok adedini değiştirin.` });
     if (st && statikSay > 1 && !blokNorm(D.blok) && D.satirlar.some((s) => !s.blok)) sorular.push({ id: `${D.anahtar}:blok`, tur: 'blok', dosya: D.anahtar, mesaj: `${D.ad}: Birden çok statik dosya var, bu dosyanın blok adını yazın.` });
     for (const s of D.satirlar) {
       const blok = s.blok ?? D.blok ?? null, anah = `${sinif(s.kalem)}|${blokNorm(blok)}|${s.kalem}`;

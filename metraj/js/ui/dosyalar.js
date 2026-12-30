@@ -67,7 +67,7 @@ export function dosyalarEkrani(U) {
       cak && h('div', { class: 'soru' }, h('p', null, `Bu dosya, ${eski?.ad} ile aynı bloğu (${cak.blok}) içeriyor ve toplanmadı.`), h('div', { class: 'dugmeler sol' }, dugme('Eskisini çıkar, bunu kullan', () => eski && U.dosyaCikar(eski)), dugme('Blok adını düzelt', () => U.blokAdiSor(d)))),
       !hatali && h('dl', { class: 'dosya-bilgi' },
         h('div', null, h('dt', null, 'Blok'), h('dd', null, d.blok || (d.bloklar.length ? d.bloklar.join(', ') : 'yazılmamış'), (st || !d.bloklar.length) && dugme('Değiştir', () => U.blokAdiSor(d), { tur: 'yazi', 'aria-label': 'Blok adını değiştir' }))),
-        st && h('div', null, h('dt', null, 'Aynı bloktan'), h('dd', null, d.adet === null ? 'yanıt bekliyor' : `${d.adet} adet`, dugme('Değiştir', async () => { const n = await adetSor(d); if (n) U.blokAdedi(d, n); }, { tur: 'yazi', 'aria-label': 'Blok adedini değiştir' })))),
+        st && h('div', null, h('dt', null, 'Aynı bloktan'), h('dd', null, `${d.adet || 1} adet`, dugme('Değiştir', async () => { const n = await adetSor(d); if (n) U.blokAdedi(d, n); }, { tur: 'yazi', 'aria-label': 'Blok adedini değiştir' })))),
       d.tur === 'taninmadi' && h('div', { class: 'dugmeler sol' }, [['statik', 'Statik proje olarak oku'], ['mimari', 'Mimari proje olarak oku']].map(([t, y]) => dugme(y, () => { zorTur = t; if (eldeki.has(d.anahtar)) yukle(U, [eldeki.get(d.anahtar)]); else { bildir('Aynı dosyayı yeniden seçin.'); sec.click(); } }))),
       uyariListesi(d.uyarilar, hatali));
   };

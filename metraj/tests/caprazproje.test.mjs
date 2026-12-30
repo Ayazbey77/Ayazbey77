@@ -41,11 +41,11 @@ test('c) ideCAD/ProtaStructure yazımı: "K101 25/50", "S101 30/60", "D101 h=12"
 test('c2) kiriş/kolon ölçüsü ayrı yazıda', async () => { const y = yapi(bina({ katlar: [ide.on1, ide.on2] }), { olcu: 'ayri', doseme: 'tek' }), { r, k } = await oku(y); dogru(k, [...BETON, ...DEMIR]); sayimAyni(r, y); });
 test('d) paftalar blok, kalıp planı 90° dönük yerleştirilmiş', async () => { const y = yapi(bina({ katlar: [Z, N1] })), { r, k } = await oku(y, { blok: true, dik: ['kalip1'] }); dogru(k, BETON); sayimAyni(r, y); });
 test('d2) dönük kiriş açılım paftası: okunamıyorsa iki demir kalemi de kapanır', async () => { const { k } = await oku(yapi(bina({ katlar: [Z, N1] })), { dik: ['kiris0'] }); assert.deepEqual(ihlaller(k), []); });
-test('d3) bütün paftalar blok olarak iki kez konmuş: ikiye katlanmaz ya da sorulur', async () => {
+test('d3) bütün paftalar blok olarak iki kez konmuş: ikiye katlanmaz ve uyarılır', async () => {
   const { dosyaOku, birlestir } = await import('../js/core/okuyucu.js'), { hesapla } = await import('../js/core/hesap.js'), { FIYAT } = await import('./yardim/olc.mjs');
   const y = yapi(bina()), a = diz(y.sayfalar, { blok: true }), D = await dosyaOku({ ad: 'kopya.dxf', bytes: dxfYaz([...a, ...a.map((q) => ({ ...q, y: q.y + 200 }))]) }), P = birlestir([D]);
-  assert.equal(hesapla(P.satirlar, FIYAT, { eksikler: P.eksikler, sorular: P.sorular }).genelToplam, null); // kopya mı, ikinci blok mu sorusu yanıtsız
-  const kiris = P.satirlar.filter((s) => s.kalem === 'beton.kiris' && s.durum !== 'belirsiz').reduce((t, s) => t + s.miktar, 0); assert.ok(kiris <= y.gercek['beton.kiris'] * 1.005, `kiriş ${kiris} > ${y.gercek['beton.kiris']}`);
+  assert.ok(P.uyarilar.some((u) => /iki kez/.test(u.mesaj))); // karar: kopya sayılır, uyarılır, hesap durmaz
+  const kiris = P.satirlar.filter((s) => s.kalem === 'beton.kiris' && s.durum !== 'belirsiz').reduce((t, s) => t + s.miktar, 0); assert.ok(Math.abs(kiris / y.gercek['beton.kiris'] - 1) < 0.005, `kiriş ${kiris} != ${y.gercek['beton.kiris']}`);
 });
 test('e) bodrum perdeleri (boşluklu), L çekirdek, galeri boşluğu', async () => {
   const y = yapi(bina({ X: [0, 5, 9.5, 14], kot0: -3.2, katlar: [{ ad: 'BODRUM KAT', on: 'B', kot: 0, bodrum: true }, Z], pano: { '1,0': 'galeri' }, cekirdek: '2,1', perdeBosluk: { w: 1, h: 0.6 } })), { r, k } = await oku(y);

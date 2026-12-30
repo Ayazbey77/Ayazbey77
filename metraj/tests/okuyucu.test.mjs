@@ -76,9 +76,9 @@ test('aynı dosya iki kez ve aynı blok iki dosyada: ikinci kez toplanmaz', asyn
   const w = await projeOku([{ ad: 'a.dxf', bytes: statikDxf('C') }, { ad: 'b.dxf', bytes: statikDxf('D') }], () => {}, o); assert.equal(w.satirlar.length, 2);
 });
 
-test('blok adedi: yanıt beklerken soru, yanıtlanınca çarpan', async () => {
+test('blok adedi: kopya pafta bir kez sayılır ve uyarılır, adet girilince çarpan', async () => {
   const D = (await oku('x.dxf', statikDxf('C'), ops([satir()]))).dosyalar[0]; D.kopyaPafta = 6; D.adet = null;
-  let r = birlestir([D]); assert.equal(r.sorular.length, 1); assert.match(r.sorular[0].mesaj, /6 pafta iki kez konmuş/); assert.equal(r.satirlar[0].miktar, 2);
+  let r = birlestir([D]); assert.equal(r.sorular.length, 0); assert.ok(r.uyarilar.some((u) => /6 pafta iki kez konmuş/.test(u.mesaj))); assert.equal(r.satirlar[0].miktar, 2);
   D.adet = 3; r = birlestir([D]); assert.equal(r.sorular.length, 0); assert.equal(r.satirlar[0].miktar, 6); assert.match(r.satirlar[0].formul, /×3 blok/); assert.equal(D.satirlar[0].miktar, 2);
 });
 
