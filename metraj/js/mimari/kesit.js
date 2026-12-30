@@ -68,7 +68,7 @@ export function netYukseklik(kesit, kot) {
     // yazılı katman kalınlığı esastır; birden çok yazı varsa ölçüyle tutan seçilir
     const sec = y.length === 1 ? y[0] : y.find((q) => o.includes(q)) ?? y[0] ?? o[0];
     if (sec === undefined) { if (u === ust[0]) neden.push(`${v(u.kot)} kotundaki döşemenin kalınlığı kesitte yazmıyor; kot farkının tamamı alındı`); aday.push({ kat, d: 0, H: kat, etiket: `Yükseklik ${v(kat)} m (döşeme düşülmeden)` }); continue; }
-    if (u === ust[0] && hepsi.length > 1) neden.push(`${v(u.kot)} kotundaki döşeme kesitte ${y.length ? `${y.join(' ve ')} cm yazılmış` : ''}${y.length && o.length ? ', ' : ''}${o.length ? `${o.join(' ve ')} cm ölçülendirilmiş` : ''}; ${sec} cm kullanıldı`);
+    if (u === ust[0] && hepsi.length > 1) neden.push(`${v(u.kot)} kotundaki döşeme: ${[y.length ? `kesit yazısı ${y.join(' ve ')} cm` : '', o.length ? `ölçü çizgisi ${o.join(' ve ')} cm` : ''].filter(Boolean).join(', ')}; ${sec} cm kullanıldı`);
     for (const d of [sec, ...hepsi.filter((q) => q !== sec)]) aday.push({ kat, d: d / 100, H: Math.round((kat - d / 100) * 100) / 100, etiket: `Net yükseklik ${v(kat - d / 100)} m (kot farkı ${v(kat)}, döşeme ${d} cm)` });
   }
   return { aday, neden: neden.join('. ') || null, kesin: !neden.length, kiris: [...ust[0].kiris] };

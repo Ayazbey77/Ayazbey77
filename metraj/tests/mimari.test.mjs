@@ -82,7 +82,7 @@ test('alanı yazılmamış mahal çizimden ölçülür ve her kalemde uyarılı 
 test('tanınmayan duvar kaplaması boya sayılmaz, uyarı verilir', () => { const r = mimariOku(ev({ duvar: 'AHŞAP PANEL' })); sozlesme(r); assert.ok(!bul(r, 'boya.duvar', 'SALON')); assert.ok(bul(r, 'siva.duvar', 'SALON')); assert.ok(r.uyarilar.some((u) => /AHŞAP PANEL/.test(u.mesaj))); });
 test('döşeme kalınlığı kesitte çelişiyor: yazı kullanılır, tek karar bütün duvarları çözer', () => {
   const r = mimariOku(ev({ yaziD: 12, olcuD: 15 })); sozlesme(r); const l = r.satirlar.filter((s) => /^(siva|boya)\.duvar|^duvar\./.test(s.kalem)); assert.ok(l.length >= 5);
-  for (const s of l) { assert.equal(s.durum, 'uyarili'); assert.match(s.neden, /12 cm yazılmış, 15 cm ölçülendirilmiş/); assert.match(s.secenekler[0].etiket, /2,85/); } assert.equal(new Set(l.map((s) => s.sorunGrubu)).size, 1); yakin(bul(r, 'siva.duvar', 'BANYO').miktar, 14 * 2.88 - 1.89);
+  for (const s of l) { assert.equal(s.durum, 'uyarili'); assert.match(s.neden, /kesit yazısı 12 cm, ölçü çizgisi 15 cm/); assert.match(s.secenekler[0].etiket, /2,85/); } assert.equal(new Set(l.map((s) => s.sorunGrubu)).size, 1); yakin(bul(r, 'siva.duvar', 'BANYO').miktar, 14 * 2.88 - 1.89);
 });
 test('kesit yok: alanlar kesin kalır, duvar yüksekliği uydurulmaz ve tek ölçü istenir', () => { const r = mimariOku(ev({ kesit: false })); sozlesme(r); assert.equal(bul(r, 'zemin.parke', 'SALON').durum, 'kesin'); const s = bul(r, 'siva.duvar', 'SALON'); assert.equal(s.durum, 'belirsiz'); yakin(s.girdi.sabit + s.girdi.carpan * 2.85, 18 * 2.85 - 5.89); });
 test('iki blok: aynı adlı katlar karışmaz; adı yazmayan tek takım elemeyle bulunur ve uyarılır', () => {
@@ -95,3 +95,46 @@ test('etiketi iki yazımla konmuş kapı ve pencere bir kez sayılır; etiketi o
   const g = ev(); g.prims = g.prims.filter((p) => p.s !== 'K1 90/210'); const q = mimariOku(g), s = bul(q, 'dograma.icKapi', 'Ölçüsü'); assert.equal(s.durum, 'uyarili'); sozlesme(q);
 });
 test('plan yok: hata ve eksikler', () => { const r = mimariOku({ prims: [{ t: 'T', layer: '0', x: 0, y: 0, s: 'VAZİYET PLANI', h: 10, rot: 0, src: '' }], inserts: [] }); assert.equal(r.satirlar.length, 0); assert.ok(r.eksikler.length && r.uyarilar[0].seviye === 'hata'); });
+
+/* ---------------- denetimde bulunan hatalar ---------------- */
+import { ekOku } from '../js/mimari/ek.js';
+/** Ev + sağda 150×200 balkon (korkuluk çizgisi 5 cm), eve P=100/220 yere inen pencereyle açılır */
+function balkonlu(o = {}) {
+  const f = ev(o), L = (x1, y1, x2, y2, layer = 'DUVAR') => f.prims.push({ t: 'L', layer, x1, y1, x2, y2, src: '' }), T = (s, x, y, h = 12, rot = 0) => f.prims.push({ t: 'T', layer: 'YAZI', x, y, s, h, rot, src: '' });
+  f.prims = f.prims.filter((p) => !(p.t === 'L' && p.layer === 'DUVAR' && (p.x1 === 1230 || p.x1 === 1250) && p.x1 === p.x2));
+  for (const x of [1230, 1250]) { L(x, x === 1230 ? 420 : 400, x, 550); L(x, 650, x, x === 1230 ? 820 : 840); } L(1230, 550, 1250, 550); L(1230, 650, 1250, 650);
+  for (const x of [1230, 1240, 1250]) L(x, 550, x, 650, 'PENCERE'); T('P2 100/220', 1240, 560, 8, 90); T('H=0.00', 1215, 565, 8, 90);
+  for (const [a, b, c, d] of [[1250, 500, 1400, 500], [1400, 500, 1400, 700], [1400, 700, 1250, 700], [1250, 505, 1395, 505], [1395, 505, 1395, 695], [1395, 695, 1250, 695]]) L(a, b, c, d, 'KORKULUK');
+  T('BALKON', 1290, 640, 12); T('A:2.76 m²', 1290, 618, 10); T('DÖŞ.KAP.=SERAMİK', 1290, 600, 6); T('DUV.KAP.=BADANA', 1290, 588, 6); T('TAV.KAP.=BADANA', 1290, 576, 6);
+  if (o.boya) for (const [s, y] of [['3cm. DIŞ SIVA', 500], ['BOYA', 485], ['YALITIM MALZEMESİ', 470]]) T(s, 2300, y, 8);
+  return f;
+}
+test('dış sıva: balkon kenarı bina çevresini eksiltmez, balkona açılan boşluk düşülür, balkon duvarı iki kez sayılmaz', () => {
+  const r = mimariOku(balkonlu()); sozlesme(r); const s = r.satirlar.filter((q) => q.kalem === 'siva.dis'); assert.equal(s.length, 1);
+  yakin(s[0].miktar, 25.8 * 3 - (1.5 * 1.2 + 1 * 2.2 + 1 * 2.2), 0.6);
+  assert.ok(!r.satirlar.some((q) => /^BALKON/.test(q.ad) && /^(siva|boya)\.duvar/.test(q.kalem)), 'binanın dış duvarı yalnız cephededir'); assert.equal(bul(r, 'zemin.seramik', 'BALKON').miktar, 2.76); assert.ok(r.uyarilar.some((u) => /balkonun bütün duvarı/.test(u.mesaj)));
+});
+test('dış sıva, mantolama ve cephe boyası aynı alanı kullanır', () => {
+  const f = balkonlu({ boya: true }), r = mimariOku(f), e = ekOku(f).satirlar.filter((s) => /^cephe\.(boya|mantolama)$/.test(s.kalem)); assert.ok(e.length === 2); const d = bul(r, 'siva.dis', 'Dış cephe'); for (const s of e) yakin(d.miktar, s.miktar, 0.006);
+});
+
+/** HOL 300×200 (solunda 100×200 merdiven), sağında asansör şaftı, onun arkasında BANYO; üstte ANTRE. */
+function holluKat() {
+  const f = { prims: ev().prims.filter((p) => (p.t === 'P' && p.layer === 'CERCEVE') || (p.x ?? p.x1 ?? 0) > 1600 || /PLANI/.test(p.s || '')), inserts: [] };
+  const L = (x1, y1, x2, y2, layer = 'DUVAR') => f.prims.push({ t: 'L', layer, x1, y1, x2, y2, src: '' }), T = (s, x, y, h = 12) => f.prims.push({ t: 'T', layer: 'YAZI', x, y, s, h, rot: 0, src: '' });
+  const R = (a, b, c, d) => { L(a, b, c, b); L(c, b, c, d); L(c, d, a, d); L(a, d, a, b); };
+  R(400, 400, 1250, 840); R(830, 420, 1000, 620); R(1010, 420, 1230, 620); // dış yüz, şaft, banyo
+  L(420, 420, 820, 420); L(420, 420, 420, 620); L(820, 420, 820, 465); L(820, 575, 820, 620); L(820, 465, 830, 465); L(820, 575, 830, 575); L(820, 465, 820, 575, 'KAPI');
+  L(420, 620, 600, 620); L(690, 620, 820, 620); L(420, 630, 600, 630); L(690, 630, 1230, 630); L(600, 620, 600, 630); L(690, 620, 690, 630); L(1230, 630, 1230, 820); L(1230, 820, 420, 820); L(420, 820, 420, 630);
+  f.prims.push({ t: 'A', layer: 'KAPI', x: 600, y: 630, r: 90, a0: 0, a1: 90, src: '' }); L(600, 630, 600, 720, 'KAPI'); T('K1 90/210', 615, 645, 8);
+  T('SÜRGÜLÜ KAPI', 760, 530, 8); T('K3 100/210', 765, 515, 8); T('ASANSÖR', 880, 530); T('2.00 m²', 890, 505);
+  for (let y = 420; y <= 620; y += 25) L(420, y, 520, y, 'MERDIVEN'); L(520, 420, 520, 620, 'MERDIVEN'); T('BETONARME MERDİVEN', 425, 560, 6); T('R:8*17/27', 430, 545, 6);
+  const oda = (ad, x, y, a, d) => { T(ad, x, y, 12); T(a, x, y - 20, 10); T('DÖŞ.KAP.=FAYANS', x, y - 35, 6); T(`DUV.KAP.=${d}`, x, y - 45, 6); T('TAV.KAP.=BADANA', x, y - 55, 6); };
+  oda('KAT HOLÜ', 600, 560, 'A:6.00 m²', 'BADANA'); oda('BANYO', 1100, 560, 'A:4.40 m²', 'BADANA'); oda('ANTRE', 850, 760, 'A:15.39 m²', 'BADANA'); T('+0.00', 700, 440, 10); return f;
+}
+test('kapı iki yanındaki mahalden de, asansör kapısı şaftın arkasındaki odadan değil holden düşülür; merdiven evi duvarı kaybolmaz', () => {
+  const r = mimariOku(holluKat()); sozlesme(r); const H = 2.85, d = (ad) => bul(r, 'siva.duvar', ad);
+  yakin(d('KAT HOLÜ').miktar, 8 * H - 0.9 * 2.1 - 1 * 2.1, 0.15); assert.match(d('KAT HOLÜ').neden, /Asansör kapısı boşluğu/); yakin(d('ANTRE').miktar, 20 * H - 0.9 * 2.1, 0.15); yakin(d('BANYO').miktar, 8.4 * H, 0.1); assert.doesNotMatch(d('BANYO').neden || '', /sansör/);
+  const m = d('Merdiven evi duvarı'); yakin(m.miktar, 4 * 3, 0.15); yakin(bul(r, 'boya.duvar', 'Merdiven evi duvarı').miktar, m.miktar);
+  assert.equal(r.satirlar.filter((s) => s.tur === 'kapi').length, 1); assert.ok(r.uyarilar.some((u) => /Islak hacim duvarında seramik yazmıyor, projede badana.*BANYO/.test(u.mesaj)));
+});
