@@ -727,16 +727,16 @@ function blokOku(flat, paftalar, blok, O) {
       let boy = d.boy, adet = null, disN = 1; const mo = mOlcu.get(t), es = (v) => String(v).replace('.', ',');
       if (d.degisken) {
         if (p.n && mo?.boy > 0) { boy = mo.boy; const egim = mo.r && mo.boy !== mo.plan;
-          ned.push({ m: `"${t.s}": çubuk boyları değişken yazılmış; planda çizilen temsilî çubuktan ölçüldü: ${mo.plan} cm${egim ? `, basamak eğimiyle (rıht/basamak ${es(mo.r.h)}/${es(mo.r.t)}, ${mo.riht} rıht) ${mo.boy} cm` : '; eğim payı eklenmedi, rıht/basamak yazısı bulunamadı'}`, okuma: egim ? [{ etiket: `${mo.boy} cm (eğimli boy)` }, { etiket: `${mo.plan} cm (plandaki izdüşüm)`, boy: mo.plan }] : null });
+          ned.push({ m: `"${t.s}": çubuk boyları değişken yazılmış; planda çizilen temsilî çubuk ${m2(mo.plan)} m ölçüldü, ${egim ? `basamak eğimiyle (rıht/basamak ${es(mo.r.h)}/${es(mo.r.t)}, ${mo.riht} rıht) ${m2(mo.boy)} m alındı` : 'eğim payı eklenmedi (rıht/basamak yazısı bulunamadı)'}`, okuma: egim ? [{ etiket: `${mo.boy} cm (eğimli boy)` }, { etiket: `${mo.plan} cm (plandaki izdüşüm)`, boy: mo.plan }] : null });
         } else ned.push(`"${t.s}": çubuk boyları değişken yazılmış, çizimden de ölçülemedi; merdiven donatı açılımını projeciden isteyin`);
       } else if (!p.n) {
-        if (mo?.n) { adet = mo.n; ned.push(`"${t.s}": adet yazılmamış; çizilen dağılım boyu ${mo.bolge} cm${mo.r ? ' (basamak eğimiyle)' : ''} / ${d.aralik} cm + 1 = ${mo.n} adet`); }
+        if (mo?.n) { adet = mo.n; ned.push(`"${t.s}": adet yazılmamış; ölçülen bölge / aralık + 1 ile bulundu: ${m2(mo.bolge)} m${mo.r ? ' (basamak eğimiyle)' : ''} / ${d.aralik} cm + 1 = ${mo.n} adet`); }
         else if (!merdiven && c && d.aralik) { // çubuğun bütün boyunca sığdığı şerit: iki yandaki eleman kenarları arasındaki en dar açıklık
           const w = [0.05, 0.25, 0.5, 0.75, 0.95].map((q) => { const z = c.a + q * (c.b - c.a), k = t.dik ? kutu(c.k, z) : kutu(z, c.k); return (t.dik ? k[2] - k[0] : k[3] - k[1]) / (olcek || 1) * 100; }).filter(Number.isFinite), en1 = Math.round(Math.min(...w)), en2 = Math.round(Math.max(...w)), say = (v) => Math.floor(v / d.aralik) + 1;
           if (w.length) { adet = say(en1); ned.push({ m: `"${t.s}": adet yazılmamış; çubuğun bulunduğu şeridin çizilen eni ${en1} cm / ${d.aralik} cm + 1 = ${adet} adet`, okuma: say(en2) !== adet ? [{ etiket: `${adet} adet (${en1} cm şerit)` }, { etiket: `${say(en2)} adet (${en2} cm, bütün göz)`, carpanlar: [d.carpan, say(en2)] }] : null }); }
         }
         else if (merdiven && c && d.aralik && !merdivenSrc.size) { // kol boyunca dağılan enine demir
-          const q = kolBul(t, c), r = s.yazi.map((v) => rihtBul(v.s)).find(Boolean); if (q && (q.k === 'd') === t.dik) { const L = (t.dik ? q.box[2] - q.box[0] : q.box[3] - q.box[1]) / birim * 100 * (r ? Math.hypot(r.h, r.t) / r.t : 1); adet = Math.floor(L / d.aralik) + 1; ned.push(`"${t.s}": adet yazılmamış; çizilen kol boyu ${Math.round(L)} cm${r ? ' (basamak eğimiyle)' : ''} / ${d.aralik} cm + 1 = ${adet} adet`); }
+          const q = kolBul(t, c), r = s.yazi.map((v) => rihtBul(v.s)).find(Boolean); if (q && (q.k === 'd') === t.dik) { const L = (t.dik ? q.box[2] - q.box[0] : q.box[3] - q.box[1]) / birim * 100 * (r ? Math.hypot(r.h, r.t) / r.t : 1); adet = Math.floor(L / d.aralik) + 1; ned.push(`"${t.s}": adet yazılmamış; ölçülen bölge / aralık + 1 ile bulundu: ${m2(Math.round(L))} m${r ? ' (basamak eğimiyle)' : ''} / ${d.aralik} cm + 1 = ${adet} adet`); }
         }
         if (!adet) ned.push(`"${t.s}": adet yazılmamış (yalnız Ø${p.d}/${d.aralik} aralık var); dağılım boyu çizimden ölçülemedi`);
       } else {

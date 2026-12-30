@@ -126,9 +126,10 @@ test('merdiven: kalıp çizimden, beton için yalnız plak kalınlığı istenir
   const kalip = bul(r, 'kalip.merdiven', 'Merdiven'), beton = bul(r, 'beton.merdiven', 'Merdiven');
   const k = Math.hypot(0.3, 0.28) / 0.28;
   assert.equal(kalip.durum, 'uyarili');
-  assert.ok(Math.abs(kalip.miktar - (10 * 1.2 * 0.28 * k + 10 * 0.3 * 1.2)) < 0.01);
+  // 10 rıht: son basış sahanlıktır -> 9 basış yüzeyi, 10 rıht alnı
+  assert.ok(Math.abs(kalip.miktar - (9 * 1.2 * 0.28 * k + 10 * 0.3 * 1.2)) < 0.01, kalip.formul);
   assert.equal(beton.durum, 'belirsiz');
-  assert.ok(Math.abs(beton.girdi.sabit + beton.girdi.carpan * 15 - 10 * 1.2 * 0.28 * (0.15 * k + 0.15)) < 0.01);
+  assert.ok(Math.abs(beton.girdi.sabit + beton.girdi.carpan * 15 - 9 * 1.2 * 0.28 * (0.15 * k + 0.15)) < 0.01);
 });
 
 test('asansör çukuru temel kesitinden ölçülür ve radyeyi kilitlemez', () => {
@@ -232,5 +233,15 @@ test('merdiven plak kalınlığı yazılıysa beton hesaplanır', () => {
   f.prims.push(T('MERDİVEN PLAK d=15cm', 8, 1.9));
   const s = bul(betonKalipOku(f), 'beton.merdiven', 'Merdiven'), k = Math.hypot(0.3, 0.28) / 0.28;
   assert.equal(s.durum, 'kesin');
-  assert.ok(Math.abs(s.miktar - 10 * 1.2 * 0.28 * (k * 0.15 + 0.15)) < 0.01);
+  assert.ok(Math.abs(s.miktar - 9 * 1.2 * 0.28 * (k * 0.15 + 0.15)) < 0.01);
+});
+
+test('merdiven: basamak numaraları rıht sayısıyla bitiyorsa son numara döşemededir, çizilen basış sayılır', () => {
+  const f = ornek({ basamak: true });
+  // 10 rıht: 1..8 merdiven alanında, 10 döşeme üstünde -> çizilen 8 basış (rıht−1 değil)
+  for (let i = 1; i <= 8; i++) f.prims.push(T(String(i), 7.2 + 0.28 * i, 0.6, 0.08));
+  f.prims.push(T('10', 8.5, 3.2, 0.08));
+  const s = bul(betonKalipOku(f), 'kalip.merdiven', 'Merdiven'), k = Math.hypot(0.3, 0.28) / 0.28;
+  assert.ok(Math.abs(s.miktar - (8 * 1.2 * 0.28 * k + 10 * 0.3 * 1.2)) < 0.01, s.formul);
+  assert.match(s.neden, /8 basış/);
 });

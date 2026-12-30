@@ -860,9 +860,17 @@ function blokOku(flat, paftalar) {
       return [komsu ? 1 : 0, boy];
     }).filter((x) => x[0]);
     const b = skor.map(([, v]) => [skor.filter((x) => Math.abs(x[1] - v) < 0.02).length, v]).sort((p, q) => q[0] - p[0])[0];
-    const kaynak = `${kendi ? '' : 'basamak bilgisi bu planda yok, aynı kat yüksekliğindeki planın yazısı alındı; '}${n} rıht × ${tr(r * 100)} cm, basış ${m[3]} cm (sahanlık döşeme satırlarındadır)`;
     if (!b || b[0] < 4) { for (const kalem of ['beton.merdiven', 'kalip.merdiven']) ekle(kalem, null, `merdiven kol genişliği basamak çizgilerinden ölçülemedi. ${kaynak}`); return; }
     const gen = yuv(b[1], 2);
+    // basış sayısı çizimden: rıht sayısıyla biten basamak numaraları ya da tek düz kolun çizgileri; yoksa rıht−1 (son basış sahanlık döşemesidir)
+    const icinde = (x, v) => yuzler.some((y) => x > y.bb[0] && x < y.bb[2] && v > y.bb[1] && v < y.bb[3]);
+    const nolar = K.T.filter((q) => /^\d{1,2}$/.test(q.s)).map((q) => [...merkez(q), +q.s]).filter(([x, v]) => x > bb[0] - 0.5 && x < bb[2] + 0.5 && v > bb[1] - 0.5 && v < bb[3] + 0.5);
+    const numarali = nolar.length && Math.max(...nolar.map((q) => q[2])) === n ? new Set(nolar.filter(([x, v]) => icinde(x, v)).map((q) => q[2])).size : 0;
+    const kol = ic.filter((q) => Math.abs(q[2] - q[0] + q[3] - q[1] - gen) < 0.02), dik = kol.filter((q) => q[2] - q[0] < 0.003);
+    const duz = kol.length && (dik.length === kol.length || dik.length === 0) ? koordinatlar(kol.map((q) => (dik.length ? q[0] : q[1]))).length - 1 : 0;
+    const bs = numarali >= n - 2 && numarali <= n ? numarali : duz === n || duz === n - 1 ? duz : n - 1;
+    const basisKaynak = bs === numarali ? 'çizimdeki basamak numaralarından' : bs === duz ? 'çizimdeki basamak çizgilerinden' : `rıht−1 alındı${nolar.length ? `; çizimdeki numaralar ${Math.max(...nolar.map((q) => q[2]))}'de bitiyor` : ''}`;
+    const kaynak = `${kendi ? '' : 'basamak bilgisi bu planda yok, aynı kat yüksekliğindeki planın yazısı alındı; '}${n} rıht × ${tr(r * 100)} cm, basış ${m[3]} cm, ${bs} basış (${basisKaynak}); ${n} rıht alnı kalıplanır${bs < n ? ', son rıht sahanlık döşemesine dayanır' : ''} (sahanlık döşeme satırlarındadır)`;
     // plak kalınlığı: "MERDİVEN ... d=15" yazısı ya da merdivenin içinde/yanında tek başına kalınlık yazısı
     const bbG = [bb[0] - 0.6, bb[1] - 0.6, bb[2] + 0.6, bb[3] + 0.6];
     const dYazi = [...new Set([
@@ -872,15 +880,15 @@ function blokOku(flat, paftalar) {
     ])].filter((v) => v >= 0.08 && v <= 0.35);
     if (dYazi.length) {
       const d = dYazi[0];
-      const s = ekle('beton.merdiven', [[n, gen, t, k, d], [n, gen, t, r / 2]], dYazi.length > 1 ? `merdiven için farklı kalınlık yazıları var (${dYazi.map((v) => `${Math.round(v * 100)} cm`).join(' / ')}); ${Math.round(d * 100)} cm kullanıldı` : null);
-      if (dYazi.length > 1) s.secenekler = dYazi.map((v) => secenek(`d=${Math.round(v * 100)} cm`, [[n, gen, t, k, v], [n, gen, t, r / 2]]));
-      ekle('kalip.merdiven', [[n, gen, t, k], [n, r, gen]], `çizimden ölçüldü: eğik alt yüz + rıht alınları (kol genişliği ${tr(gen)} m); yan alınlar eklenmedi. ${kaynak}`);
+      const s = ekle('beton.merdiven', [[bs, gen, t, k, d], [bs, gen, t, r / 2]], dYazi.length > 1 ? `merdiven için farklı kalınlık yazıları var (${dYazi.map((v) => `${Math.round(v * 100)} cm`).join(' / ')}); ${Math.round(d * 100)} cm kullanıldı` : null);
+      if (dYazi.length > 1) s.secenekler = dYazi.map((v) => secenek(`d=${Math.round(v * 100)} cm`, [[bs, gen, t, k, v], [bs, gen, t, r / 2]]));
+      ekle('kalip.merdiven', [[bs, gen, t, k], [n, r, gen]], `çizimden ölçüldü: eğik alt yüz + rıht alınları (kol genişliği ${tr(gen)} m); yan alınlar eklenmedi. ${kaynak}`);
       return;
     }
     const beton = ekle('beton.merdiven', null, `merdiven plak kalınlığı hiçbir paftada yazılı/çizili değil; kalınlık (cm) girilmeli. Kol genişliği ${tr(gen)} m (çizimden); ${kaynak}`);
-    const sabit = yuv((n * gen * t * r) / 2), carpan = yuv((n * gen * t * k) / 100, 5);
+    const sabit = yuv((bs * gen * t * r) / 2), carpan = yuv((bs * gen * t * k) / 100, 5);
     beton.girdi = { etiket: 'Merdiven plak kalınlığı', birim: 'cm', sabit, carpan, formul: `${tr(sabit)}+${String(carpan).replace('.', ',')}×{d}` };
-    ekle('kalip.merdiven', [[n, gen, t, k], [n, r, gen]], `çizimden ölçüldü: eğik alt yüz + rıht alınları (kol genişliği ${tr(gen)} m); yan alınlar eklenmedi. ${kaynak}`);
+    ekle('kalip.merdiven', [[bs, gen, t, k], [n, r, gen]], `çizimden ölçüldü: eğik alt yüz + rıht alınları (kol genişliği ${tr(gen)} m); yan alınlar eklenmedi. ${kaynak}`);
   }
   const katIsle = (pf, ki) => {
     const kat = pf.kat || pf.baslik;
